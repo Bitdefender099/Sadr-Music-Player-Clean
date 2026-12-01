@@ -53,6 +53,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private val Night = Color(0xFF090B12)
 private val Panel = Color(0xFF171B29)
@@ -111,6 +112,10 @@ private fun SadrPlayer() {
     var eqSettings by remember { mutableStateOf(dsp.bandSettings(0)) }
     var eqEnabled by remember { mutableStateOf(true) }
     var preampDb by remember { mutableFloatStateOf(0f) }
+    var dlnaStatus by remember { mutableStateOf("گیرنده‌ای جست‌وجو نشده") }
+    var dlnaRenderers by remember { mutableStateOf<List<DlnaRenderer>>(emptyList()) }
+    var dlnaSearching by remember { mutableStateOf(false) }
+    val coroutineScope = rememberCoroutineScope()
 
     DisposableEffect(player) {
         val listener = object : Player.Listener {
@@ -532,6 +537,49 @@ private fun SadrPlayer() {
                                         fontSize = 10.sp
                                     )
                                 }
+                            }
+                        }
+                    }
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        if (!dlnaSearching) {
+                            dlnaSearching = true
+                            dlnaStatus = "در حال جست‌وجوی گیرنده‌های شبکه..."
+                            coroutineScope.launch {
+                                runCatching { DlnaDiscovery.discover(context) }
+                                    .onSuccess { found ->
+                                        dlnaRenderers = found
+                                        dlnaStatus = if (found.isEmpty()) "گیرنده DLNA پیدا نشد"
+                                        else "\${found.size} گیرنده پیدا شد"
+                                    }
+                                    .onFailure { error ->
+                                        dlnaStatus = "خطای جست‌وجو: \${error.message}"
+                                    }
+                                dlnaSearching = false
+                            }
+                        }
+                    },
+                    enabled = !dlnaSearching,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (dlnaSearching) "در حال جست‌وجو..." else "جست‌وجوی گیرنده DLNA / سونی")
+                }
+                Text(dlnaStatus, color = Mint, fontSize = 12.sp)
+                dlnaRenderers.forEach { renderer ->
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = Panel)
+                    ) {
+                        Column(Modifier.padding(12.dp)) {
+                            Text(renderer.friendlyName, color = Color.White, fontWeight = FontWeight.Bold)
+                            Text("Sink formats: \${renderer.sinkProtocols.size}", color = Color(0xFF9BA4BA), fontSize = 11.sp)
+                            renderer.sinkProtocols.take(8).forEach { protocol ->
+                                Text(protocol.contentFormat, color = Mint, fontSize = 10.sp)
+                            }
+                            if (renderer.sinkProtocols.isEmpty()) {
+                                Text("ConnectionManager / GetProtocolInfo در دسترس نبود یا Sink خالی بود.", color = Color(0xFFFFC078), fontSize = 10.sp)
                             }
                         }
                     }
