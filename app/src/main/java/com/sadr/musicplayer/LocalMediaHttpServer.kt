@@ -144,9 +144,9 @@ class LocalMediaHttpServer(
             val out = client.getOutputStream()
             out.write(
                 (
-                    "HTTP/1.1 416 Range Not Satisfiable\\r\\n" +
-                        "Content-Range: bytes */$length\\r\\n" +
-                        "Connection: close\\r\\nContent-Length: 0\\r\\n\\r\\n"
+                    "HTTP/1.1 416 Range Not Satisfiable\r\n" +
+                        "Content-Range: bytes */$length\r\n" +
+                        "Connection: close\r\nContent-Length: 0\r\n\r\n"
                     ).toByteArray(Charsets.US_ASCII)
             )
             out.flush()
@@ -158,15 +158,15 @@ class LocalMediaHttpServer(
         val responseLength = if (length == 0L) 0L else if (end >= start) end - start + 1L else -1L
         val status = if (range != null) "206 Partial Content" else "200 OK"
         val headers = StringBuilder()
-            .append("HTTP/1.1 $status\\r\\n")
-            .append("Content-Type: $mimeType\\r\\n")
-            .append("Accept-Ranges: bytes\\r\\n")
-            .append("Connection: close\\r\\n")
-            .append("transferMode.dlna.org: Streaming\\r\\n")
-            .append("contentFeatures.dlna.org: DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000\\r\\n")
-        if (responseLength >= 0L) headers.append("Content-Length: $responseLength\\r\\n")
-        if (range != null) headers.append("Content-Range: bytes $start-$end/$length\\r\\n")
-        headers.append("\\r\\n")
+            .append("HTTP/1.1 $status\r\n")
+            .append("Content-Type: $mimeType\r\n")
+            .append("Accept-Ranges: bytes\r\n")
+            .append("Connection: close\r\n")
+            .append("transferMode.dlna.org: Streaming\r\n")
+            .append("contentFeatures.dlna.org: DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000\r\n")
+        if (responseLength >= 0L) headers.append("Content-Length: $responseLength\r\n")
+        if (range != null) headers.append("Content-Range: bytes $start-$end/$length\r\n")
+        headers.append("\r\n")
 
         val out = client.getOutputStream()
         out.write(headers.toString().toByteArray(Charsets.US_ASCII))
@@ -232,7 +232,7 @@ class LocalMediaHttpServer(
 
     private fun writeError(output: OutputStream, code: Int, reason: String) {
         output.write(
-            "HTTP/1.1 $code $reason\\r\\nConnection: close\\r\\nContent-Length: 0\\r\\n\\r\\n"
+            "HTTP/1.1 $code $reason\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"
                 .toByteArray(Charsets.US_ASCII)
         )
         output.flush()
