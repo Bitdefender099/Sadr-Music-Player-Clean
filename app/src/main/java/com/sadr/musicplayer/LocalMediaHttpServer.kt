@@ -155,9 +155,17 @@ class LocalMediaHttpServer(
     }
 
     private fun findLocalIpv4(): String? {
-        val interfaces = NetworkInterface.getNetworkInterfaces() ?: return null
+        val interfaces = NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()
+            .filter { runCatching { it.isUp && !it.isLoopback }.getOrDefault(false) }
+            .sortedBy { network ->
+                when {
+                    network.name.startsWith("wlan", true) -> 0
+                    network.name.startsWith("wifi", true) -> 1
+                    network.name.startsWith("eth", true) -> 2
+                    else -> 3
+                }
+            }
         for (network in interfaces) {
-            if (!network.isUp || network.isLoopback) continue
             val addresses = network.inetAddresses
             while (addresses.hasMoreElements()) {
                 val address = addresses.nextElement()
