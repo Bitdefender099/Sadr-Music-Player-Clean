@@ -577,7 +577,7 @@ private fun SadrPlayer() {
                                 value = preampDb,
                                 onValueChange = { value ->
                                     preampDb = value
-                                    dsp.setPreampDb(value)
+                                    dsp.updatePreampDb(value)
                                 },
                                 valueRange = -18f..6f,
                                 enabled = eqEnabled
