@@ -4,7 +4,7 @@ package com.sadr.musicplayer
 import android.content.ContentResolver
 import android.content.Intent
 import android.database.Cursor
-import android.media.audiofx.Equalizer
+import android.content.Context
 import android.net.Uri
 import android.os.Bundle
 import android.provider.DocumentsContract
@@ -16,6 +16,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -43,9 +45,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.MediaItem
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
 import kotlinx.coroutines.delay
 
 private val Night = Color(0xFF090B12)
@@ -58,12 +64,6 @@ private data class AudioTrack(
     val uri: Uri
 )
 
-private data class EqBand(
-    val index: Short,
-    val frequencyHz: Int,
-    val levelDb: Float
-)
-
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -71,11 +71,28 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@OptIn(UnstableApi::class)
 @Composable
 private fun SadrPlayer() {
     val context = androidx.compose.ui.platform.LocalContext.current
     val resolver = context.contentResolver
-    val player = remember { ExoPlayer.Builder(context).build() }
+    val dsp = remember { ParametricEqAudioProcessor() }
+    val renderersFactory = remember(context, dsp) {
+        object : DefaultRenderersFactory(context) {
+            override fun buildAudioSink(
+                context: Context,
+                enableFloatOutput: Boolean,
+                enableAudioTrackPlaybackParams: Boolean
+            ): AudioSink {
+                return DefaultAudioSink.Builder(context)
+                    .setEnableFloatOutput(enableFloatOutput)
+                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                    .setAudioProcessors(arrayOf(dsp))
+                    .build()
+            }
+        }
+    }
+    val player = remember { ExoPlayer.Builder(context, renderersFactory).build() }
 
     var songs by remember { mutableStateOf<List<AudioTrack>>(emptyList()) }
     var selectedIndex by remember { mutableIntStateOf(-1) }
@@ -90,32 +107,9 @@ private fun SadrPlayer() {
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var searchQuery by remember { mutableStateOf("") }
     var showEqualizer by remember { mutableStateOf(false) }
-    var equalizer by remember { mutableStateOf<Equalizer?>(null) }
-    var eqBands by remember { mutableStateOf<List<EqBand>>(emptyList()) }
-    var eqEnabled by remember { mutableStateOf(false) }
-
-    DisposableEffect(player.audioSessionId) {
-        val sessionId = player.audioSessionId
-        val effect = if (sessionId != 0) runCatching {
-            Equalizer(0, sessionId).apply { enabled = true }
-        }.getOrNull() else null
-        equalizer = effect
-        eqEnabled = effect?.enabled == true
-        eqBands = effect?.let { eq ->
-            (0 until eq.numberOfBands.toInt()).map { bandIndex ->
-                val index = bandIndex.toShort()
-                EqBand(
-                    index = index,
-                    frequencyHz = eq.getCenterFreq(index).toInt() / 1000,
-                    levelDb = eq.getBandLevel(index).toFloat() / 100f
-                )
-            }
-        } ?: emptyList()
-        onDispose {
-            if (equalizer === effect) equalizer = null
-            effect?.release()
-        }
-    }
+    var selectedEqBand by remember { mutableIntStateOf(0) }
+    var eqSettings by remember { mutableStateOf(dsp.bandSettings(0)) }
+    var eqEnabled by remember { mutableStateOf(true) }
 
     DisposableEffect(player) {
         val listener = object : Player.Listener {
@@ -557,7 +551,7 @@ private fun SadrPlayer() {
                         colors = CardDefaults.cardColors(containerColor = Panel)
                     ) {
                         Column(
-                            Modifier.padding(14.dp),
+                            Modifier.padding(14.dp).heightIn(max = 380.dp).verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Row(
@@ -565,68 +559,86 @@ private fun SadrPlayer() {
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text("اکولایزر سیستم اندروید", fontWeight = FontWeight.Bold)
+                                Column {
+                                    Text("اکولایزر پارامتریک ۶۴ بانده", fontWeight = FontWeight.Bold)
+                                    Text("پردازش DSP با دقت ۶۴ بیتی", color = Color(0xFF9BA4BA), fontSize = 10.sp)
+                                }
                                 Switch(
                                     checked = eqEnabled,
                                     onCheckedChange = { enabled ->
-                                        runCatching { equalizer?.enabled = enabled }
+                                        dsp.enabled = enabled
                                         eqEnabled = enabled
-                                    },
-                                    enabled = equalizer != null
-                                )
-                            }
-                            if (eqBands.isEmpty()) {
-                                Text(
-                                    "اکولایزر برای نشست صوتی فعلی در دسترس نیست.",
-                                    color = Color(0xFFFFB4AB),
-                                    fontSize = 12.sp
-                                )
-                            } else {
-                                Text(
-                                    eqBands.size.toString() + " باند سیستمی • تغییرات هنگام پخش اعمال می‌شود",
-                                    color = Color(0xFF9BA4BA),
-                                    fontSize = 10.sp
-                                )
-                                eqBands.forEach { band ->
-                                    Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                                        Row(
-                                            Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween
-                                        ) {
-                                            Text(
-                                                if (band.frequencyHz >= 1000)
-                                                    (band.frequencyHz / 1000f).toString() + " kHz"
-                                                else band.frequencyHz.toString() + " Hz",
-                                                fontSize = 11.sp,
-                                                color = Mint
-                                            )
-                                            Text(
-                                                String.format("%.1f dB", band.levelDb),
-                                                fontSize = 11.sp,
-                                                color = Color.White
-                                            )
-                                        }
-                                        Slider(
-                                            value = band.levelDb,
-                                            onValueChange = { value ->
-                                                runCatching {
-                                                    equalizer?.setBandLevel(
-                                                        band.index,
-                                                        (value * 100f).toInt().toShort()
-                                                    )
-                                                }
-                                                eqBands = eqBands.map {
-                                                    if (it.index == band.index) it.copy(levelDb = value) else it
-                                                }
-                                            },
-                                            valueRange = equalizer?.bandLevelRange?.let {
-                                                (it[0] / 100f)..(it[1] / 100f)
-                                            } ?: (-12f..12f),
-                                            enabled = eqEnabled && equalizer != null
-                                        )
                                     }
-                                }
+                                )
                             }
+                            Text("انتخاب باند: " + (selectedEqBand + 1) + " از ۶۴", color = Mint, fontSize = 12.sp)
+                            Slider(
+                                value = selectedEqBand.toFloat(),
+                                onValueChange = { value ->
+                                    selectedEqBand = value.toInt().coerceIn(0, 63)
+                                    eqSettings = dsp.bandSettings(selectedEqBand)
+                                },
+                                valueRange = 0f..63f,
+                                steps = 62
+                            )
+                            Text(
+                                "فرکانس مرکزی: " + formatFrequency(eqSettings.frequencyHz),
+                                color = Color.White,
+                                fontSize = 12.sp
+                            )
+                            Slider(
+                                value = frequencyToSlider(eqSettings.frequencyHz),
+                                onValueChange = { value ->
+                                    val frequency = sliderToFrequency(value)
+                                    eqSettings = eqSettings.copy(frequencyHz = frequency)
+                                    dsp.setBand(selectedEqBand, frequency, eqSettings.gainDb, eqSettings.q)
+                                },
+                                valueRange = 0f..1f,
+                                enabled = eqEnabled
+                            )
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("20 Hz", color = Color(0xFF9BA4BA), fontSize = 10.sp)
+                                Text("20 kHz", color = Color(0xFF9BA4BA), fontSize = 10.sp)
+                            }
+                            Text("بهره: " + String.format("%.1f dB", eqSettings.gainDb), color = Color.White, fontSize = 12.sp)
+                            Slider(
+                                value = eqSettings.gainDb,
+                                onValueChange = { value ->
+                                    eqSettings = eqSettings.copy(gainDb = value)
+                                    dsp.setBand(selectedEqBand, eqSettings.frequencyHz, value, eqSettings.q)
+                                },
+                                valueRange = -12f..12f,
+                                enabled = eqEnabled
+                            )
+                            Text("پهنای باند Q: " + String.format("%.2f", eqSettings.q), color = Color.White, fontSize = 12.sp)
+                            Slider(
+                                value = eqSettings.q,
+                                onValueChange = { value ->
+                                    eqSettings = eqSettings.copy(q = value)
+                                    dsp.setBand(selectedEqBand, eqSettings.frequencyHz, eqSettings.gainDb, value)
+                                },
+                                valueRange = 0.1f..10f,
+                                enabled = eqEnabled
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(onClick = {
+                                    for (i in 0 until dsp.bandCount) {
+                                        val band = dsp.bandSettings(i)
+                                        dsp.setBand(i, band.frequencyHz, 0f, band.q)
+                                    }
+                                    eqSettings = dsp.bandSettings(selectedEqBand)
+                                }) { Text("صفر کردن بهره همه باندها") }
+                                OutlinedButton(onClick = {
+                                    val band = dsp.bandSettings(selectedEqBand)
+                                    dsp.setBand(selectedEqBand, band.frequencyHz, 0f, 1f)
+                                    eqSettings = dsp.bandSettings(selectedEqBand)
+                                }) { Text("بازنشانی باند") }
+                            }
+                            Text(
+                                "فرکانس، بهره و Q برای هر باند مستقل است. پردازش روی صدای PCM انجام می‌شود.",
+                                color = Color(0xFF9BA4BA),
+                                fontSize = 10.sp
+                            )
                         }
                     }
                 }
@@ -766,4 +778,18 @@ private fun formatTime(milliseconds: Long): String {
         totalSeconds / 60L,
         totalSeconds % 60L
     )
+}
+
+
+private fun frequencyToSlider(frequencyHz: Float): Float {
+    return (kotlin.math.ln(frequencyHz.coerceIn(20f, 20000f) / 20f) / kotlin.math.ln(1000f)).coerceIn(0f, 1f)
+}
+
+private fun sliderToFrequency(value: Float): Float {
+    return 20f * kotlin.math.exp(kotlin.math.ln(1000f) * value.coerceIn(0f, 1f))
+}
+
+private fun formatFrequency(frequencyHz: Float): String {
+    return if (frequencyHz >= 1000f) String.format("%.2f kHz", frequencyHz / 1000f)
+    else String.format("%.0f Hz", frequencyHz)
 }
