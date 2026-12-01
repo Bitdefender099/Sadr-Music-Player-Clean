@@ -80,6 +80,7 @@ private fun SadrPlayer() {
     var isSeeking by remember { mutableStateOf(false) }
     var repeatMode by remember { mutableIntStateOf(Player.REPEAT_MODE_OFF) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var searchQuery by remember { mutableStateOf("") }
 
     DisposableEffect(player) {
         val listener = object : Player.Listener {
@@ -332,8 +333,14 @@ private fun SadrPlayer() {
                     Spacer(Modifier.width(8.dp))
 
                     FilledIconButton(
-                        onClick = { player.seekToPreviousMediaItem() },
-                        enabled = selectedIndex > 0
+                        onClick = {
+                            if (player.currentPosition > 3000L || !player.hasPreviousMediaItem()) {
+                                player.seekTo(0L)
+                            } else {
+                                player.seekToPreviousMediaItem()
+                            }
+                        },
+                        enabled = selectedIndex >= 0
                     ) {
                         Icon(Icons.Default.SkipPrevious, contentDescription = "آهنگ قبلی")
                     }
@@ -359,7 +366,8 @@ private fun SadrPlayer() {
 
                     FilledIconButton(
                         onClick = { player.seekToNextMediaItem() },
-                        enabled = selectedIndex >= 0 && selectedIndex < songs.lastIndex
+                        enabled = selectedIndex >= 0 &&
+                            (player.shuffleModeEnabled || player.hasNextMediaItem())
                     ) {
                         Icon(Icons.Default.SkipNext, contentDescription = "آهنگ بعدی")
                     }
@@ -429,6 +437,19 @@ private fun SadrPlayer() {
                             .padding(top = 5.dp)
                     )
 
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        placeholder = { Text("جست‌وجوی نام آهنگ") },
+                        label = { Text("جست‌وجو در کتابخانه") }
+                    )
+
+                    val visibleSongs = songs.withIndex().filter {
+                        it.value.name.contains(searchQuery, ignoreCase = true)
+                    }
+
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -436,7 +457,9 @@ private fun SadrPlayer() {
                             .heightIn(max = 190.dp),
                         verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        itemsIndexed(songs) { index, song ->
+                        itemsIndexed(visibleSongs) { _, indexedSong ->
+                            val index = indexedSong.index
+                            val song = indexedSong.value
                             Row(
                                 Modifier
                                     .fillMaxWidth()
