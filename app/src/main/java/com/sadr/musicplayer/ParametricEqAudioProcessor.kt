@@ -120,7 +120,7 @@ class ParametricEqAudioProcessor : AudioProcessor {
             while (inputBuffer.remaining() >= 4) {
                 val sample = inputBuffer.float.toDouble()
                 val channel = ((output.position() / 4) % channelCount)
-                var value = sample
+                var value = sample * inputGain
                 for (band in 0 until bands) {
                     val c = filterSnapshot[band]
                     val out = c.b0 * value + c.b1 * x1[band][channel] +
