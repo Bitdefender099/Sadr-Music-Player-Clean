@@ -42,7 +42,7 @@ class ParametricEqAudioProcessor : AudioProcessor {
     @Volatile var enabled: Boolean = true
     @Volatile var preampDb: Float = 0f
 
-    fun setPreampDb(value: Float) {
+    fun updatePreampDb(value: Float) {
         preampDb = value.coerceIn(-18f, 6f)
     }
     val bandCount: Int get() = settings.size
