@@ -25,7 +25,9 @@ data class DlnaRenderer(
     val friendlyName: String,
     val location: String,
     val controlUrl: String?,
-    val sinkProtocols: List<DlnaProtocolInfo>
+    val sinkProtocols: List<DlnaProtocolInfo>,
+    val avTransportType: String? = null,
+    val avTransportControlUrl: String? = null
 )
 
 object DlnaDiscovery {
@@ -87,6 +89,8 @@ object DlnaDiscovery {
         var friendlyName = URL(location).host
         var connectionManagerType: String? = null
         var connectionManagerControl: String? = null
+        var avTransportType: String? = null
+        var avTransportControl: String? = null
         var baseUrl: String? = null
 
         val parser = Xml.newPullParser()
@@ -113,6 +117,10 @@ object DlnaDiscovery {
                             connectionManagerType = serviceType
                             connectionManagerControl = controlUrl
                         }
+                        if (serviceType?.contains("AVTransport", true) == true && controlUrl != null) {
+                            avTransportType = serviceType
+                            avTransportControl = controlUrl
+                        }
                         serviceType = null
                         controlUrl = null
                     }
@@ -122,12 +130,21 @@ object DlnaDiscovery {
             event = parser.next()
         }
 
-        val sink = if (connectionManagerType != null && connectionManagerControl != null) {
-            val endpoint = resolveUrl(baseUrl ?: location, connectionManagerControl!!)
-            getProtocolInfo(endpoint, connectionManagerType!!)
+        val base = baseUrl ?: location
+        val connectionEndpoint = connectionManagerControl?.let { resolveUrl(base, it) }
+        val avTransportEndpoint = avTransportControl?.let { resolveUrl(base, it) }
+        val sink = if (connectionEndpoint != null && connectionManagerType != null) {
+            getProtocolInfo(connectionEndpoint, connectionManagerType!!)
         } else emptyList()
 
-        return DlnaRenderer(friendlyName, location, connectionManagerControl, sink)
+        return DlnaRenderer(
+            friendlyName = friendlyName,
+            location = location,
+            controlUrl = connectionEndpoint,
+            sinkProtocols = sink,
+            avTransportType = avTransportType,
+            avTransportControlUrl = avTransportEndpoint
+        )
     }
 
     private fun getProtocolInfo(controlUrl: String, serviceType: String): List<DlnaProtocolInfo> {
@@ -169,6 +186,74 @@ object DlnaDiscovery {
         }
         return result
     }
+
+
+    suspend fun setAvTransportUri(
+        renderer: DlnaRenderer,
+        mediaUrl: String,
+        metadata: String = ""
+    ) = withContext(Dispatchers.IO) {
+        val serviceType = renderer.avTransportType
+            ?: error("این گیرنده سرویس AVTransport را اعلام نکرده است")
+        val endpoint = renderer.avTransportControlUrl
+            ?: error("نشانی کنترل AVTransport در دسترس نیست")
+        val escapedUrl = xmlEscape(mediaUrl)
+        val escapedMetadata = xmlEscape(metadata)
+        invokeSoap(
+            endpoint,
+            serviceType,
+            "SetAVTransportURI",
+            "<InstanceID>0</InstanceID><CurrentURI>$escapedUrl</CurrentURI><CurrentURIMetaData>$escapedMetadata</CurrentURIMetaData>"
+        )
+    }
+
+    suspend fun play(renderer: DlnaRenderer) = withContext(Dispatchers.IO) {
+        invokeTransport(renderer, "Play", "<InstanceID>0</InstanceID><Speed>1</Speed>")
+    }
+
+    suspend fun stop(renderer: DlnaRenderer) = withContext(Dispatchers.IO) {
+        invokeTransport(renderer, "Stop", "<InstanceID>0</InstanceID>")
+    }
+
+    private fun invokeTransport(renderer: DlnaRenderer, action: String, arguments: String) {
+        val serviceType = renderer.avTransportType
+            ?: error("این گیرنده سرویس AVTransport را اعلام نکرده است")
+        val endpoint = renderer.avTransportControlUrl
+            ?: error("نشانی کنترل AVTransport در دسترس نیست")
+        invokeSoap(endpoint, serviceType, action, arguments)
+    }
+
+    private fun invokeSoap(endpoint: String, serviceType: String, action: String, arguments: String) {
+        val body = """<?xml version="1.0" encoding="utf-8"?>
+<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">
+<s:Body><u:$action xmlns:u="$serviceType">$arguments</u:$action></s:Body></s:Envelope>"""
+        val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 5000
+            readTimeout = 7000
+            doOutput = true
+            setRequestProperty("Content-Type", "text/xml; charset=\"utf-8\"")
+            setRequestProperty("SOAPACTION", "\"$serviceType#$action\"")
+        }
+        try {
+            connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            val code = connection.responseCode
+            if (code !in 200..299) {
+                val detail = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                error("DLNA $action ناموفق بود (HTTP $code): $detail")
+            }
+            connection.inputStream?.close()
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun xmlEscape(value: String): String = value
+        .replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+        .replace("\"", "&quot;")
+        .replace("'", "&apos;")
 
     private fun httpGet(address: String): String {
         val connection = URL(address).openConnection() as HttpURLConnection
