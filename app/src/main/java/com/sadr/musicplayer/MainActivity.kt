@@ -23,6 +23,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.RepeatOne
+import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -73,6 +78,7 @@ private fun SadrPlayer() {
     var positionMs by remember { mutableLongStateOf(0L) }
     var seekPreview by remember { mutableFloatStateOf(0f) }
     var isSeeking by remember { mutableStateOf(false) }
+    var repeatMode by remember { mutableIntStateOf(Player.REPEAT_MODE_OFF) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
     DisposableEffect(player) {
@@ -308,19 +314,31 @@ private fun SadrPlayer() {
                 }
 
                 Row(
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    horizontalArrangement = Arrangement.Center
                 ) {
-                    FilledTonalButton(
-                        onClick = { picker.launch(null) }
+                    FilledTonalIconButton(
+                        onClick = { player.shuffleModeEnabled = !player.shuffleModeEnabled },
+                        enabled = songs.isNotEmpty()
                     ) {
                         Icon(
-                            Icons.Default.FolderOpen,
-                            contentDescription = null
+                            Icons.Default.Shuffle,
+                            contentDescription = "پخش تصادفی",
+                            tint = if (player.shuffleModeEnabled) Mint else Color.White
                         )
-                        Spacer(Modifier.width(7.dp))
-                        Text("انتخاب پوشه موسیقی")
                     }
+
+                    Spacer(Modifier.width(8.dp))
+
+                    FilledIconButton(
+                        onClick = { player.seekToPreviousMediaItem() },
+                        enabled = selectedIndex > 0
+                    ) {
+                        Icon(Icons.Default.SkipPrevious, contentDescription = "آهنگ قبلی")
+                    }
+
+                    Spacer(Modifier.width(8.dp))
 
                     FilledIconButton(
                         onClick = {
@@ -328,16 +346,57 @@ private fun SadrPlayer() {
                             else player.play()
                         },
                         enabled = selectedIndex >= 0,
-                        modifier = Modifier.size(54.dp)
+                        modifier = Modifier.size(58.dp)
                     ) {
                         Icon(
-                            if (isPlaying) Icons.Default.Pause
-                            else Icons.Default.PlayArrow,
+                            if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                             contentDescription = "پخش یا مکث",
-                            modifier = Modifier.size(29.dp)
+                            modifier = Modifier.size(30.dp)
                         )
                     }
 
+                    Spacer(Modifier.width(8.dp))
+
+                    FilledIconButton(
+                        onClick = { player.seekToNextMediaItem() },
+                        enabled = selectedIndex >= 0 && selectedIndex < songs.lastIndex
+                    ) {
+                        Icon(Icons.Default.SkipNext, contentDescription = "آهنگ بعدی")
+                    }
+
+                    Spacer(Modifier.width(8.dp))
+
+                    FilledTonalIconButton(
+                        onClick = {
+                            player.repeatMode = when (player.repeatMode) {
+                                Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                                Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                                else -> Player.REPEAT_MODE_OFF
+                            }
+                            repeatMode = player.repeatMode
+                        },
+                        enabled = songs.isNotEmpty()
+                    ) {
+                        Icon(
+                            if (repeatMode == Player.REPEAT_MODE_ONE) Icons.Default.RepeatOne
+                            else Icons.Default.Repeat,
+                            contentDescription = "تکرار",
+                            tint = if (repeatMode == Player.REPEAT_MODE_OFF) Color.White else Mint
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    FilledTonalButton(onClick = { picker.launch(null) }) {
+                        Icon(Icons.Default.FolderOpen, contentDescription = null)
+                        Spacer(Modifier.width(7.dp))
+                        Text("انتخاب پوشه موسیقی")
+                    }
+                    Spacer(Modifier.width(10.dp))
                     FilledIconButton(
                         onClick = {
                             player.stop()
@@ -347,10 +406,7 @@ private fun SadrPlayer() {
                         },
                         enabled = selectedIndex >= 0
                     ) {
-                        Icon(
-                            Icons.Default.Stop,
-                            contentDescription = "توقف"
-                        )
+                        Icon(Icons.Default.Stop, contentDescription = "توقف")
                     }
                 }
 
