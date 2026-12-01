@@ -110,6 +110,7 @@ private fun SadrPlayer() {
     var selectedEqBand by remember { mutableIntStateOf(0) }
     var eqSettings by remember { mutableStateOf(dsp.bandSettings(0)) }
     var eqEnabled by remember { mutableStateOf(true) }
+    var preampDb by remember { mutableFloatStateOf(0f) }
 
     DisposableEffect(player) {
         val listener = object : Player.Listener {
@@ -561,7 +562,7 @@ private fun SadrPlayer() {
                             ) {
                                 Column {
                                     Text("اکولایزر پارامتریک ۶۴ بانده", fontWeight = FontWeight.Bold)
-                                    Text("پردازش DSP با دقت ۶۴ بیتی", color = Color(0xFF9BA4BA), fontSize = 10.sp)
+                                    Text("فیلترهای biquad با محاسبات داخلی Double", color = Color(0xFF9BA4BA), fontSize = 10.sp)
                                 }
                                 Switch(
                                     checked = eqEnabled,
@@ -571,6 +572,17 @@ private fun SadrPlayer() {
                                     }
                                 )
                             }
+                            Text("Headroom / Preamp: " + String.format("%.1f dB", preampDb), color = Color.White, fontSize = 12.sp)
+                            Slider(
+                                value = preampDb,
+                                onValueChange = { value ->
+                                    preampDb = value
+                                    dsp.setPreampDb(value)
+                                },
+                                valueRange = -18f..6f,
+                                enabled = eqEnabled
+                            )
+                            Text("برای جلوگیری از کلیپ‌شدن هنگام تقویت باندها، Preamp را منفی کن.", color = Color(0xFF9BA4BA), fontSize = 10.sp)
                             Text("انتخاب باند: " + (selectedEqBand + 1) + " از ۶۴", color = Mint, fontSize = 12.sp)
                             Slider(
                                 value = selectedEqBand.toFloat(),
