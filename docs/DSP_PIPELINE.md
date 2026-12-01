@@ -81,3 +81,63 @@ Until a supported integration exists, GPTplayer should focus on local-file playb
 6. LE Audio/Auracast and streaming integrations only after device/API/service compatibility is confirmed.
 
 No codec, enhancement, DAC control, ANC control, or streaming integration is to be labelled implemented until it is present in code and verified on a compatible device or service.
+
+
+## DLNA / UPnP renderer compatibility (planned)
+
+The DLNA sender must negotiate with each renderer instead of assuming a fixed format list. The Sony BDV-E880's actual capabilities must be queried at runtime.
+
+### Discovery and capability negotiation
+
+1. Discover renderers with SSDP search targets `ssdp:all`, `upnp:rootdevice`, and `urn:schemas-upnp-org:device:MediaRenderer:1`. Repeat searches with bounded retry/backoff and listen for SSDP `NOTIFY` advertisements as well as search responses.
+2. On Android, hold a `WifiManager.MulticastLock` while multicast discovery/listening is active and release it reliably afterward.
+3. Fetch and defensively parse the device-description XML. Tolerate harmless quirks in older devices; validate service types/control URLs and handle missing or malformed fields without crashing.
+4. Query ConnectionManager `GetProtocolInfo`; parse the `Sink` protocolInfo entries, including protocol, network, content-format/MIME type and DLNA profile/parameters. Cache per renderer identity and refresh when its services change.
+5. For each track, compare container, codec, sample rate, channels, bit depth and DLNA profile with the advertised Sink entries. Direct-stream the original only when the exact representation is compatible. A MIME string match alone is insufficient.
+
+### Format negotiation and transcoding
+
+The following are candidate formats to recognize, not a guarantee of universal DLNA support:
+- MP3: commonly `audio/mpeg`.
+- AAC: may be `audio/mp4` or `audio/vnd.dlna.adts`; inspect the exact profile.
+- WMA: may be `audio/x-ms-wma`.
+- WAV: may be `audio/x-wav`.
+- FLAC: may be `audio/flac`, subject to profile/parameter restrictions.
+- AC-3: may be `audio/vnd.dolby.dd-raw`, only if advertised.
+- LPCM: negotiate exact rate, channel count and bit depth. Where the selected DLNA LPCM representation requires network byte order, serialize signed 16-bit samples as big-endian. Never pass Android little-endian PCM bytes through unchanged and assume they are valid network LPCM.
+
+Do not assume AAC, WMA, FLAC, AC-3 or LPCM is universally mandatory or supported. Honor the complete protocolInfo/profile constraints.
+
+Per-track decision order:
+1. Direct-stream the original when its exact protocol/profile is advertised.
+2. Otherwise transcode to a compatible lossless format/profile advertised by the renderer (for example a supported FLAC, WAV or LPCM mode).
+3. For LPCM, use only an advertised rate/channel/bit-depth combination; 44.1 or 48 kHz is not guaranteed unless advertised. Ensure correct big-endian serialization.
+4. If no compatible lossless mode exists, use a supported compressed format and accepted bitrate. MP3 320 kbps is a quality target, not a universal compatibility guarantee.
+5. If no usable representation is advertised, report the incompatibility rather than repeatedly sending unsupported media.
+
+FFmpeg may provide decoding/transcoding; consider libsoxr for high-quality sample-rate conversion when needed. These are planned dependencies, not yet implemented or bundled. Avoid transcoding when direct streaming is valid.
+
+### DLNA HTTP media server
+
+- Return correct `Content-Type` and a `contentFeatures.dlna.org` response header consistent with the actual resource and supported operations. Never invent a DLNA profile string.
+- Handle `transferMode.dlna.org` according to the renderer and operation; do not blindly return a fixed value for every request.
+- Prefer accurate `Content-Length` when final length is known. Some legacy renderers may mishandle chunked transfer, but chunked encoding is not universally forbidden. For unknown-length live transcoding, use a tested compatible strategy (chunked or connection-close delimiting where valid); never send a false length.
+- Support HTTP `Range` / `206 Partial Content` for seekable resources with correct `Content-Range` and bounds. Transcoded seek requires a seekable transcoder or a deliberate restart/discard strategy; do not claim range support unless correct.
+- Keep media URLs reachable over the LAN and test firewall, phone sleep, Wi-Fi isolation and DHCP changes.
+
+### Gapless / next track
+
+Use AVTransport `SetNextAVTransportURI` to preload the next track only when supported by the renderer. Otherwise set the next URI after the current track ends. Gapless behavior is renderer-dependent and must be tested; the command alone does not guarantee seamless playback. Keep gapless distinct from crossfade.
+
+### Implementation and verification checklist
+
+- SSDP multi-target discovery, repeated searches, NOTIFY listening and MulticastLock lifecycle.
+- Defensive device-description/service parsing.
+- ConnectionManager `GetProtocolInfo` parsing and per-renderer capability cache.
+- Per-track direct-stream/transcode selection based on exact Sink protocolInfo/profile.
+- Correct LPCM endianness and negotiated rate/channel/bit-depth.
+- HTTP content type, DLNA headers, content length/transfer encoding and byte-range behavior.
+- AVTransport current/next URI handling and tested gapless fallback.
+- Test against the physical Sony BDV-E880 on the same LAN; test MP3 and only the other formats its own Sink response advertises. Log selected protocol/profile and HTTP/UPnP errors.
+
+**Status:** Design requirement only. DLNA discovery, negotiation, transcoding, HTTP serving and next-URI behavior are not implemented until code exists and is verified against the physical BDV-E880.
