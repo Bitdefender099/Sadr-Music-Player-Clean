@@ -114,6 +114,9 @@ private fun SadrPlayer() {
     var preampDb by remember { mutableFloatStateOf(0f) }
     var dlnaStatus by remember { mutableStateOf("گیرنده‌ای جست‌وجو نشده") }
     var dlnaRenderers by remember { mutableStateOf<List<DlnaRenderer>>(emptyList()) }
+    var dlnaSelectedRenderer by remember { mutableStateOf<DlnaRenderer?>(null) }
+    var dlnaHttpServer by remember { mutableStateOf<LocalMediaHttpServer?>(null) }
+    var dlnaStreaming by remember { mutableStateOf(false) }
     var dlnaSearching by remember { mutableStateOf(false) }
     val coroutineScope = rememberCoroutineScope()
 
@@ -159,6 +162,10 @@ private fun SadrPlayer() {
             player.removeListener(listener)
             player.release()
         }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose { dlnaHttpServer?.close() }
     }
 
     LaunchedEffect(player, isPlaying) {
@@ -551,6 +558,7 @@ private fun SadrPlayer() {
                                 runCatching { DlnaDiscovery.discover(context) }
                                     .onSuccess { found ->
                                         dlnaRenderers = found
+                                        dlnaSelectedRenderer = null
                                         dlnaStatus = if (found.isEmpty()) "گیرنده DLNA پیدا نشد"
                                         else "\${found.size} گیرنده پیدا شد"
                                     }
@@ -575,6 +583,14 @@ private fun SadrPlayer() {
                         Column(Modifier.padding(12.dp)) {
                             Text(renderer.friendlyName, color = Color.White, fontWeight = FontWeight.Bold)
                             Text("Sink formats: \${renderer.sinkProtocols.size}", color = Color(0xFF9BA4BA), fontSize = 11.sp)
+                            Text(
+                                if (dlnaSelectedRenderer?.location == renderer.location) "گیرندهٔ انتخاب‌شده" else "برای انتخاب گیرنده لمس کن",
+                                color = if (dlnaSelectedRenderer?.location == renderer.location) Mint else Color(0xFF9BA4BA),
+                                fontSize = 10.sp
+                            )
+                            OutlinedButton(onClick = { dlnaSelectedRenderer = renderer }, modifier = Modifier.fillMaxWidth()) {
+                                Text("انتخاب این گیرنده")
+                            }
                             renderer.sinkProtocols.take(8).forEach { protocol ->
                                 Text(protocol.contentFormat, color = Mint, fontSize = 10.sp)
                             }
@@ -582,6 +598,45 @@ private fun SadrPlayer() {
                                 Text("ConnectionManager / GetProtocolInfo در دسترس نبود یا Sink خالی بود.", color = Color(0xFFFFC078), fontSize = 10.sp)
                             }
                         }
+                    }
+                }
+
+                if (dlnaSelectedRenderer != null) {
+                    OutlinedButton(
+                        enabled = selectedIndex >= 0 && !dlnaStreaming,
+                        onClick = {
+                            val renderer = dlnaSelectedRenderer
+                            val track = songs.getOrNull(selectedIndex)
+                            if (renderer != null && track != null) {
+                                dlnaStreaming = true
+                                coroutineScope.launch {
+                                    runCatching {
+                                        dlnaHttpServer?.close()
+                                        val server = LocalMediaHttpServer(resolver, track.uri)
+                                        val mediaUrl = server.start()
+                                        dlnaHttpServer = server
+                                        val mime = resolver.getType(track.uri) ?: "application/octet-stream"
+                                        val supported = renderer.sinkProtocols.any {
+                                            it.protocol.equals("http-get", true) &&
+                                                (it.contentFormat == "*" || it.contentFormat.equals(mime, true))
+                                        }
+                                        check(supported) { "فرمت $mime در فهرست Sink گیرنده اعلام نشده است؛ پخش ایمن آغاز نشد." }
+                                        val title = track.name.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+                                        val metadata = """<DIDL-Lite xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/"><item id="0" parentID="0" restricted="1"><dc:title>$title</dc:title><upnp:class>object.item.audioItem.musicTrack</upnp:class><res protocolInfo="http-get:*:$mime:*">$mediaUrl</res></item></DIDL-Lite>"""
+                                        DlnaDiscovery.setAvTransportUri(renderer, mediaUrl, metadata)
+                                        DlnaDiscovery.play(renderer)
+                                    }.onSuccess {
+                                        dlnaStatus = "درخواست پخش به ${renderer.friendlyName} ارسال شد"
+                                    }.onFailure { error ->
+                                        dlnaStatus = "خطای پخش DLNA: ${error.message}"
+                                    }
+                                    dlnaStreaming = false
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(if (dlnaStreaming) "در حال ارسال..." else "پخش آهنگ انتخاب‌شده روی گیرنده")
                     }
                 }
 
