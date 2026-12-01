@@ -1,0 +1,196 @@
+package com.sadr.musicplayer
+
+import androidx.media3.common.C
+import androidx.media3.common.audio.AudioProcessor
+import androidx.media3.common.util.UnstableApi
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.exp
+import kotlin.math.ln
+import kotlin.math.pow
+import kotlin.math.sin
+
+data class EqBandSettings(
+    val frequencyHz: Float,
+    val gainDb: Float = 0f,
+    val q: Float = 1f
+)
+
+@UnstableApi
+class ParametricEqAudioProcessor : AudioProcessor {
+    private data class Coefficients(
+        val b0: Double, val b1: Double, val b2: Double,
+        val a1: Double, val a2: Double
+    )
+
+    private var inputFormat = AudioProcessor.AudioFormat.NOT_SET
+    private var outputFormat = AudioProcessor.AudioFormat.NOT_SET
+    private var outputBuffer: ByteBuffer = AudioProcessor.EMPTY_BUFFER
+    private var ended = false
+    private var sampleRate = 0
+    private var channelCount = 0
+    private var x1 = Array(0) { DoubleArray(0) }
+    private var x2 = Array(0) { DoubleArray(0) }
+    private var y1 = Array(0) { DoubleArray(0) }
+    private var y2 = Array(0) { DoubleArray(0) }
+
+    @Volatile private var settings: Array<EqBandSettings> = createDefaultBands()
+    @Volatile private var coefficients: Array<Coefficients> = emptyArray()
+
+    val bandCount: Int get() = settings.size
+
+    fun bandSettings(index: Int): EqBandSettings = settings[index]
+
+    @Synchronized
+    fun setBand(index: Int, frequencyHz: Float, gainDb: Float, q: Float) {
+        require(index in settings.indices)
+        val nyquistLimit = if (sampleRate > 0) sampleRate * 0.49f else 20000f
+        val updated = settings.copyOf()
+        updated[index] = EqBandSettings(
+            frequencyHz = frequencyHz.coerceIn(20f, nyquistLimit.coerceAtLeast(20f)),
+            gainDb = gainDb.coerceIn(-12f, 12f),
+            q = q.coerceIn(0.1f, 10f)
+        )
+        settings = updated
+        rebuildCoefficients()
+    }
+
+    override fun configure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
+        if (inputAudioFormat.encoding != C.ENCODING_PCM_16BIT &&
+            inputAudioFormat.encoding != C.ENCODING_PCM_FLOAT
+        ) {
+            throw AudioProcessor.UnhandledAudioFormatException(inputAudioFormat)
+        }
+        inputFormat = inputAudioFormat
+        outputFormat = inputAudioFormat
+        sampleRate = inputAudioFormat.sampleRate
+        channelCount = inputAudioFormat.channelCount
+        x1 = Array(bandCount) { DoubleArray(channelCount) }
+        x2 = Array(bandCount) { DoubleArray(channelCount) }
+        y1 = Array(bandCount) { DoubleArray(channelCount) }
+        y2 = Array(bandCount) { DoubleArray(channelCount) }
+        rebuildCoefficients()
+        return outputFormat
+    }
+
+    override fun isActive(): Boolean =
+        outputFormat != AudioProcessor.AudioFormat.NOT_SET
+
+    override fun queueInput(inputBuffer: ByteBuffer) {
+        val bytes = inputBuffer.remaining()
+        if (bytes == 0) return
+        val output = ByteBuffer.allocateDirect(bytes).order(ByteOrder.nativeOrder())
+        val filterSnapshot = coefficients
+        val bands = minOf(filterSnapshot.size, bandCount)
+        if (inputFormat.encoding == C.ENCODING_PCM_16BIT) {
+            while (inputBuffer.remaining() >= 2) {
+                val sample = inputBuffer.short.toDouble() / 32768.0
+                val channel = ((output.position() / 2) % channelCount)
+                var value = sample
+                for (band in 0 until bands) {
+                    val c = filterSnapshot[band]
+                    val out = c.b0 * value + c.b1 * x1[band][channel] +
+                        c.b2 * x2[band][channel] - c.a1 * y1[band][channel] -
+                        c.a2 * y2[band][channel]
+                    x2[band][channel] = x1[band][channel]
+                    x1[band][channel] = value
+                    y2[band][channel] = y1[band][channel]
+                    y1[band][channel] = out
+                    value = out
+                }
+                output.putShort((value.coerceIn(-1.0, 0.999969) * 32768.0).toInt().toShort())
+            }
+        } else {
+            while (inputBuffer.remaining() >= 4) {
+                val sample = inputBuffer.float.toDouble()
+                val channel = ((output.position() / 4) % channelCount)
+                var value = sample
+                for (band in 0 until bands) {
+                    val c = filterSnapshot[band]
+                    val out = c.b0 * value + c.b1 * x1[band][channel] +
+                        c.b2 * x2[band][channel] - c.a1 * y1[band][channel] -
+                        c.a2 * y2[band][channel]
+                    x2[band][channel] = x1[band][channel]
+                    x1[band][channel] = value
+                    y2[band][channel] = y1[band][channel]
+                    y1[band][channel] = out
+                    value = out
+                }
+                output.putFloat(value.coerceIn(-1.0, 1.0).toFloat())
+            }
+        }
+        inputBuffer.position(inputBuffer.limit())
+        output.flip()
+        outputBuffer = output
+    }
+
+    override fun queueEndOfStream() { ended = true }
+
+    override fun getOutput(): ByteBuffer {
+        val result = outputBuffer
+        outputBuffer = AudioProcessor.EMPTY_BUFFER
+        return result
+    }
+
+    override fun isEnded(): Boolean = ended && !outputBuffer.hasRemaining()
+
+    override fun flush() {
+        outputBuffer = AudioProcessor.EMPTY_BUFFER
+        ended = false
+        for (band in 0 until bandCount) {
+            for (channel in 0 until channelCount) {
+                x1[band][channel] = 0.0
+                x2[band][channel] = 0.0
+                y1[band][channel] = 0.0
+                y2[band][channel] = 0.0
+            }
+        }
+    }
+
+    override fun reset() {
+        flush()
+        inputFormat = AudioProcessor.AudioFormat.NOT_SET
+        outputFormat = AudioProcessor.AudioFormat.NOT_SET
+        sampleRate = 0
+        channelCount = 0
+        coefficients = emptyArray()
+        x1 = Array(0) { DoubleArray(0) }
+        x2 = Array(0) { DoubleArray(0) }
+        y1 = Array(0) { DoubleArray(0) }
+        y2 = Array(0) { DoubleArray(0) }
+    }
+
+    @Synchronized
+    private fun rebuildCoefficients() {
+        if (sampleRate <= 0) return
+        coefficients = settings.map { band ->
+            val frequency = band.frequencyHz.coerceIn(20f, sampleRate * 0.49f).toDouble()
+            val qValue = band.q.toDouble().coerceIn(0.1, 10.0)
+            val a = 10.0.pow(band.gainDb.toDouble() / 40.0)
+            val omega = 2.0 * PI * frequency / sampleRate
+            val alpha = sin(omega) / (2.0 * qValue)
+            val cosOmega = cos(omega)
+            val a0 = 1.0 + alpha / a
+            Coefficients(
+                b0 = (1.0 + alpha * a) / a0,
+                b1 = (-2.0 * cosOmega) / a0,
+                b2 = (1.0 - alpha * a) / a0,
+                a1 = (-2.0 * cosOmega) / a0,
+                a2 = (1.0 - alpha / a) / a0
+            )
+        }.toTypedArray()
+    }
+
+    companion object {
+        private fun createDefaultBands(): Array<EqBandSettings> {
+            val low = ln(20.0)
+            val high = ln(20000.0)
+            return Array(64) { index ->
+                val fraction = index / 63.0
+                EqBandSettings(exp(low + (high - low) * fraction).toFloat())
+            }
+        }
+    }
+}
