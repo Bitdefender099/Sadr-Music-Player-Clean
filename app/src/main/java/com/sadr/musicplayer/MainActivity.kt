@@ -4,6 +4,7 @@ package com.sadr.musicplayer
 import android.content.ContentResolver
 import android.content.Intent
 import android.database.Cursor
+import android.media.audiofx.Equalizer
 import android.net.Uri
 import android.os.Bundle
 import android.provider.DocumentsContract
@@ -21,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Repeat
@@ -56,6 +58,12 @@ private data class AudioTrack(
     val uri: Uri
 )
 
+private data class EqBand(
+    val index: Short,
+    val frequencyHz: Int,
+    val levelDb: Float
+)
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -81,6 +89,33 @@ private fun SadrPlayer() {
     var repeatMode by remember { mutableIntStateOf(Player.REPEAT_MODE_OFF) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var searchQuery by remember { mutableStateOf("") }
+    var showEqualizer by remember { mutableStateOf(false) }
+    var equalizer by remember { mutableStateOf<Equalizer?>(null) }
+    var eqBands by remember { mutableStateOf<List<EqBand>>(emptyList()) }
+    var eqEnabled by remember { mutableStateOf(false) }
+
+    DisposableEffect(player.audioSessionId) {
+        val sessionId = player.audioSessionId
+        val effect = if (sessionId != 0) runCatching {
+            Equalizer(0, sessionId).apply { enabled = true }
+        }.getOrNull() else null
+        equalizer = effect
+        eqEnabled = effect?.enabled == true
+        eqBands = effect?.let { eq ->
+            (0 until eq.numberOfBands.toInt()).map { bandIndex ->
+                val index = bandIndex.toShort()
+                EqBand(
+                    index = index,
+                    frequencyHz = eq.getCenterFreq(index).toInt() / 1000,
+                    levelDb = eq.getBandLevel(index).toFloat() / 100f
+                )
+            }
+        } ?: emptyList()
+        onDispose {
+            if (equalizer === effect) equalizer = null
+            effect?.release()
+        }
+    }
 
     DisposableEffect(player) {
         val listener = object : Player.Listener {
@@ -501,6 +536,95 @@ private fun SadrPlayer() {
                                         color = Violet,
                                         fontSize = 10.sp
                                     )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                OutlinedButton(
+                    onClick = { showEqualizer = !showEqualizer },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.GraphicEq, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (showEqualizer) "بستن اکولایزر" else "اکولایزر صوتی")
+                }
+
+                if (showEqualizer) {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = Panel)
+                    ) {
+                        Column(
+                            Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text("اکولایزر سیستم اندروید", fontWeight = FontWeight.Bold)
+                                Switch(
+                                    checked = eqEnabled,
+                                    onCheckedChange = { enabled ->
+                                        runCatching { equalizer?.enabled = enabled }
+                                        eqEnabled = enabled
+                                    },
+                                    enabled = equalizer != null
+                                )
+                            }
+                            if (eqBands.isEmpty()) {
+                                Text(
+                                    "اکولایزر برای نشست صوتی فعلی در دسترس نیست.",
+                                    color = Color(0xFFFFB4AB),
+                                    fontSize = 12.sp
+                                )
+                            } else {
+                                Text(
+                                    eqBands.size.toString() + " باند سیستمی • تغییرات هنگام پخش اعمال می‌شود",
+                                    color = Color(0xFF9BA4BA),
+                                    fontSize = 10.sp
+                                )
+                                eqBands.forEach { band ->
+                                    Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                                        Row(
+                                            Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Text(
+                                                if (band.frequencyHz >= 1000)
+                                                    (band.frequencyHz / 1000f).toString() + " kHz"
+                                                else band.frequencyHz.toString() + " Hz",
+                                                fontSize = 11.sp,
+                                                color = Mint
+                                            )
+                                            Text(
+                                                String.format("%.1f dB", band.levelDb),
+                                                fontSize = 11.sp,
+                                                color = Color.White
+                                            )
+                                        }
+                                        Slider(
+                                            value = band.levelDb,
+                                            onValueChange = { value ->
+                                                runCatching {
+                                                    equalizer?.setBandLevel(
+                                                        band.index,
+                                                        (value * 100f).toInt().toShort()
+                                                    )
+                                                }
+                                                eqBands = eqBands.map {
+                                                    if (it.index == band.index) it.copy(levelDb = value) else it
+                                                }
+                                            },
+                                            valueRange = equalizer?.bandLevelRange?.let {
+                                                (it[0] / 100f)..(it[1] / 100f)
+                                            } ?: (-12f..12f),
+                                            enabled = eqEnabled && equalizer != null
+                                        )
+                                    }
                                 }
                             }
                         }
