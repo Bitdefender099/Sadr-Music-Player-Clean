@@ -40,6 +40,11 @@ class ParametricEqAudioProcessor : AudioProcessor {
     @Volatile private var coefficients: Array<Coefficients> = emptyArray()
 
     @Volatile var enabled: Boolean = true
+    @Volatile var preampDb: Float = 0f
+
+    fun setPreampDb(value: Float) {
+        preampDb = value.coerceIn(-18f, 6f)
+    }
     val bandCount: Int get() = settings.size
 
     fun bandSettings(index: Int): EqBandSettings = settings[index]
@@ -82,7 +87,6 @@ class ParametricEqAudioProcessor : AudioProcessor {
     override fun queueInput(inputBuffer: ByteBuffer) {
         val bytes = inputBuffer.remaining()
         if (bytes == 0) return
-        val output = ByteBuffer.allocateDirect(bytes).order(ByteOrder.nativeOrder())
         if (!enabled) {
             val bypass = ByteBuffer.allocateDirect(bytes).order(ByteOrder.nativeOrder())
             bypass.put(inputBuffer)
@@ -90,13 +94,15 @@ class ParametricEqAudioProcessor : AudioProcessor {
             outputBuffer = bypass
             return
         }
+        val output = ByteBuffer.allocateDirect(bytes).order(ByteOrder.nativeOrder())
         val filterSnapshot = coefficients
+        val inputGain = 10.0.pow(preampDb.toDouble() / 20.0)
         val bands = minOf(filterSnapshot.size, bandCount)
         if (inputFormat.encoding == C.ENCODING_PCM_16BIT) {
             while (inputBuffer.remaining() >= 2) {
                 val sample = inputBuffer.short.toDouble() / 32768.0
                 val channel = ((output.position() / 2) % channelCount)
-                var value = sample
+                var value = sample * inputGain
                 for (band in 0 until bands) {
                     val c = filterSnapshot[band]
                     val out = c.b0 * value + c.b1 * x1[band][channel] +
