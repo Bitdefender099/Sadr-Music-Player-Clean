@@ -39,6 +39,7 @@ class ParametricEqAudioProcessor : AudioProcessor {
     @Volatile private var settings: Array<EqBandSettings> = createDefaultBands()
     @Volatile private var coefficients: Array<Coefficients> = emptyArray()
 
+    @Volatile var enabled: Boolean = true
     val bandCount: Int get() = settings.size
 
     fun bandSettings(index: Int): EqBandSettings = settings[index]
@@ -82,6 +83,13 @@ class ParametricEqAudioProcessor : AudioProcessor {
         val bytes = inputBuffer.remaining()
         if (bytes == 0) return
         val output = ByteBuffer.allocateDirect(bytes).order(ByteOrder.nativeOrder())
+        if (!enabled) {
+            val bypass = ByteBuffer.allocateDirect(bytes).order(ByteOrder.nativeOrder())
+            bypass.put(inputBuffer)
+            bypass.flip()
+            outputBuffer = bypass
+            return
+        }
         val filterSnapshot = coefficients
         val bands = minOf(filterSnapshot.size, bandCount)
         if (inputFormat.encoding == C.ENCODING_PCM_16BIT) {
