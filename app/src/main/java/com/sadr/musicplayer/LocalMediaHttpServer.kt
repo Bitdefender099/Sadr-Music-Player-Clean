@@ -143,10 +143,11 @@ class LocalMediaHttpServer(
         if (rangeHeader != null && range == null) {
             val out = client.getOutputStream()
             out.write(
-                "HTTP/1.1 416 Range Not Satisfiable\\r\\n" +
-                    "Content-Range: bytes */$length\\r\\n" +
-                    "Connection: close\\r\\nContent-Length: 0\\r\\n\\r\\n"
-                    .toByteArray(Charsets.US_ASCII)
+                (
+                    "HTTP/1.1 416 Range Not Satisfiable\\r\\n" +
+                        "Content-Range: bytes */$length\\r\\n" +
+                        "Connection: close\\r\\nContent-Length: 0\\r\\n\\r\\n"
+                    ).toByteArray(Charsets.US_ASCII)
             )
             out.flush()
             return
