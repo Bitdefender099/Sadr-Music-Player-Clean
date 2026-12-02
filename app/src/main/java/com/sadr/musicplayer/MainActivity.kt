@@ -622,10 +622,29 @@ private fun SadrPlayer() {
 
                     FilledIconButton(
                         onClick = {
-                            // Explicit user action cancels automatic mute-resume.
+                            // Keep the local decoder clock and remote renderer in sync.
                             pausedByZeroVolume = false
-                            if (player.isPlaying) player.pause()
-                            else player.play()
+                            if (player.isPlaying) {
+                                player.pause()
+                                if (dlnaPlaybackActive) {
+                                    dlnaSelectedRenderer?.let { renderer ->
+                                        coroutineScope.launch {
+                                            runCatching { DlnaDiscovery.pause(renderer) }
+                                                .onFailure { dlnaStatus = "مکث گیرنده ناموفق بود: ${it.message}" }
+                                        }
+                                    }
+                                }
+                            } else {
+                                player.play()
+                                if (dlnaPlaybackActive) {
+                                    dlnaSelectedRenderer?.let { renderer ->
+                                        coroutineScope.launch {
+                                            runCatching { DlnaDiscovery.play(renderer) }
+                                                .onFailure { dlnaStatus = "ادامهٔ پخش گیرنده ناموفق بود: ${it.message}" }
+                                        }
+                                    }
+                                }
+                            }
                         },
                         enabled = selectedIndex >= 0,
                         modifier = Modifier.size(58.dp)
