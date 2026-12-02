@@ -93,6 +93,7 @@ class DlnaPcmTapAudioProcessorTest {
         assertNotNull(tap.takePacket(0))
 
         tap.discardQueuedPackets()
+        assertFalse("A seek reopens the current live stream segment", tap.isStreamEnded())
         tap.queueInput(input(7_000))
         tap.getOutput()
 
