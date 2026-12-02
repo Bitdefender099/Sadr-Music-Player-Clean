@@ -59,7 +59,7 @@ Never mark hardware-dependent playback, audio quality, codec negotiation, or rec
 - [ ] Measure route stability, reconnect behavior and latency; do not label codec bitrate as audio-quality score.
 
 ### Google Cast / Chromecast
-- [~] Add official Google Cast SDK 23.0.0, default Media Receiver configuration and in-app Cast route picker; discovery/session selection still needs device verification.
+- [~] Add official Google Cast SDK 22.3.1 with stable MediaRouter 1.8.1, default Media Receiver configuration and in-app Cast route picker; discovery/session selection still needs device verification.
 - [ ] Discover Cast receivers on the local network and show receiver name/status.
 - [ ] Add visible Cast session lifecycle/status, connect/disconnect handling and remote playback controls.
 - [ ] Decide and implement DSP behavior honestly: local DSP before Cast only if the chosen Cast transport actually carries processed PCM; otherwise disclose receiver-side playback limitations. Do not claim local EQ affects remote Cast playback unless verified.
@@ -152,7 +152,7 @@ Never mark hardware-dependent playback, audio quality, codec negotiation, or rec
 - [ ] Record Android version, app commit, device firmware, route, format and test result for every test.
 
 ## Current known release blockers
-1. No verified current-main compile/unit-test run.
+1. Latest CI run failed at AAR metadata validation: Cast 23.0.0 pulled MediaRouter 1.9.0-beta01 / AndroidX Core 1.17.0, incompatible with AGP 8.6.1 and compileSdk 35. Dependencies were pinned back to Cast 22.3.1 + MediaRouter 1.8.1; rerun is pending.
 2. No physical-device validation of MediaSessionService.
 3. No verified proof that DSP is audible over Sony DLNA.
 4. DLNA backpressure code has been changed to fail the remote stream without blocking local audio; CI regression test and socket/disconnect device tests remain pending.
