@@ -647,7 +647,7 @@ private fun SadrPlayer() {
                                 Column {
                                     Text(tx("دریافت آنلاین تصویر جلد آلبوم") + ": " + tx(if (onlineAlbumArtEnabled) "روشن" else "خاموش"))
                                     Text(
-                                        tx("همیشه تصویر جلد داخل فایل در اولویت است؛ جست‌وجوی آنلاین اختیاری است."),
+                                        tx("برای جست‌وجوی جلد، نام آلبوم و هنرمند به MusicBrainz فرستاده می‌شود؛ جست‌وجوی آنلاین اختیاری است."),
                                         color = Color(0xFF9BA4BA),
                                         fontSize = 10.sp
                                     )
