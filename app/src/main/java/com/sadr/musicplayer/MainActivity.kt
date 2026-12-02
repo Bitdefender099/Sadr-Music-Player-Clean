@@ -165,6 +165,15 @@ private fun NavaYarEntry() {
 private fun SadrPlayer() {
     val context = androidx.compose.ui.platform.LocalContext.current
     val resolver = context.contentResolver
+    val languagePreferences = remember(context) {
+        context.getSharedPreferences("nova_ai_language", Context.MODE_PRIVATE)
+    }
+    var uiLanguage by remember {
+        mutableStateOf(languagePreferences.getString("language", "en") ?: "en")
+    }
+    var languageMenuExpanded by remember { mutableStateOf(false) }
+    fun tx(persian: String): String =
+        if (uiLanguage == "fa") persian else englishUiText[persian] ?: persian
     val dsp = remember { ParametricEqAudioProcessor() }
     val dlnaPcmTap = remember { DlnaPcmTapAudioProcessor() }
     val dspPreferences = remember(context) {
@@ -198,7 +207,7 @@ private fun SadrPlayer() {
     }
     var songs by remember { mutableStateOf<List<AudioTrack>>(emptyList()) }
     var selectedIndex by remember { mutableIntStateOf(-1) }
-    var selectedName by remember { mutableStateOf("هنوز آهنگی انتخاب نشده") }
+    var selectedName by remember { mutableStateOf(tx("هنوز آهنگی انتخاب نشده")) }
     var isPlaying by remember { mutableStateOf(false) }
     var pausedByZeroVolume by remember { mutableStateOf(false) }
     var isReady by remember { mutableStateOf(false) }
@@ -225,7 +234,7 @@ private fun SadrPlayer() {
     var smartMenuExpanded by remember { mutableStateOf(false) }
     var pendingSmartPreset by remember { mutableStateOf<EqPreset?>(null) }
     var helpTopic by remember { mutableStateOf<String?>(null) }
-    var dlnaStatus by remember { mutableStateOf("گیرنده‌ای جست‌وجو نشده") }
+    var dlnaStatus by remember { mutableStateOf(tx("گیرنده‌ای جست‌وجو نشده")) }
     var dlnaRenderers by remember { mutableStateOf<List<DlnaRenderer>>(emptyList()) }
     var dlnaSelectedRenderer by remember { mutableStateOf<DlnaRenderer?>(null) }
     var dlnaHttpServer by remember { mutableStateOf<DlnaPcmHttpServer?>(null) }
@@ -319,7 +328,7 @@ private fun SadrPlayer() {
             }
 
             override fun onPlayerError(error: PlaybackException) {
-                errorMessage = "خطا در پخش: ${error.errorCodeName}"
+                errorMessage = tx("خطا در پخش: ${error.errorCodeName}")
                 isPlaying = false
             }
         }
@@ -361,7 +370,7 @@ private fun SadrPlayer() {
                         dlnaSelectedRenderer?.let { renderer ->
                             coroutineScope.launch {
                                 runCatching { DlnaDiscovery.play(renderer) }
-                                    .onFailure { dlnaStatus = "ادامهٔ خودکار DLNA ناموفق بود: ${it.message}" }
+                                    .onFailure { dlnaStatus = tx("ادامهٔ خودکار DLNA ناموفق بود: ${it.message}") }
                             }
                         }
                     }
@@ -398,7 +407,7 @@ private fun SadrPlayer() {
                     }
                 }.onSuccess { foundSongs ->
                     if (foundSongs.isEmpty()) {
-                        errorMessage = "هیچ فایل صوتی در این پوشه پیدا نشد"
+                        errorMessage = tx("هیچ فایل صوتی در این پوشه پیدا نشد")
                     } else {
                         pausedByZeroVolume = false
                         songs = foundSongs
@@ -413,7 +422,7 @@ private fun SadrPlayer() {
                         player.play()
                     }
                 }.onFailure { failure ->
-                    errorMessage = "خطا در خواندن پوشه: " + failure.message
+                    errorMessage = tx("خطا در خواندن پوشه: ") + failure.message
                 }
             }
         }
@@ -465,6 +474,33 @@ private fun SadrPlayer() {
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold
                 )
+
+                Box {
+                    OutlinedButton(onClick = { languageMenuExpanded = true }) {
+                        Text(if (uiLanguage == "fa") "زبان: فارسی" else "Language: English")
+                    }
+                    DropdownMenu(
+                        expanded = languageMenuExpanded,
+                        onDismissRequest = { languageMenuExpanded = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("English") },
+                            onClick = {
+                                uiLanguage = "en"
+                                languagePreferences.edit().putString("language", "en").apply()
+                                languageMenuExpanded = false
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("فارسی") },
+                            onClick = {
+                                uiLanguage = "fa"
+                                languagePreferences.edit().putString("language", "fa").apply()
+                                languageMenuExpanded = false
+                            }
+                        )
+                    }
+                }
 
 
                 Box(
@@ -523,7 +559,7 @@ private fun SadrPlayer() {
 
                 Text(
                     if (songs.isEmpty()) "NOVA AI • DLNA"
-                    else "${songs.size} آهنگ در کتابخانه",
+                    else tx("${songs.size} آهنگ در کتابخانه"),
                     color = Color(0xFF9BA4BA),
                     fontSize = 11.sp,
                     letterSpacing = 2.sp
@@ -589,7 +625,7 @@ private fun SadrPlayer() {
                     ) {
                         Icon(
                             Icons.Default.Shuffle,
-                            contentDescription = "پخش تصادفی",
+                            contentDescription = tx("پخش تصادفی"),
                             tint = if (player.shuffleModeEnabled) Mint else Color.White
                         )
                     }
@@ -606,7 +642,7 @@ private fun SadrPlayer() {
                         },
                         enabled = selectedIndex >= 0
                     ) {
-                        Icon(Icons.Default.SkipPrevious, contentDescription = "آهنگ قبلی")
+                        Icon(Icons.Default.SkipPrevious, contentDescription = tx("آهنگ قبلی"))
                     }
 
                     Spacer(Modifier.width(8.dp))
@@ -621,7 +657,7 @@ private fun SadrPlayer() {
                                     dlnaSelectedRenderer?.let { renderer ->
                                         coroutineScope.launch {
                                             runCatching { DlnaDiscovery.pause(renderer) }
-                                                .onFailure { dlnaStatus = "مکث گیرنده ناموفق بود: ${it.message}" }
+                                                .onFailure { dlnaStatus = tx("مکث گیرنده ناموفق بود: ${it.message}") }
                                         }
                                     }
                                 }
@@ -631,7 +667,7 @@ private fun SadrPlayer() {
                                     dlnaSelectedRenderer?.let { renderer ->
                                         coroutineScope.launch {
                                             runCatching { DlnaDiscovery.play(renderer) }
-                                                .onFailure { dlnaStatus = "ادامهٔ پخش گیرنده ناموفق بود: ${it.message}" }
+                                                .onFailure { dlnaStatus = tx("ادامهٔ پخش گیرنده ناموفق بود: ${it.message}") }
                                         }
                                     }
                                 }
@@ -642,7 +678,7 @@ private fun SadrPlayer() {
                     ) {
                         Icon(
                             if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                            contentDescription = "پخش یا مکث",
+                            contentDescription = tx("پخش یا مکث"),
                             modifier = Modifier.size(30.dp)
                         )
                     }
@@ -654,7 +690,7 @@ private fun SadrPlayer() {
                         enabled = selectedIndex >= 0 &&
                             (player.shuffleModeEnabled || player.hasNextMediaItem())
                     ) {
-                        Icon(Icons.Default.SkipNext, contentDescription = "آهنگ بعدی")
+                        Icon(Icons.Default.SkipNext, contentDescription = tx("آهنگ بعدی"))
                     }
 
                     Spacer(Modifier.width(8.dp))
@@ -673,7 +709,7 @@ private fun SadrPlayer() {
                         Icon(
                             if (repeatMode == Player.REPEAT_MODE_ONE) Icons.Default.RepeatOne
                             else Icons.Default.Repeat,
-                            contentDescription = "تکرار",
+                            contentDescription = tx("تکرار"),
                             tint = if (repeatMode == Player.REPEAT_MODE_OFF) Color.White else Mint
                         )
                     }
@@ -687,7 +723,7 @@ private fun SadrPlayer() {
                     FilledTonalButton(onClick = { picker.launch(null) }) {
                         Icon(Icons.Default.FolderOpen, contentDescription = null)
                         Spacer(Modifier.width(7.dp))
-                        Text("انتخاب پوشه موسیقی")
+                        Text(tx("انتخاب پوشه موسیقی"))
                     }
                     Spacer(Modifier.width(10.dp))
                     FilledIconButton(
@@ -712,7 +748,7 @@ private fun SadrPlayer() {
                         },
                         enabled = selectedIndex >= 0
                     ) {
-                        Icon(Icons.Default.Stop, contentDescription = "توقف")
+                        Icon(Icons.Default.Stop, contentDescription = tx("توقف"))
                     }
                 }
 
@@ -726,7 +762,7 @@ private fun SadrPlayer() {
 
                 if (songs.isNotEmpty()) {
                     Text(
-                        "فهرست موسیقی",
+                        tx("فهرست موسیقی"),
                         color = Mint,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
@@ -739,7 +775,7 @@ private fun SadrPlayer() {
                         canonicalArtistName(it.artist)
                     }.toSortedMap()
 
-                    Text("هنرمندان", color = Mint, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Text(tx("هنرمندان"), color = Mint, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                     Row(
                         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(7.dp)
@@ -747,7 +783,7 @@ private fun SadrPlayer() {
                         FilterChip(
                             selected = selectedArtist == null,
                             onClick = { selectedArtist = null },
-                            label = { Text("همه") }
+                            label = { Text(tx("همه")) }
                         )
                         artistGroups.forEach { (artist, tracks) ->
                             FilterChip(
@@ -763,8 +799,8 @@ private fun SadrPlayer() {
                         onValueChange = { searchQuery = it },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
-                        placeholder = { Text("جست‌وجوی آهنگ، خواننده یا آلبوم") },
-                        label = { Text("جست‌وجو در کتابخانه") }
+                        placeholder = { Text(tx("جست‌وجوی آهنگ، خواننده یا آلبوم")) },
+                        label = { Text(tx("جست‌وجو در کتابخانه")) }
                     )
 
                     val visibleSongs = songs.withIndex().filter {
@@ -835,7 +871,7 @@ private fun SadrPlayer() {
 
                                 if (index == selectedIndex) {
                                     Text(
-                                        "در حال پخش",
+                                        tx("در حال پخش"),
                                         color = Violet,
                                         fontSize = 10.sp
                                     )
@@ -849,17 +885,17 @@ private fun SadrPlayer() {
                     onClick = {
                         if (!dlnaSearching) {
                             dlnaSearching = true
-                            dlnaStatus = "در حال جست‌وجوی گیرنده‌های شبکه..."
+                            dlnaStatus = tx("در حال جست‌وجوی گیرنده‌های شبکه...")
                             coroutineScope.launch {
                                 runCatching { DlnaDiscovery.discover(context) }
                                     .onSuccess { found ->
                                         dlnaRenderers = found
                                         dlnaSelectedRenderer = null
-                                        dlnaStatus = if (found.isEmpty()) "گیرنده DLNA پیدا نشد"
-                                        else "${found.size} گیرنده پیدا شد"
+                                        dlnaStatus = if (found.isEmpty()) tx("گیرنده DLNA پیدا نشد")
+                                        else tx("${found.size} گیرنده پیدا شد")
                                     }
                                     .onFailure { error ->
-                                        dlnaStatus = "خطای جست‌وجو: ${error.message}"
+                                        dlnaStatus = tx("خطای جست‌وجو: ${error.message}")
                                     }
                                 dlnaSearching = false
                             }
@@ -868,7 +904,7 @@ private fun SadrPlayer() {
                     enabled = !dlnaSearching,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(if (dlnaSearching) "در حال جست‌وجو..." else "جست‌وجوی گیرنده DLNA / سونی")
+                    Text(if (dlnaSearching) tx("در حال جست‌وجو...") else tx("جست‌وجوی گیرنده DLNA / سونی"))
                 }
                 Text(dlnaStatus, color = Mint, fontSize = 12.sp)
                 dlnaRenderers.forEach { renderer ->
@@ -880,18 +916,18 @@ private fun SadrPlayer() {
                             Text(renderer.friendlyName, color = Color.White, fontWeight = FontWeight.Bold)
                             Text("Sink formats: ${renderer.sinkProtocols.size}", color = Color(0xFF9BA4BA), fontSize = 11.sp)
                             Text(
-                                if (dlnaSelectedRenderer?.location == renderer.location) "گیرندهٔ انتخاب‌شده" else "برای انتخاب گیرنده لمس کن",
+                                if (dlnaSelectedRenderer?.location == renderer.location) tx("گیرندهٔ انتخاب‌شده") else tx("برای انتخاب گیرنده لمس کن"),
                                 color = if (dlnaSelectedRenderer?.location == renderer.location) Mint else Color(0xFF9BA4BA),
                                 fontSize = 10.sp
                             )
                             OutlinedButton(onClick = { dlnaSelectedRenderer = renderer }, modifier = Modifier.fillMaxWidth()) {
-                                Text("انتخاب این گیرنده")
+                                Text(tx("انتخاب این گیرنده"))
                             }
                             renderer.sinkProtocols.take(8).forEach { protocol ->
                                 Text(protocol.contentFormat, color = Mint, fontSize = 10.sp)
                             }
                             if (renderer.sinkProtocols.isEmpty()) {
-                                Text("ConnectionManager / GetProtocolInfo در دسترس نبود یا Sink خالی بود.", color = Color(0xFFFFC078), fontSize = 10.sp)
+                                Text(tx("ConnectionManager / GetProtocolInfo در دسترس نبود یا Sink خالی بود."), color = Color(0xFFFFC078), fontSize = 10.sp)
                             }
                         }
                     }
@@ -899,7 +935,7 @@ private fun SadrPlayer() {
 
                 if (dlnaSelectedRenderer != null) {
                     Text(
-                        "در این مسیر، سیگنال پس از عبور از اکولایزر، Preamp، کمپرسور و لیمیتر گرفته می‌شود و به‌صورت WAV زنده روی شبکه فرستاده می‌شود. برای جلوگیری از شنیدن صدای دوگانه، صدای محلی گوشی هنگام ارسال بی‌صدا می‌شود.",
+                        tx("در این مسیر، سیگنال پس از عبور از اکولایزر، Preamp، کمپرسور و لیمیتر گرفته می‌شود و به‌صورت WAV زنده روی شبکه فرستاده می‌شود. برای جلوگیری از شنیدن صدای دوگانه، صدای محلی گوشی هنگام ارسال بی‌صدا می‌شود."),
                         color = Color(0xFF9BE3CE),
                         fontSize = 11.sp,
                         modifier = Modifier.fillMaxWidth()
@@ -922,7 +958,7 @@ private fun SadrPlayer() {
                                                     it.contentFormat.equals("audio/x-wav", true))
                                         }
                                         check(supported) {
-                                            "گیرنده در GetProtocolInfo پشتیبانی از audio/wav را اعلام نکرده است؛ پخش پردازش‌شده آغاز نشد."
+                                            tx("گیرنده در GetProtocolInfo پشتیبانی از audio/wav را اعلام نکرده است؛ پخش پردازش‌شده آغاز نشد.")
                                         }
                                         dlnaHttpServer?.close()
                                         val isCurrentTrack = player.currentMediaItemIndex == selectedIndex
@@ -954,7 +990,7 @@ private fun SadrPlayer() {
                                                 dlnaPlaybackActive = false
                                                 dlnaHttpServer = null
                                                 player.volume = volumeBeforeDlna
-                                                dlnaStatus = "پخش آهنگ در گیرنده به پایان رسید"
+                                                dlnaStatus = tx("پخش آهنگ در گیرنده به پایان رسید")
                                             }
                                         }
                                         val mediaUrl = withContext(Dispatchers.IO) { server.start() }
@@ -970,7 +1006,7 @@ private fun SadrPlayer() {
                                         if (!streamCompleted.get()) {
                                             dlnaPlaybackActive = true
                                             dlnaPausedByZeroVolume = false
-                                            dlnaStatus = "صدای پردازش‌شده برای ${renderer.friendlyName} ارسال شد. سازگاری WAV زنده باید روی گیرنده بررسی شود."
+                                            dlnaStatus = tx("صدای پردازش‌شده برای ${renderer.friendlyName} ارسال شد. سازگاری WAV زنده باید روی گیرنده بررسی شود.")
                                         }
                                     }.onFailure { error ->
                                         dlnaPcmTap.streamingEnabled = false
@@ -978,7 +1014,7 @@ private fun SadrPlayer() {
                                         dlnaHttpServer?.close()
                                         dlnaHttpServer = null
                                         player.volume = volumeBeforeDlna
-                                        dlnaStatus = "خطای پخش پردازش‌شده DLNA: ${error.message}"
+                                        dlnaStatus = tx("خطای پخش پردازش‌شده DLNA: ${error.message}")
                                     }
                                     dlnaStreaming = false
                                 }
@@ -986,7 +1022,7 @@ private fun SadrPlayer() {
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(if (dlnaStreaming) "در حال آماده‌سازی صدای پردازش‌شده..." else "ارسال صدای پردازش‌شده به گیرنده")
+                        Text(if (dlnaStreaming) tx("در حال آماده‌سازی صدای پردازش‌شده...") else tx("ارسال صدای پردازش‌شده به گیرنده"))
                     }
                     if (dlnaPlaybackActive) {
                         OutlinedButton(
@@ -1000,11 +1036,11 @@ private fun SadrPlayer() {
                                     dlnaHttpServer?.close()
                                     dlnaHttpServer = null
                                     player.volume = volumeBeforeDlna
-                                    dlnaStatus = "ارسال DLNA متوقف شد"
+                                    dlnaStatus = tx("ارسال DLNA متوقف شد")
                                 }
                             },
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text("توقف ارسال به گیرنده و بازگشت صدا به گوشی") }
+                        ) { Text(tx("توقف ارسال به گیرنده و بازگشت صدا به گوشی")) }
                     }
                 }
 
@@ -1014,32 +1050,32 @@ private fun SadrPlayer() {
                 ) {
                     Icon(Icons.Default.GraphicEq, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
-                    Text(if (showEqualizer) "بستن پنل DSP" else "پنل DSP • پردازش صدا")
+                    Text(if (showEqualizer) tx("بستن پنل DSP") else tx("پنل DSP • پردازش صدا"))
                 }
 
                 if (helpTopic != null) {
                     val topic = helpTopic!!
                     val help = when (topic) {
-                        "DSP" -> "DSP روشن، پردازش‌هایی مثل اکولایزر را روی صدای خروجی اعمال می‌کند. خاموش‌کردن آن پردازش را کنار می‌گذارد، اما پخش و اتصال را متوقف نمی‌کند."
-                        "Preamp" -> "Preamp سطح صدا را پیش از اکولایزر تنظیم می‌کند. وقتی باندها را تقویت می‌کنی، مقدار منفی فضای امن (Headroom) می‌سازد تا احتمال اعوجاج دیجیتال کمتر شود."
-                        "Frequency" -> "فرکانس مرکزی مشخص می‌کند کدام بخش صدا تغییر کند: پایین‌ها بیشتر با بیس، میانه‌ها با بدنهٔ ساز و صدای خواننده، و بالاها با درخشندگی مرتبط‌اند."
-                        "Gain" -> "Gain میزان تقویت یا تضعیف همان محدوده است. مثبت یعنی آن بخش بلندتر و منفی یعنی آرام‌تر. با تغییرهای کوچک شروع کن."
-                        "Q" -> "Q پهنای محدودهٔ تحت تأثیر را تعیین می‌کند. Q پایین‌تر محدودهٔ پهن‌تر و Q بالاتر تغییر باریک‌تر و متمرکزتری ایجاد می‌کند."
-                        "Presets" -> "پیش‌تنظیم‌ها منحنی‌های آماده و نقطهٔ شروع‌اند، نه نسخهٔ قطعی برای همهٔ هدفون‌ها. با Flat مقایسه کن و بر اساس گوش خودت انتخاب کن."
-                        else -> "Smart Tune در این نسخه بر اساس هدفی که انتخاب می‌کنی یک منحنی محلی پیشنهاد می‌دهد. صدای هدفون یا اتاق را اندازه‌گیری نمی‌کند و فایل موسیقی را به اینترنت نمی‌فرستد."
+                        "DSP" -> tx("DSP روشن، پردازش‌هایی مثل اکولایزر را روی صدای خروجی اعمال می‌کند. خاموش‌کردن آن پردازش را کنار می‌گذارد، اما پخش و اتصال را متوقف نمی‌کند.")
+                        "Preamp" -> tx("Preamp سطح صدا را پیش از اکولایزر تنظیم می‌کند. وقتی باندها را تقویت می‌کنی، مقدار منفی فضای امن (Headroom) می‌سازد تا احتمال اعوجاج دیجیتال کمتر شود.")
+                        "Frequency" -> tx("فرکانس مرکزی مشخص می‌کند کدام بخش صدا تغییر کند: پایین‌ها بیشتر با بیس، میانه‌ها با بدنهٔ ساز و صدای خواننده، و بالاها با درخشندگی مرتبط‌اند.")
+                        "Gain" -> tx("Gain میزان تقویت یا تضعیف همان محدوده است. مثبت یعنی آن بخش بلندتر و منفی یعنی آرام‌تر. با تغییرهای کوچک شروع کن.")
+                        "Q" -> tx("Q پهنای محدودهٔ تحت تأثیر را تعیین می‌کند. Q پایین‌تر محدودهٔ پهن‌تر و Q بالاتر تغییر باریک‌تر و متمرکزتری ایجاد می‌کند.")
+                        "Presets" -> tx("پیش‌تنظیم‌ها منحنی‌های آماده و نقطهٔ شروع‌اند، نه نسخهٔ قطعی برای همهٔ هدفون‌ها. با Flat مقایسه کن و بر اساس گوش خودت انتخاب کن.")
+                        else -> tx("Smart Tune در این نسخه بر اساس هدفی که انتخاب می‌کنی یک منحنی محلی پیشنهاد می‌دهد. صدای هدفون یا اتاق را اندازه‌گیری نمی‌کند و فایل موسیقی را به اینترنت نمی‌فرستد.")
                     }
                     AlertDialog(
                         onDismissRequest = { helpTopic = null },
-                        title = { Text("راهنمای $topic") },
+                        title = { Text(tx("راهنمای $topic")) },
                         text = { Text(help) },
-                        confirmButton = { TextButton(onClick = { helpTopic = null }) { Text("متوجه شدم") } }
+                        confirmButton = { TextButton(onClick = { helpTopic = null }) { Text(tx("متوجه شدم")) } }
                     )
                 }
                 if (pendingSmartPreset != null) {
                     val candidate = pendingSmartPreset!!
                     AlertDialog(
                         onDismissRequest = { pendingSmartPreset = null },
-                        title = { Text("پیشنهاد Smart Tune") },
+                        title = { Text(tx("پیشنهاد Smart Tune")) },
                         text = { Text("پیشنهاد: ${candidate.title}\n\n${candidate.description}\n\nاین پیشنهاد فقط اکولایزر را تغییر می‌دهد و Preamp را برای ایجاد فضای امن تنظیم می‌کند. مسیر خروجی، بلوتوث و DLNA دست‌نخورده می‌مانند. این تنظیم، اندازه‌گیری اختصاصی هدفون نیست.") },
                         confirmButton = {
                             TextButton(onClick = {
@@ -1051,9 +1087,9 @@ private fun SadrPlayer() {
                                 eqSettings = dsp.bandSettings(0)
                                 selectedEqPreset = candidate.id
                                 pendingSmartPreset = null
-                            }) { Text("اعمال پیشنهاد") }
+                            }) { Text(tx("اعمال پیشنهاد")) }
                         },
-                        dismissButton = { TextButton(onClick = { pendingSmartPreset = null }) { Text("لغو") } }
+                        dismissButton = { TextButton(onClick = { pendingSmartPreset = null }) { Text(tx("لغو")) } }
                     )
                 }
 
@@ -1072,8 +1108,8 @@ private fun SadrPlayer() {
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Column {
-                                    Text("DSP و اکولایزر پارامتریک ۶۴ بانده", fontWeight = FontWeight.Bold)
-                                    Text("کنترل مستقیم هر پارامتر، با اسلایدر و ورود عددی دقیق", color = Color(0xFF9BA4BA), fontSize = 10.sp)
+                                    Text(tx("DSP و اکولایزر پارامتریک ۶۴ بانده"), fontWeight = FontWeight.Bold)
+                                    Text(tx("کنترل مستقیم هر پارامتر، با اسلایدر و ورود عددی دقیق"), color = Color(0xFF9BA4BA), fontSize = 10.sp)
                                 }
                                 Switch(
                                     checked = eqEnabled,
@@ -1084,8 +1120,8 @@ private fun SadrPlayer() {
                                 )
                             }
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("پیش‌تنظیم اکولایزر", fontWeight = FontWeight.SemiBold)
-                                TextButton(onClick = { helpTopic = "Presets" }) { Text("راهنما ⓘ") }
+                                Text(tx("پیش‌تنظیم اکولایزر"), fontWeight = FontWeight.SemiBold)
+                                TextButton(onClick = { helpTopic = "Presets" }) { Text(tx("راهنما ⓘ")) }
                             }
                             Box {
                                 OutlinedButton(onClick = { presetMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) {
@@ -1113,14 +1149,14 @@ private fun SadrPlayer() {
                                     OutlinedButton(onClick = { smartMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) { Text("✦ Smart Tune") }
                                     DropdownMenu(expanded = smartMenuExpanded, onDismissRequest = { smartMenuExpanded = false }) {
                                         listOf(
-                                            "متعادل" to "flat",
-                                            "بیس قوی‌تر" to "bass_boost",
-                                            "صدای خواننده واضح‌تر" to "vocal",
-                                            "جزئیات و وضوح بیشتر" to "treble_clarity",
-                                            "صدای نرم‌تر و کم‌تیزتر" to "soft",
-                                            "راک" to "rock",
-                                            "جاز" to "jazz",
-                                            "کلاسیک" to "classical"
+                                            tx("متعادل") to "flat",
+                                            tx("بیس قوی‌تر") to "bass_boost",
+                                            tx("صدای خواننده واضح‌تر") to "vocal",
+                                            tx("جزئیات و وضوح بیشتر") to "treble_clarity",
+                                            tx("صدای نرم‌تر و کم‌تیزتر") to "soft",
+                                            tx("راک") to "rock",
+                                            tx("جاز") to "jazz",
+                                            tx("کلاسیک") to "classical"
                                         ).forEach { (goal, presetId) ->
                                             DropdownMenuItem(text = { Text(goal) }, onClick = {
                                                 pendingSmartPreset = BuiltInEqPresets.find(presetId)
@@ -1129,12 +1165,12 @@ private fun SadrPlayer() {
                                         }
                                     }
                                 }
-                                TextButton(onClick = { helpTopic = "Smart Tune" }) { Text("AI؟ ⓘ") }
+                                TextButton(onClick = { helpTopic = "Smart Tune" }) { Text(tx("AI؟ ⓘ")) }
                             }
-                            Text("Smart Tune محلی است: بر اساس سلیقه‌ات منحنی پیشنهاد می‌دهد؛ صدای هدفون را اندازه‌گیری نمی‌کند.", color = Color(0xFF9BA4BA), fontSize = 10.sp)
+                            Text(tx("Smart Tune محلی است: بر اساس سلیقه‌ات منحنی پیشنهاد می‌دهد؛ صدای هدفون را اندازه‌گیری نمی‌کند."), color = Color(0xFF9BA4BA), fontSize = 10.sp)
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("پردازش DSP", fontWeight = FontWeight.SemiBold)
-                                TextButton(onClick = { helpTopic = "DSP" }) { Text("این گزینه چه می‌کند؟ ⓘ") }
+                                Text(tx("پردازش DSP"), fontWeight = FontWeight.SemiBold)
+                                TextButton(onClick = { helpTopic = "DSP" }) { Text(tx("این گزینه چه می‌کند؟ ⓘ")) }
                             }
                             DspParameterControl(
                                 title = "Preamp / Headroom",
@@ -1148,13 +1184,13 @@ private fun SadrPlayer() {
                                     dsp.updatePreampDb(value)
                                 }
                             )
-                            Text("برای جلوگیری از کلیپ‌شدن هنگام تقویت باندها، Preamp را منفی کن.", color = Color(0xFF9BA4BA), fontSize = 10.sp)
+                            Text(tx("برای جلوگیری از کلیپ‌شدن هنگام تقویت باندها، Preamp را منفی کن."), color = Color(0xFF9BA4BA), fontSize = 10.sp)
 
                             Divider(color = Color(0xFF343241))
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                                 Column(Modifier.weight(1f)) {
-                                    Text("کمپرسور (Compressor)", fontWeight = FontWeight.SemiBold)
-                                    Text("اختلاف بلندی بخش‌های آرام و بلند را کمتر می‌کند؛ برای موسیقی همیشه لازم نیست.", color = Color(0xFF9BA4BA), fontSize = 10.sp)
+                                    Text(tx("کمپرسور (Compressor)"), fontWeight = FontWeight.SemiBold)
+                                    Text(tx("اختلاف بلندی بخش‌های آرام و بلند را کمتر می‌کند؛ برای موسیقی همیشه لازم نیست."), color = Color(0xFF9BA4BA), fontSize = 10.sp)
                                 }
                                 Switch(checked = compressorEnabled, onCheckedChange = {
                                     compressorEnabled = it
@@ -1162,7 +1198,7 @@ private fun SadrPlayer() {
                                 })
                             }
                             DspParameterControl(
-                                title = "آستانه کمپرسور",
+                                title = tx("آستانه کمپرسور"),
                                 value = compressorThresholdDb,
                                 valueRange = -36f..0f,
                                 unit = "dB",
@@ -1174,7 +1210,7 @@ private fun SadrPlayer() {
                                 }
                             )
                             DspParameterControl(
-                                title = "نسبت فشرده‌سازی",
+                                title = tx("نسبت فشرده‌سازی"),
                                 value = compressorRatio,
                                 valueRange = 1f..10f,
                                 unit = ":1",
@@ -1185,13 +1221,13 @@ private fun SadrPlayer() {
                                     dsp.updateCompressor(compressorThresholdDb, it, compressorEnabled)
                                 }
                             )
-                            Text("نسبت ۲:۱ یعنی هر ۲ دسی‌بل افزایش ورودی بالاتر از آستانه، تقریباً ۱ دسی‌بل افزایش خروجی می‌شود. فشرده‌سازی زیاد می‌تواند پویایی موسیقی را کم کند.", color = Color(0xFF9BA4BA), fontSize = 10.sp)
+                            Text(tx("نسبت ۲:۱ یعنی هر ۲ دسی‌بل افزایش ورودی بالاتر از آستانه، تقریباً ۱ دسی‌بل افزایش خروجی می‌شود. فشرده‌سازی زیاد می‌تواند پویایی موسیقی را کم کند."), color = Color(0xFF9BA4BA), fontSize = 10.sp)
 
                             Divider(color = Color(0xFF343241))
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                                 Column(Modifier.weight(1f)) {
-                                    Text("محدودکنندهٔ قله (Peak Limiter)", fontWeight = FontWeight.SemiBold)
-                                    Text("قله‌های نمونه را به سقف تعیین‌شده محدود می‌کند تا احتمال کلیپ دیجیتال کمتر شود.", color = Color(0xFF9BA4BA), fontSize = 10.sp)
+                                    Text(tx("محدودکنندهٔ قله (Peak Limiter)"), fontWeight = FontWeight.SemiBold)
+                                    Text(tx("قله‌های نمونه را به سقف تعیین‌شده محدود می‌کند تا احتمال کلیپ دیجیتال کمتر شود."), color = Color(0xFF9BA4BA), fontSize = 10.sp)
                                 }
                                 Switch(checked = limiterEnabled, onCheckedChange = {
                                     limiterEnabled = it
@@ -1199,7 +1235,7 @@ private fun SadrPlayer() {
                                 })
                             }
                             DspParameterControl(
-                                title = "سقف خروجی",
+                                title = tx("سقف خروجی"),
                                 value = limiterCeilingDb,
                                 valueRange = -6f..0f,
                                 unit = "dBFS",
@@ -1210,9 +1246,9 @@ private fun SadrPlayer() {
                                     dsp.updateLimiter(it, limiterEnabled)
                                 }
                             )
-                            Text("این نسخه محدودکنندهٔ قلهٔ نمونه‌ای دارد، نه True-Peak با oversampling و look-ahead. برای خروجی کاملاً بیت‌پرفکت باید پردازش‌ها خاموش باشند.", color = Color(0xFFFFC77A), fontSize = 10.sp)
+                            Text(tx("این نسخه محدودکنندهٔ قلهٔ نمونه‌ای دارد، نه True-Peak با oversampling و look-ahead. برای خروجی کاملاً بیت‌پرفکت باید پردازش‌ها خاموش باشند."), color = Color(0xFFFFC77A), fontSize = 10.sp)
 
-                            Text("انتخاب باند: " + (selectedEqBand + 1) + " از ۶۴", color = Mint, fontSize = 12.sp)
+                            Text(tx("انتخاب باند: ") + (selectedEqBand + 1) + tx(" از ۶۴"), color = Mint, fontSize = 12.sp)
                             Slider(
                                 value = selectedEqBand.toFloat(),
                                 onValueChange = { value ->
@@ -1229,11 +1265,11 @@ private fun SadrPlayer() {
                                 dsp.setBand(selectedEqBand, safeFrequency, eqSettings.gainDb, eqSettings.q)
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("فرکانس مرکزی", fontWeight = FontWeight.SemiBold)
+                                Text(tx("فرکانس مرکزی"), fontWeight = FontWeight.SemiBold)
                                 TextButton(onClick = { helpTopic = "Frequency" }) { Text("ⓘ") }
                             }
                             DspParameterControl(
-                                title = "فرکانس مرکزی",
+                                title = tx("فرکانس مرکزی"),
                                 value = eqSettings.frequencyHz,
                                 valueRange = 20f..20000f,
                                 unit = "Hz",
@@ -1244,11 +1280,11 @@ private fun SadrPlayer() {
                                 onValueChange = { updateEqFrequency(it) }
                             )
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("Gain / بهره", fontWeight = FontWeight.SemiBold)
+                                Text(tx("Gain / بهره"), fontWeight = FontWeight.SemiBold)
                                 TextButton(onClick = { helpTopic = "Gain" }) { Text("ⓘ") }
                             }
                             DspParameterControl(
-                                title = "Gain / بهره",
+                                title = tx("Gain / بهره"),
                                 value = eqSettings.gainDb,
                                 valueRange = -12f..12f,
                                 unit = "dB",
@@ -1261,11 +1297,11 @@ private fun SadrPlayer() {
                                 }
                             )
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("Q / پهنای باند", fontWeight = FontWeight.SemiBold)
+                                Text(tx("Q / پهنای باند"), fontWeight = FontWeight.SemiBold)
                                 TextButton(onClick = { helpTopic = "Q" }) { Text("ⓘ") }
                             }
                             DspParameterControl(
-                                title = "Q / پهنای باند",
+                                title = tx("Q / پهنای باند"),
                                 value = eqSettings.q,
                                 valueRange = 0.1f..10f,
                                 unit = "",
@@ -1285,16 +1321,16 @@ private fun SadrPlayer() {
                                     }
                                     eqSettings = dsp.bandSettings(selectedEqBand)
                                     selectedEqPreset = "custom"
-                                }) { Text("صفر کردن بهره همه باندها") }
+                                }) { Text(tx("صفر کردن بهره همه باندها")) }
                                 OutlinedButton(onClick = {
                                     val band = dsp.bandSettings(selectedEqBand)
                                     dsp.setBand(selectedEqBand, band.frequencyHz, 0f, 1f)
                                     eqSettings = dsp.bandSettings(selectedEqBand)
                                     selectedEqPreset = "custom"
-                                }) { Text("بازنشانی باند") }
+                                }) { Text(tx("بازنشانی باند")) }
                             }
                             Text(
-                                "فرکانس، بهره و Q برای هر باند مستقل است. پردازش روی صدای PCM انجام می‌شود.",
+                                tx("فرکانس، بهره و Q برای هر باند مستقل است. پردازش روی صدای PCM انجام می‌شود."),
                                 color = Color(0xFF9BA4BA),
                                 fontSize = 10.sp
                             )
@@ -1303,7 +1339,7 @@ private fun SadrPlayer() {
                 }
 
                 Text(
-                    "پخش فایل محلی • خروجی اندروید و بلوتوث",
+                    tx("پخش فایل محلی • خروجی اندروید و بلوتوث"),
                     color = Color(0xFF8993AA),
                     fontSize = 10.sp
                 )
