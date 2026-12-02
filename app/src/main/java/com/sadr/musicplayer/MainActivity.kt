@@ -131,14 +131,14 @@ private fun NavaYarEntry() {
                 }
                 Spacer(Modifier.height(28.dp))
                 Text(
-                    "نوایار AI",
+                    "NavaYar AI",
                     color = Color.White.copy(alpha = glow.value),
                     fontSize = 30.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "موزیک‌پلیر هوشمند • DLNA",
+                    "AI Music Player • DLNA",
                     color = Color(0xFFB7A5E8),
                     fontSize = 13.sp,
                     letterSpacing = 1.sp
