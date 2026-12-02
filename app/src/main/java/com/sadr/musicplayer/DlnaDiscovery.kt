@@ -7,6 +7,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.xmlpull.v1.XmlPullParser
 import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
+import java.net.URI
 import java.net.DatagramPacket
 import java.net.Inet4Address
 import java.net.InetSocketAddress
@@ -79,7 +82,9 @@ object DlnaDiscovery {
                                 it.startsWith("LOCATION:", ignoreCase = true)
                             }?.substringAfter(":")?.trim()?.takeIf {
                                 it.startsWith("http://") || it.startsWith("https://")
-                            }?.let(locations::add)
+                            }?.takeIf(::isValidRendererLocation)?.let { location ->
+                                if (locations.size < MAX_RENDERER_LOCATIONS) locations.add(location)
+                            }
                         } catch (_: java.net.SocketTimeoutException) {
                             // Continue until this discovery window closes.
                         }
@@ -97,14 +102,13 @@ object DlnaDiscovery {
     private fun findWifiAddress(): InetAddress? {
         val interfaces = NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()
             .filter { network ->
-                runCatching { network.isUp && !network.isLoopback }.getOrDefault(false)
+                runCatching {
+                    network.isUp && !network.isLoopback &&
+                        networkInterfacePriority(network.name) != null
+                }.getOrDefault(false)
             }
             .sortedBy { network ->
-                when {
-                    network.name.startsWith("wlan", true) -> 0
-                    network.name.startsWith("wifi", true) -> 1
-                    else -> 2
-                }
+                networkInterfacePriority(network.name) ?: Int.MAX_VALUE
             }
 
         for (network in interfaces) {
@@ -190,6 +194,7 @@ object DlnaDiscovery {
 <s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">
 <s:Body><u:GetProtocolInfo xmlns:u="$serviceType"></u:GetProtocolInfo></s:Body></s:Envelope>"""
         val connection = (URL(controlUrl).openConnection() as HttpURLConnection).apply {
+            instanceFollowRedirects = false
             requestMethod = "POST"
             connectTimeout = 5000
             readTimeout = 5000
@@ -200,7 +205,7 @@ object DlnaDiscovery {
         val xml = try {
             connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
             val stream = if (connection.responseCode in 200..299) connection.inputStream else connection.errorStream
-            stream.bufferedReader().use { it.readText() }
+            stream.use { readBoundedUtf8(it, MAX_DESCRIPTION_BYTES) }
         } finally {
             connection.disconnect()
         }
@@ -270,6 +275,7 @@ object DlnaDiscovery {
 <s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">
 <s:Body><u:$action xmlns:u="$serviceType">$arguments</u:$action></s:Body></s:Envelope>"""
         val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+            instanceFollowRedirects = false
             requestMethod = "POST"
             connectTimeout = 5000
             readTimeout = 7000
@@ -281,7 +287,7 @@ object DlnaDiscovery {
             connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
             val code = connection.responseCode
             if (code !in 200..299) {
-                val detail = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                val detail = connection.errorStream?.use { readBoundedUtf8(it, MAX_DESCRIPTION_BYTES) }.orEmpty()
                 error("DLNA $action ناموفق بود (HTTP $code): $detail")
             }
             connection.inputStream?.close()
@@ -299,10 +305,15 @@ object DlnaDiscovery {
 
     private fun httpGet(address: String): String {
         val connection = URL(address).openConnection() as HttpURLConnection
+        connection.instanceFollowRedirects = false
         connection.connectTimeout = 5000
         connection.readTimeout = 5000
         return try {
-            connection.inputStream.bufferedReader().use { it.readText() }
+            val declaredLength = connection.contentLengthLong
+            require(declaredLength < 0L || declaredLength <= MAX_DESCRIPTION_BYTES) {
+                "DLNA device description exceeds the size limit"
+            }
+            connection.inputStream.use { readBoundedUtf8(it, MAX_DESCRIPTION_BYTES) }
         } finally {
             connection.disconnect()
         }
@@ -310,4 +321,32 @@ object DlnaDiscovery {
 
     private fun resolveUrl(base: String, relative: String): String =
         URL(URL(base), relative).toString()
+}
+
+
+private const val MAX_RENDERER_LOCATIONS = 32
+private const val MAX_DESCRIPTION_BYTES = 1024 * 1024
+
+/** Accept only ordinary HTTP(S) SSDP description URLs without embedded credentials. */
+internal fun isValidRendererLocation(location: String): Boolean = runCatching {
+    val uri = URI(location)
+    (uri.scheme.equals("http", true) || uri.scheme.equals("https", true)) &&
+        !uri.host.isNullOrBlank() &&
+        uri.userInfo == null &&
+        uri.port in -1..65535
+}.getOrDefault(false)
+
+/** Read a bounded UTF-8 response so malformed devices cannot exhaust app memory. */
+private fun readBoundedUtf8(input: InputStream, maxBytes: Int): String {
+    val output = ByteArrayOutputStream()
+    val buffer = ByteArray(8192)
+    var total = 0
+    while (true) {
+        val count = input.read(buffer)
+        if (count < 0) break
+        total += count
+        require(total <= maxBytes) { "DLNA XML response exceeds the size limit" }
+        output.write(buffer, 0, count)
+    }
+    return output.toString(Charsets.UTF_8.name())
 }
