@@ -694,4 +694,56 @@ class ParametricEqAudioProcessorTest {
         )
     }
 
+    @Test
+    fun nonFinitePublicControlsAreReplacedWithSafeDefaults() {
+        val processor = configuredProcessor()
+        val originalBand = processor.bandSettings(0)
+
+        processor.setBand(
+            index = 0,
+            frequencyHz = Float.NaN,
+            gainDb = Float.POSITIVE_INFINITY,
+            q = Float.NEGATIVE_INFINITY
+        )
+        processor.preampDb = Float.NaN
+        processor.compressorThresholdDb = Float.POSITIVE_INFINITY
+        processor.compressorRatio = Float.NaN
+        processor.limiterCeilingDb = Float.NEGATIVE_INFINITY
+
+        val band = processor.bandSettings(0)
+        assertEquals(originalBand.frequencyHz, band.frequencyHz, 0.001f)
+        assertEquals(0f, band.gainDb, 0.001f)
+        assertEquals(originalBand.q, band.q, 0.001f)
+        assertEquals(0f, processor.preampDb, 0.001f)
+        assertEquals(-18f, processor.compressorThresholdDb, 0.001f)
+        assertEquals(2f, processor.compressorRatio, 0.001f)
+        assertEquals(-1f, processor.limiterCeilingDb, 0.001f)
+    }
+
+    @Test
+    fun floatPcmNonFiniteSamplesAreRenderedAsSilence() {
+        val processor = ParametricEqAudioProcessor().apply {
+            configure(AudioProcessor.AudioFormat(48_000, 2, C.ENCODING_PCM_FLOAT))
+            flush()
+            compressorEnabled = false
+            limiterEnabled = false
+        }
+        val input = ByteBuffer.allocateDirect(4 * 4).order(ByteOrder.nativeOrder()).apply {
+            putFloat(Float.NaN)
+            putFloat(Float.POSITIVE_INFINITY)
+            putFloat(Float.NEGATIVE_INFINITY)
+            putFloat(0.25f)
+            flip()
+        }
+
+        processor.queueInput(input)
+
+        val output = processor.getOutput().order(ByteOrder.nativeOrder())
+        assertEquals(0f, output.float, 0f)
+        assertEquals(0f, output.float, 0f)
+        assertEquals(0f, output.float, 0f)
+        assertEquals(0.25f, output.float, 0.0001f)
+    }
+
 }
+
