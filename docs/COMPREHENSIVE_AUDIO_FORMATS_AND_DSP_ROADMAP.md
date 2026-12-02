@@ -120,7 +120,7 @@ These are sound-design effects, not universal fidelity improvements. They must b
 
 Local playback, Bluetooth (through Android local output), and DLNA must consume the same shared DSP configuration and algorithm implementations. Presets update only EQ-related parameters and any explicitly documented headroom value; they must not change renderer discovery, transport, Bluetooth codec, USB mode or other unrelated routing.
 
-For DLNA, decode the source into PCM, run the shared DSP engine, convert to a renderer-supported output format, and stream the processed result. If settings change mid-playback, update the stream safely or restart/rebuffer at the current position. The current DLNA implementation still serves the original source URI; the processed-DLNA pipeline is a required future implementation and must not be marked complete until verified on a physical renderer.
+For DLNA, decode the source into PCM, run the shared DSP engine, convert to a renderer-supported output format, and stream the processed result. If settings change mid-playback, update the stream safely or restart/rebuffer at the current position. The current DLNA implementation now has a decoded PCM -> shared DSP -> PCM tap -> live WAV HTTP path. It must not be marked physically validated until tested on the Sony BDV-E880. The tap currently preserves the decoded sample rate and does not guarantee 48 kHz conversion.
 
 ## 5. UI design requirements
 
@@ -162,5 +162,5 @@ For each supported codec/container combination:
 - Broad software decoder coverage: not yet integrated.
 - DSD native/DoP/PCM fallback: not yet integrated.
 - Advanced DSP catalogue: specification only; not all effects exist in code.
-- Shared DSP processing for DLNA: not yet implemented; DLNA currently serves original source URI.
+- Shared DSP processing for DLNA: implemented in code through ExoPlayer processor order (DSP then PCM tap) and live WAV HTTP serving; physical Sony BDV-E880 playback and rate compatibility remain unverified.
 - Universal playback guarantee: technically impossible; target is maximum practical coverage with explicit capability detection and tested fallbacks.
