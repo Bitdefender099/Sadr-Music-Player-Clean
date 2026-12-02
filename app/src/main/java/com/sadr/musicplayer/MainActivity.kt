@@ -83,6 +83,70 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@Composable
+private fun NavaYarEntry() {
+    var splashFinished by remember { mutableStateOf(false) }
+    val pulse = rememberInfiniteTransition(label = "nava-yar-splash")
+    val glow = pulse.animateFloat(
+        initialValue = 0.72f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 850),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "logo-glow"
+    )
+    LaunchedEffect(Unit) {
+        delay(1750)
+        splashFinished = true
+    }
+    if (splashFinished) {
+        SadrPlayer()
+    } else {
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(
+                    listOf(Color(0xFF050611), Color(0xFF17112D), Color(0xFF071C32))
+                )
+            ),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(
+                    Modifier.size(156.dp).clip(RoundedCornerShape(42.dp))
+                        .background(
+                            Brush.linearGradient(
+                                listOf(Color(0xFF30204F), Color(0xFF101A31), Color(0xFF18364A))
+                            )
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        "♫",
+                        color = Color(0xFFE5C9FF).copy(alpha = glow.value),
+                        fontSize = 104.sp,
+                        fontWeight = FontWeight.Light
+                    )
+                }
+                Spacer(Modifier.height(28.dp))
+                Text(
+                    "نوایار AI",
+                    color = Color.White.copy(alpha = glow.value),
+                    fontSize = 30.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "موزیک‌پلیر هوشمند • DLNA",
+                    color = Color(0xFFB7A5E8),
+                    fontSize = 13.sp,
+                    letterSpacing = 1.sp
+                )
+            }
+        }
+    }
+}
+
 @OptIn(UnstableApi::class)
 @Composable
 private fun SadrPlayer() {
