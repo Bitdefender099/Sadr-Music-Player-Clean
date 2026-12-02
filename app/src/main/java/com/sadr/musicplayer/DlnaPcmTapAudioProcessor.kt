@@ -42,6 +42,10 @@ class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor {
     private var inputFormat = AudioProcessor.AudioFormat.NOT_SET
     private var outputFormat = AudioProcessor.AudioFormat.NOT_SET
     private var outputBuffer: ByteBuffer = AudioProcessor.EMPTY_BUFFER
+    // Reuse the direct pass-through buffer after Media3 has fully consumed it.
+    // If an earlier buffer is still in use, allocate a new one rather than
+    // mutating memory that may still be owned by the downstream audio sink.
+    private var playbackBuffer: ByteBuffer? = null
     // Reused on the Media3 audio-processing thread. The resampler consumes this
     // synchronously, so no per-callback FloatArray allocation is required.
     private var stereoScratch = FloatArray(0)
@@ -181,7 +185,13 @@ class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor {
     }
 
     private fun copyForPlayback(inputBuffer: ByteBuffer, byteCount: Int): ByteBuffer {
-        val passthrough = ByteBuffer.allocateDirect(byteCount).order(ByteOrder.nativeOrder())
+        val reusable = playbackBuffer?.takeIf {
+            it.capacity() >= byteCount && !it.hasRemaining()
+        }
+        val passthrough = reusable ?: ByteBuffer.allocateDirect(byteCount)
+            .order(ByteOrder.nativeOrder()).also { playbackBuffer = it }
+        passthrough.clear()
+        passthrough.order(ByteOrder.nativeOrder())
         val passSource = inputBuffer.duplicate()
         passSource.limit(passSource.position() + byteCount)
         passthrough.put(passSource)
