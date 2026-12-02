@@ -869,7 +869,7 @@ private fun SadrPlayer() {
                     )
 
                     val artistGroups = songs.groupBy {
-                        canonicalArtistName(it.artist)
+                        canonicalArtistName(it.artist, tx("هنرمند نامشخص"))
                     }.toSortedMap()
 
                     Text(tx("هنرمندان"), color = Mint, fontSize = 13.sp, fontWeight = FontWeight.Bold)
@@ -901,7 +901,7 @@ private fun SadrPlayer() {
                     )
 
                     val visibleSongs = songs.withIndex().filter {
-                        (selectedArtist == null || canonicalArtistName(it.value.artist) == selectedArtist) &&
+                        (selectedArtist == null || canonicalArtistName(it.value.artist, tx("هنرمند نامشخص")) == selectedArtist) &&
                             (it.value.name.contains(searchQuery, ignoreCase = true) ||
                              it.value.artist.orEmpty().contains(searchQuery, ignoreCase = true) ||
                              it.value.album.orEmpty().contains(searchQuery, ignoreCase = true))
@@ -1755,13 +1755,13 @@ private fun scanAudioFolder(
     return result.sortedBy { it.name.lowercase() }
 }
 
-private fun canonicalArtistName(rawArtist: String?): String {
+private fun canonicalArtistName(rawArtist: String?, unknownArtistLabel: String): String {
     val cleaned = rawArtist.orEmpty()
         .trim()
         .replace('ي', 'ی')
         .replace('ك', 'ک')
         .replace(Regex("\\s+"), " ")
-    if (cleaned.isBlank()) return "هنرمند نامشخص"
+    if (cleaned.isBlank()) return unknownArtistLabel
 
     val key = cleaned.lowercase()
         .replace(Regex("[\\p{Punct}\\s]+"), "")
