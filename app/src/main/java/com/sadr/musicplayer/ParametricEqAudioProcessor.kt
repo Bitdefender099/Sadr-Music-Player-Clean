@@ -49,6 +49,16 @@ class ParametricEqAudioProcessor : AudioProcessor {
 
     fun bandSettings(index: Int): EqBandSettings = settings[index]
 
+    /** Update a complete EQ curve in one coefficient rebuild. */
+    @Synchronized
+    fun setBandGains(gainsDb: List<Float>) {
+        require(gainsDb.size == settings.size) { "Expected ${settings.size} EQ gains" }
+        settings = Array(settings.size) { index ->
+            settings[index].copy(gainDb = gainsDb[index].coerceIn(-12f, 12f))
+        }
+        rebuildCoefficients()
+    }
+
     @Synchronized
     fun setBand(index: Int, frequencyHz: Float, gainDb: Float, q: Float) {
         require(index in settings.indices)
