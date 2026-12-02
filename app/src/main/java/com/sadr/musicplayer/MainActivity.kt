@@ -61,6 +61,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.KeyboardType
@@ -925,6 +926,45 @@ private fun SadrPlayer(
                         "ar" -> "اختبار أجهزة الصوت"
                         else -> "Audio benchmark"
                     })
+                }
+
+                // Google Cast SDK owns receiver discovery and the route picker lifecycle.
+                // The button establishes/selects a Cast session; media handoff is a separate stage.
+                val castContext = remember(context) {
+                    runCatching {
+                        com.google.android.gms.cast.framework.CastContext.getSharedInstance(context)
+                    }.getOrNull()
+                }
+                if (castContext != null) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            when (uiLanguage) {
+                                "fa" -> "اتصال Chromecast"
+                                "ru" -> "Подключить Chromecast"
+                                "ar" -> "الاتصال بـ Chromecast"
+                                else -> "Connect Chromecast"
+                            },
+                            color = Color.White
+                        )
+                        AndroidView(
+                            factory = { viewContext ->
+                                androidx.mediarouter.app.MediaRouteButton(viewContext).apply {
+                                    contentDescription = when (uiLanguage) {
+                                        "fa" -> "انتخاب گیرنده Chromecast"
+                                        "ru" -> "Выбрать устройство Chromecast"
+                                        "ar" -> "اختيار جهاز Chromecast"
+                                        else -> "Choose Chromecast receiver"
+                                    }
+                                    com.google.android.gms.cast.framework.CastButtonFactory
+                                        .setUpMediaRouteButton(viewContext, this)
+                                }
+                            },
+                            modifier = Modifier.size(48.dp)
+                        )
+                    }
                 }
 
                 Box(
