@@ -13,6 +13,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -68,7 +73,7 @@ private data class AudioTrack(
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { SadrPlayer() }
+        setContent { NavaYarEntry() }
     }
 }
 
@@ -246,7 +251,7 @@ private fun SadrPlayer() {
             ) {
 
                 Text(
-                    "S A D R",
+                    "نوایار AI",
                     color = Violet,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
@@ -254,7 +259,7 @@ private fun SadrPlayer() {
                 )
 
                 Text(
-                    "Music Player",
+                    "موزیک‌پلیر هوشمند • DLNA",
                     color = Color.White,
                     fontSize = 28.sp,
                     fontWeight = FontWeight.Bold
@@ -301,7 +306,7 @@ private fun SadrPlayer() {
                 )
 
                 Text(
-                    if (songs.isEmpty()) "LOCAL AUDIO"
+                    if (songs.isEmpty()) "NAVA YAR AI • DLNA"
                     else "${songs.size} آهنگ در کتابخانه",
                     color = Color(0xFF9BA4BA),
                     fontSize = 11.sp,
