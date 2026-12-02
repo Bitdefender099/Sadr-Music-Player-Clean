@@ -1,0 +1,158 @@
+# Nova AI project master checklist
+
+This is the canonical project backlog. Keep it updated in every development phase. A feature is not "complete" merely because a UI label or class exists.
+
+## Status definitions
+- [ ] Not implemented
+- [~] Implemented in code, not yet verified
+- [x] Verified by an automated test or documented device test
+- [!] Known defect / investigation required
+
+Never mark hardware-dependent playback, audio quality, codec negotiation, or receiver compatibility as verified without testing on the actual route/device. Keep code, compile, automated-test, and physical-device status separate.
+
+## 1. Build, project hygiene and release
+- [ ] Run Gradle Kotlin compilation and all unit tests on current main.
+- [ ] Resolve every compile warning/error and test failure.
+- [ ] Add CI verification that can be manually dispatched without building an APK.
+- [ ] Keep APK build workflow manual-only; do not create intermediate APKs during development.
+- [ ] Verify app versioning, signing/release configuration, min/target SDK and permissions.
+- [ ] Verify clean install, upgrade install, app data migration and uninstall/reinstall behavior.
+- [ ] Add crash reporting only with explicit privacy review and user consent.
+- [ ] Prepare release notes, known limitations and a reproducible test checklist.
+
+## 2. Playback engine and lifecycle
+- [~] Media3 ExoPlayer ownership moved to MediaSessionService.
+- [~] Activity connects through MediaController.
+- [ ] Compile and verify service/controller connection, service recreation and process death.
+- [ ] Verify playback while screen is off, Activity is swiped away, and app returns from background.
+- [ ] Verify notification, lock-screen metadata, play/pause/next/previous and headset controls.
+- [ ] Verify audio focus, noisy-route pause, Bluetooth connect/disconnect and route changes.
+- [ ] Verify queue, seek, repeat, shuffle, gapless transitions and metadata updates.
+- [ ] Ensure UI does not depend on a nullable in-process Service singleton; expose DSP and DLNA engine controls through a lifecycle-safe service API/binder.
+- [ ] Handle audio errors, decoder failures, storage permission revocation and service shutdown cleanly.
+
+## 3. DSP and sound engine
+- [~] 64-band parametric EQ with frequency, gain and Q controls.
+- [~] Presets: Flat, Rock, Pop, Jazz, Classical, Hip-Hop, Electronic, Acoustic, Vocal, Bass Boost, Treble Clarity and Lounge.
+- [~] Preamp, compressor and sample-peak limiter.
+- [~] Persist DSP settings and custom preset changes.
+- [ ] Verify DSP settings survive service recreation and are shared by local, Bluetooth, Cast and DLNA routes.
+- [ ] Verify no clipping, channel bleed, clicks, zipper noise or state leakage between tracks.
+- [ ] Add automated frequency-response, gain, channel-isolation, clipping and sample-format tests.
+- [ ] Improve limiter if required: true-peak oversampling/look-ahead, with CPU and latency measurements.
+- [ ] Add quality-controlled resampling and dither/noise shaping where technically justified.
+- [ ] Validate 16-bit and float processor paths and document output bit-depth limits.
+- [ ] Gapless playback and DSP state continuity must be verified with test tracks.
+
+## 4. Audio output and wireless transfer technologies
+
+### Bluetooth
+- [~] Basic Android output-route discovery for connected Bluetooth outputs.
+- [ ] Report active Bluetooth profile/route accurately (A2DP, headset/SCO, BLE Audio where exposed).
+- [ ] Read active codec and negotiated sample rate/bit depth/bitrate only where Android APIs expose reliable values.
+- [ ] Display supported vs currently negotiated codec separately; never infer LDAC/aptX support from brand/model alone.
+- [ ] Add permission-safe nearby Bluetooth device discovery and explicit user-initiated pairing/selection where appropriate.
+- [ ] Test SBC, AAC, aptX family and LDAC only on compatible phone + receiver combinations.
+- [ ] Measure route stability, reconnect behavior and latency; do not label codec bitrate as audio-quality score.
+
+### Google Cast / Chromecast
+- [ ] Integrate the official Google Cast SDK and required Google Play services dependency after checking current compatible versions.
+- [ ] Discover Cast receivers on the local network and show receiver name/status.
+- [ ] Add Cast session lifecycle, connect/disconnect and receiver selection UI.
+- [ ] Decide and implement DSP behavior honestly: local DSP before Cast only if the chosen Cast transport actually carries processed PCM; otherwise disclose receiver-side playback limitations. Do not claim local EQ affects remote Cast playback unless verified.
+- [ ] Support local media handoff only for formats/URLs the receiver can access; secure local HTTP serving and network permissions.
+- [ ] Test Chromecast generations and Google TV devices; document codec/container limitations.
+- [ ] Show active Cast route and distinguish it from Bluetooth and DLNA.
+
+### DLNA / UPnP
+- [~] Discover DLNA/UPnP renderers.
+- [~] Experimental post-DSP PCM tap and local WAV-over-HTTP stream.
+- [ ] Validate processor order: decoder -> DSP -> PCM tap -> network stream.
+- [!] Fix bounded-queue backpressure so a disconnected/slow renderer cannot stall the local playback audio thread indefinitely.
+- [ ] Add cancellation, client disconnect detection, stream timeout and reliable phone-volume restoration.
+- [ ] Add explicit negotiated/output format selection, beginning with 16-bit stereo 48 kHz for Sony BDV-E880 testing.
+- [ ] Implement high-quality resampling to selected DLNA output format before PCM tap.
+- [ ] Test HEAD/GET probing, WAV framing, short tracks, long tracks, seeking, pause/resume and receiver reconnect.
+- [ ] Verify DSP audibly affects Sony BDV-E880 output; keep warning until confirmed.
+- [ ] Test other DLNA renderers and publish per-device compatibility notes.
+
+### Wi-Fi Direct / peer-to-peer Wi-Fi
+- [ ] Discover Wi-Fi Direct peers using Android WifiP2pManager with required runtime permissions.
+- [ ] Show peer capabilities only when discoverable/reported; avoid assuming every Wi-Fi speaker supports P2P.
+- [ ] Add transfer only for an explicitly supported receiver protocol. Wi-Fi Direct is a network transport, not a universal audio playback protocol.
+- [ ] Test group owner/client lifecycle, permissions, reconnect and battery impact.
+
+### AirPlay / AirPlay 2
+- [ ] Research legal and technical interoperability options; do not imply official Apple certification.
+- [ ] Only implement discovery/streaming if a compatible, lawful protocol implementation is available.
+- [ ] Clearly label unverified or unsupported receiver types.
+
+### Other routes
+- [~] Android reports some connected USB audio and HDMI output device metadata.
+- [ ] Add dedicated USB DAC route handling and capability display; bit-perfect only when the full Android/device/DAC path proves it.
+- [ ] Investigate HDMI audio route reporting and compatibility; ARC/eARC receiver capabilities may not be readable from a phone.
+- [ ] Distinguish Miracast screen casting from audio-only casting; include only if Android/device support makes it usable.
+- [ ] Add proprietary Wi-Fi speaker protocols only when a concrete, documented device ecosystem is selected.
+
+## 5. Device benchmark and buying comparison
+- [~] Initial connected-route metadata report and limited capability index.
+- [~] Initial DLNA sink-protocol display.
+- [ ] Replace single overall score with separate evidence-based categories: reported formats, negotiated route, stability, latency, dropouts and measured acoustic response (only with a calibrated measurement method).
+- [ ] Distinguish "supported", "reported", "currently negotiated", "measured" and "unknown" values.
+- [ ] Add per-technology benchmark tabs: Bluetooth, Cast, DLNA, Wi-Fi Direct, USB and HDMI.
+- [ ] Add repeatable test sequence, sample test tones/files, warm-up and measurement instructions.
+- [ ] Add side-by-side saved reports for two speakers/headphones.
+- [ ] Include data provenance and confidence level for every reported field.
+- [ ] Never invent chipset, CPU power, amplifier wattage, driver specs, codec bitrate or sound-quality score when the connected device does not expose verifiable data.
+- [ ] Allow manual model number entry and optional trusted-spec lookup, with source links and date; do not equate marketing specs with measurements.
+- [ ] Add user-controlled export/share of benchmark report.
+
+## 6. Formats, codecs and library
+- [ ] Inventory actual decoder support, not just file extensions.
+- [ ] Add and verify required codecs through maintained, license-compatible dependencies.
+- [ ] DSD native/DoP only with compatible USB DAC; implement PCM fallback and clear route-specific status.
+- [ ] Verify FLAC, ALAC, WAV, AIFF, MP3, AAC, Ogg/Opus, APE and other claimed formats using real test files.
+- [ ] Add corrupt/unsupported file handling and metadata edge-case tests.
+- [ ] Verify folder/library scanning, SAF permissions, sorting, search, favorites and queue restoration.
+
+## 7. Artwork and artist metadata
+- [~] Embedded artwork and opt-in online Cover Art Archive lookup with local cache.
+- [~] Offline artist alias normalization for Moein, Hayedeh and Ebi.
+- [~] Optional MusicBrainz artist metadata matching with conservative confidence threshold.
+- [ ] Test privacy disclosures, cache expiry, offline behavior, false matches and large artwork memory use.
+- [ ] Keep all online metadata lookups opt-in and never upload audio files.
+
+## 8. UI, accessibility and localization
+- [~] Persian/English/Russian/Arabic language options and first-run language choice.
+- [~] Language choice can be changed later from app UI.
+- [ ] Audit that language selector is in Settings/menu, not an accidental standalone first-run-only feature.
+- [ ] Finish resource-based localization and human review of Russian/Arabic.
+- [ ] Verify RTL layouts, font scaling, TalkBack labels, contrast and touch target sizes.
+- [ ] Finish polished player, library, queue, settings, benchmark and receiver screens.
+- [ ] Keep brand strings exactly: "Nova AI" and "Smart Music & DLNA Player".
+- [ ] Confirm Shikardos Audio inspiration/reuse only if license permits; otherwise maintain original UI.
+
+## 9. Privacy, security and networking
+- [ ] Review local HTTP server exposure, bind interface, access controls and lifecycle.
+- [ ] Avoid broad cleartext traffic allowance if narrower network security config can work.
+- [ ] Review backup behavior and sensitive preferences.
+- [ ] Explain metadata sent to MusicBrainz/Cover Art Archive and keep online lookup opt-in.
+- [ ] Review Bluetooth and nearby Wi-Fi runtime permission rationale.
+- [ ] No streaming-service integrations: Spotify, TIDAL, Apple Music, SoundCloud, Amazon Music, YouTube Music or similar remain explicitly out of scope.
+
+## 10. Device test matrix
+- [ ] Samsung Galaxy S20 FE / Android 13: local playback, Bluetooth headphones, screen-off playback and route switching.
+- [ ] Sony BDV-E880: DLNA discovery, 16-bit stereo 48 kHz PCM, DSP audibility, seek, short/long tracks and disconnect recovery.
+- [ ] At least one Google Chromecast / Google TV Cast receiver.
+- [ ] At least one Bluetooth speaker and one Bluetooth headphone, recording actual negotiated codec where accessible.
+- [ ] At least one USB DAC if supported hardware is available.
+- [ ] Record Android version, app commit, device firmware, route, format and test result for every test.
+
+## Current known release blockers
+1. No verified current-main compile/unit-test run.
+2. No physical-device validation of MediaSessionService.
+3. No verified proof that DSP is audible over Sony DLNA.
+4. DLNA backpressure/disconnect lifecycle needs hardening.
+5. Chromecast and Wi-Fi Direct are not implemented yet.
+6. Bluetooth metadata is preliminary; active codec/negotiated format reporting is not complete.
+7. No final release APK; do not build until blockers are resolved and the project is near release.
