@@ -420,6 +420,7 @@ private fun SadrPlayer(
     var dlnaHttpServer by remember { mutableStateOf<DlnaPcmHttpServer?>(null) }
     var castMediaServer by remember { mutableStateOf<LocalMediaHttpServer?>(null) }
     var castStatus by remember { mutableStateOf("") }
+    var castRequestGeneration by remember { mutableLongStateOf(0L) }
     var volumeBeforeDlna by remember { mutableFloatStateOf(1f) }
     var dlnaStreaming by remember { mutableStateOf(false) }
     var dlnaPlaybackActive by remember { mutableStateOf(false) }
@@ -1081,10 +1082,11 @@ private fun SadrPlayer(
                                 if (remote == null) {
                                     castStatus = tx("ابتدا Chromecast را از فهرست دستگاه‌ها متصل کن")
                                 } else {
+                                    val requestId = ++castRequestGeneration
                                     coroutineScope.launch {
-                                        val contentType = sanitizeMediaMimeType(
-                                            resolver.getType(track.uri)
-                                        )
+                                        val contentType = withContext(Dispatchers.IO) {
+                                            sanitizeMediaMimeType(resolver.getType(track.uri))
+                                        }
                                         if (contentType == "application/octet-stream") {
                                             castStatus = tx("نوع فایل برای ارسال به Chromecast مشخص نیست")
                                             return@launch
@@ -1095,6 +1097,10 @@ private fun SadrPlayer(
                                         try {
                                             val mediaUrl = withContext(Dispatchers.IO) {
                                                 server.start()
+                                            }
+                                            if (requestId != castRequestGeneration) {
+                                                server.close()
+                                                return@launch
                                             }
                                             castMediaServer = server
                                             val metadata = com.google.android.gms.cast.MediaMetadata(
@@ -1128,7 +1134,9 @@ private fun SadrPlayer(
                                                 .setCurrentTime(0L)
                                                 .build()
                                             remote.load(request).setResultCallback { result ->
-                                                if (result.status.isSuccess) {
+                                                if (requestId != castRequestGeneration) {
+                                                    server.close()
+                                                } else if (result.status.isSuccess) {
                                                     castStatus = tx("فایل اصلی برای Chromecast ارسال شد؛ DSP گوشی روی این مسیر اعمال نمی‌شود")
                                                 } else {
                                                     server.close()
@@ -1139,7 +1147,9 @@ private fun SadrPlayer(
                                         } catch (failure: Exception) {
                                             server.close()
                                             if (castMediaServer === server) castMediaServer = null
-                                            castStatus = tx("ارسال فایل به Chromecast ناموفق بود: ${failure.message}")
+                                            if (requestId == castRequestGeneration) {
+                                                castStatus = tx("ارسال فایل به Chromecast ناموفق بود") + ": " + (failure.message ?: "unknown error")
+                                            }
                                         }
                                     }
                                 }
@@ -1159,6 +1169,7 @@ private fun SadrPlayer(
                     if (castMediaServer != null) {
                         OutlinedButton(
                             onClick = {
+                                castRequestGeneration++
                                 runCatching {
                                     castContext.sessionManager.currentCastSession?.remoteMediaClient?.stop()
                                 }

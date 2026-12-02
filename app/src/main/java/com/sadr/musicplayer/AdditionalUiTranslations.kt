@@ -237,4 +237,19 @@ internal val arabicUiText: Map<String, String> = mapOf(
     "خطای پخش پردازش‌شده DLNA: \${error.message}" to "خطأ في تشغيل DLNA المعالج: \${error.message}",
     "راهنمای \$topic" to "دليل \$topic",
     "پیشنهاد: \${candidate.title}\n\n\${candidate.description}\n\nاین پیشنهاد فقط اکولایزر را تغییر می‌دهد و Preamp را برای ایجاد فضای امن تنظیم می‌کند. مسیر خروجی، بلوتوث و DLNA دست‌نخورده می‌مانند. این تنظیم، اندازه‌گیری اختصاصی هدفون نیست." to "اقتراح: \${candidate.title}\n\n\${candidate.description}\n\nيغيّر هذا الاقتراح المعادل فقط ويضبط مستوى Preamp لتوفير هامش آمن. لا يغيّر مسارات الإخراج أو Bluetooth أو DLNA. هذا ليس قياسًا مخصصًا لسماعات الرأس.",
-    "For cover lookup, album and artist names are sent to MusicBrainz. Online lookup is optional." to "للبحث عن الغلاف، تُرسل أسماء الألبوم والفنان إلى MusicBrainz. البحث عبر الإنترنت اختياري.")
+    "For cover lookup, album and artist names are sent to MusicBrainz. Online lookup is optional." to "للبحث عن الغلاف، تُرسل أسماء الألبوم والفنان إلى MusicBrainz. البحث عبر الإنترنت اختياري.",
+    "ابتدا یک آهنگ انتخاب کن" to "Сначала выберите трек",
+    "ابتدا Chromecast را از فهرست دستگاه‌ها متصل کن" to "Сначала подключите устройство Chromecast из списка",
+    "نوع فایل برای ارسال به Chromecast مشخص نیست" to "Не удалось определить тип файла для отправки на Chromecast",
+    "فایل اصلی برای Chromecast ارسال شد؛ DSP گوشی روی این مسیر اعمال نمی‌شود" to "Исходный файл отправлен на Chromecast; DSP телефона в этом режиме не применяется",
+    "Chromecast فایل را نپذیرفت؛ قالب رسانه یا ارتباط شبکه را بررسی کن" to "Chromecast не принял файл. Проверьте формат и сетевое подключение",
+    "ارسال فایل به Chromecast ناموفق بود" to "Не удалось отправить файл на Chromecast",
+    "ارسال Chromecast متوقف شد" to "Передача Chromecast остановлена",
+    "ابتدا یک آهنگ انتخاب کن" to "اختر مقطعًا أولاً",
+    "ابتدا Chromecast را از فهرست دستگاه‌ها متصل کن" to "اتصل بجهاز Chromecast من قائمة الأجهزة أولاً",
+    "نوع فایل برای ارسال به Chromecast مشخص نیست" to "تعذر تحديد نوع الملف لإرساله إلى Chromecast",
+    "فایل اصلی برای Chromecast ارسال شد؛ DSP گوشی روی این مسیر اعمال نمی‌شود" to "تم إرسال الملف الأصلي إلى Chromecast؛ لا تتم معالجة الصوت عبر DSP الهاتف في هذا المسار",
+    "Chromecast فایل را نپذیرفت؛ قالب رسانه یا ارتباط شبکه را بررسی کن" to "لم يقبل Chromecast الملف؛ تحقق من تنسيق الوسائط أو اتصال الشبكة",
+    "ارسال فایل به Chromecast ناموفق بود" to "تعذر إرسال الملف إلى Chromecast",
+    "ارسال Chromecast متوقف شد" to "تم إيقاف البث إلى Chromecast"
+)
