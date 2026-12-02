@@ -244,21 +244,25 @@ class LocalMediaHttpServer(
     }
 
     private fun findLocalIpv4(): String? {
+        // Use the same LAN-first policy as the live PCM server. Advertising a
+        // VPN or cellular-tunnel address makes the renderer's HTTP URL unreachable.
         val interfaces = NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()
-            .filter { runCatching { it.isUp && !it.isLoopback }.getOrDefault(false) }
-            .sortedBy { network ->
-                when {
-                    network.name.startsWith("wlan", true) -> 0
-                    network.name.startsWith("wifi", true) -> 1
-                    network.name.startsWith("eth", true) -> 2
-                    else -> 3
-                }
+            .filter { network ->
+                runCatching {
+                    network.isUp && !network.isLoopback &&
+                        networkInterfacePriority(network.name) != null
+                }.getOrDefault(false)
             }
+            .sortedBy { networkInterfacePriority(it.name) ?: Int.MAX_VALUE }
+
         for (network in interfaces) {
             val addresses = network.inetAddresses
             while (addresses.hasMoreElements()) {
                 val address = addresses.nextElement()
-                if (address is Inet4Address && !address.isLoopbackAddress && !address.isLinkLocalAddress) {
+                if (address is Inet4Address &&
+                    !address.isLoopbackAddress &&
+                    !address.isLinkLocalAddress
+                ) {
                     return address.hostAddress
                 }
             }
