@@ -1,5 +1,6 @@
 package com.sadr.musicplayer
 
+import androidx.media3.common.util.UnstableApi
 import java.io.BufferedInputStream
 import java.net.Inet4Address
 import java.net.InetAddress
@@ -18,6 +19,7 @@ import kotlin.concurrent.thread
  * the byte count is not known until playback ends. Renderer compatibility with
  * this live-WAV convention must be verified on the target device.
  */
+@OptIn(UnstableApi::class)
 class DlnaPcmHttpServer(
     private val tap: DlnaPcmTapAudioProcessor
 ) : AutoCloseable {
