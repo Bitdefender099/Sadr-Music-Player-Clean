@@ -16,7 +16,7 @@ Never mark hardware-dependent playback, audio quality, codec negotiation, or rec
 ## 1. Build, project hygiene and release
 - [ ] Run Gradle Kotlin compilation and all unit tests on current main.
 - [ ] Resolve every compile warning/error and test failure.
-- [ ] Add CI verification that can be manually dispatched without building an APK.
+- [~] Add compile/unit-test CI workflow with manual dispatch and push/PR triggers; it does not assemble or upload APKs (first run still pending).
 - [ ] Keep APK build workflow manual-only; do not create intermediate APKs during development.
 - [ ] Verify app versioning, signing/release configuration, min/target SDK and permissions.
 - [ ] Verify clean install, upgrade install, app data migration and uninstall/reinstall behavior.
@@ -71,7 +71,7 @@ Never mark hardware-dependent playback, audio quality, codec negotiation, or rec
 - [~] Discover DLNA/UPnP renderers.
 - [~] Experimental post-DSP PCM tap and local WAV-over-HTTP stream.
 - [ ] Validate processor order: decoder -> DSP -> PCM tap -> network stream.
-- [!] Fix bounded-queue backpressure so a disconnected/slow renderer cannot stall the local playback audio thread indefinitely.
+- [~] Replace blocking DLNA PCM queue writes with non-blocking offers; overflow now fails the remote stream while preserving local PCM, with a regression test added (test run pending).
 - [ ] Add cancellation, client disconnect detection, stream timeout and reliable phone-volume restoration.
 - [ ] Add explicit negotiated/output format selection, beginning with 16-bit stereo 48 kHz for Sony BDV-E880 testing.
 - [ ] Implement high-quality resampling to selected DLNA output format before PCM tap.
@@ -155,7 +155,7 @@ Never mark hardware-dependent playback, audio quality, codec negotiation, or rec
 1. No verified current-main compile/unit-test run.
 2. No physical-device validation of MediaSessionService.
 3. No verified proof that DSP is audible over Sony DLNA.
-4. DLNA backpressure/disconnect lifecycle needs hardening.
+4. DLNA backpressure code has been changed to fail the remote stream without blocking local audio; CI regression test and socket/disconnect device tests remain pending.
 5. Chromecast route discovery/picker and Wi-Fi Direct peer discovery are now in code but not compiled or device-tested; Cast media transfer and Wi-Fi Direct audio transport remain unimplemented.
 6. Bluetooth metadata is preliminary; active codec/negotiated format reporting is not complete.
 7. No final release APK; do not build until blockers are resolved and the project is near release.
