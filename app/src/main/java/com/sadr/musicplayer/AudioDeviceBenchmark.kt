@@ -15,8 +15,7 @@ data class AudioRouteReport(
     val sampleRates: List<Int>,
     val encodings: List<String>,
     val channelCounts: List<Int>,
-    val capabilityScore: Int?,
-    val scoreNote: String
+    val evidenceNote: String
 )
 
 object AudioDeviceBenchmark {
@@ -40,39 +39,14 @@ object AudioDeviceBenchmark {
                     AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> "Phone speaker"
                     else -> "Other output (type ${device.type})"
                 }
-                val maxRate = rates.maxOrNull()
-                val maxBits = when {
-                    "PCM 32-bit" in encodings || "PCM float" in encodings -> 32
-                    "PCM 24-bit" in encodings -> 24
-                    "PCM 16-bit" in encodings -> 16
-                    else -> null
-                }
-                // A limited capability index based only on Android-reported metadata.
-                // It must never be interpreted as sound quality or amplifier performance.
-                val score = if (maxRate != null && maxBits != null && channels.isNotEmpty()) {
-                    val ratePoints = when {
-                        maxRate >= 96000 -> 40
-                        maxRate >= 48000 -> 32
-                        maxRate >= 44100 -> 25
-                        else -> 12
-                    }
-                    val bitPoints = when {
-                        maxBits >= 32 -> 30
-                        maxBits >= 24 -> 25
-                        else -> 18
-                    }
-                    val channelPoints = if (channels.maxOrNull()!! >= 2) 20 else 8
-                    (ratePoints + bitPoints + channelPoints).coerceAtMost(90)
-                } else null
+                val hasMetadata = rates.isNotEmpty() || channels.isNotEmpty() || encodings.isNotEmpty()
                 AudioRouteReport(
                     name = device.productName?.toString()?.takeIf { it.isNotBlank() } ?: "Unnamed audio device",
                     type = type,
                     sampleRates = rates,
                     encodings = encodings,
                     channelCounts = channels,
-                    capabilityScore = score,
-                    scoreNote = if (score == null) "Android did not expose enough format details for a score." else
-                        "Metadata capability index only. Not a sound-quality score."
+                    evidenceNote = audioRouteEvidenceNote(hasMetadata)
                 )
             }
     }
@@ -85,3 +59,11 @@ object AudioDeviceBenchmark {
         else -> null
     }
 }
+
+
+internal fun audioRouteEvidenceNote(hasMetadata: Boolean): String =
+    if (hasMetadata) {
+        "Android-reported capabilities only. Active negotiated format and measured sound quality are unknown."
+    } else {
+        "Android did not expose format capabilities. Active negotiated format is unknown."
+    }
