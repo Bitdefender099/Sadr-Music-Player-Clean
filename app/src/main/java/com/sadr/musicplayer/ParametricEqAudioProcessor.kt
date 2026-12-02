@@ -35,6 +35,8 @@ class ParametricEqAudioProcessor : AudioProcessor {
     private var inputFormat = AudioProcessor.AudioFormat.NOT_SET
     private var outputFormat = AudioProcessor.AudioFormat.NOT_SET
     private var outputBuffer: ByteBuffer = AudioProcessor.EMPTY_BUFFER
+    // Reuse the previous direct buffer once Media3 has consumed its output.
+    private var reusableOutputBuffer: ByteBuffer? = null
     private var ended = false
     private var sampleRate = 0
     private var channelCount = 0
@@ -224,7 +226,7 @@ class ParametricEqAudioProcessor : AudioProcessor {
         val bytes = inputBuffer.remaining()
         if (bytes == 0) return
         if (!enabled) {
-            val bypass = ByteBuffer.allocateDirect(bytes).order(ByteOrder.nativeOrder())
+            val bypass = obtainOutputBuffer(bytes)
             bypass.put(inputBuffer)
             bypass.flip()
             outputBuffer = bypass
@@ -241,7 +243,7 @@ class ParametricEqAudioProcessor : AudioProcessor {
             return
         }
 
-        val output = ByteBuffer.allocateDirect(bytes).order(ByteOrder.nativeOrder())
+        val output = obtainOutputBuffer(bytes)
         val latestFilterBank = filterBank
         if (latestFilterBank !== activeFilterBank && transitionOldFilterBank == null) {
             // Snapshot the audible filter state before switching coefficient banks.
@@ -335,6 +337,22 @@ class ParametricEqAudioProcessor : AudioProcessor {
         outputBuffer = output
     }
 
+    private fun obtainOutputBuffer(requiredBytes: Int): ByteBuffer {
+        val reusable = reusableOutputBuffer
+        val buffer = if (
+            reusable == null || reusable.capacity() < requiredBytes || outputBuffer.hasRemaining()
+        ) {
+            ByteBuffer.allocateDirect(requiredBytes).order(ByteOrder.nativeOrder())
+        } else {
+            reusable
+        }
+        buffer.clear()
+        buffer.order(ByteOrder.nativeOrder())
+        buffer.limit(requiredBytes)
+        reusableOutputBuffer = buffer
+        return buffer
+    }
+
     override fun queueEndOfStream() { ended = true }
 
     override fun getOutput(): ByteBuffer {
@@ -382,6 +400,7 @@ class ParametricEqAudioProcessor : AudioProcessor {
         limiterEnvelope = 0.0
         frameSamples = DoubleArray(0)
         channelCount = 0
+        reusableOutputBuffer = null
         filterBank = FilterBank(emptyArray(), IntArray(0))
         activeFilterBank = filterBank
         transitionOldFilterBank = null
