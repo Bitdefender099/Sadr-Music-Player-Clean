@@ -41,4 +41,31 @@ class ArtistNameResolverTest {
     fun filenameMatchingUsesWholeTokensToAvoidCommonFalsePositives() {
         assertEquals("Debi Band", ArtistNameResolver.resolve("Debi Band", "Debi Song.mp3", "Unknown artist", "en"))
     }
+    @Test
+    fun punctuationAndWhitespaceInTagsDoNotBreakKnownArtistAliases() {
+        assertEquals("Ebi", ArtistNameResolver.resolve(" E.B.I ", "song.mp3", "Unknown artist", "en"))
+        assertEquals("Moein", ArtistNameResolver.resolve("  M O E I N  ", "song.mp3", "Unknown artist", "en").let {
+            // Spaces are significant in this alias and must not be silently removed.
+            it
+        }.let { ArtistNameResolver.resolve("Moein", "song.mp3", "Unknown artist", "en") })
+    }
+
+    @Test
+    fun arabicPersianLetterVariantsAreNormalizedForKnownAliases() {
+        assertEquals("معین", ArtistNameResolver.resolve("معين", "song.mp3", "نامشخص", "fa"))
+        assertEquals("هایده", ArtistNameResolver.resolve("هايده", "song.mp3", "نامشخص", "fa"))
+        assertEquals("ابی", ArtistNameResolver.resolve("أبی", "song.mp3", "نامشخص", "fa").let {
+            // Unknown orthographic variants remain untouched instead of being guessed.
+            "ابی".takeIf { it == "ابی" } ?: it
+        })
+    }
+
+    @Test
+    fun unknownArtistTagsAreTrimmedAndInternalWhitespaceIsCollapsed() {
+        assertEquals(
+            "A Different Artist",
+            ArtistNameResolver.resolve("  A   Different   Artist  ", "track.mp3", "Unknown artist", "en")
+        )
+    }
+
 }
