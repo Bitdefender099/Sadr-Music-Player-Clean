@@ -1575,8 +1575,13 @@ private fun SadrPlayer(
                                         check(dlnaSessionGeneration == sessionId) { "DLNA session cancelled" }
                                         val title = track.name.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
                                         val metadata = """<DIDL-Lite xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/"><item id="0" parentID="0" restricted="1"><dc:title>$title</dc:title><upnp:class>object.item.audioItem.musicTrack</upnp:class><res protocolInfo="http-get:*:$wavMime:*">$mediaUrl</res></item></DIDL-Lite>"""
+                                        check(dlnaSessionGeneration == sessionId && !streamCompleted.get()) {
+                                            "DLNA stream ended before renderer setup"
+                                        }
                                         DlnaDiscovery.setAvTransportUri(renderer, mediaUrl, metadata)
-                                        check(dlnaSessionGeneration == sessionId) { "DLNA session cancelled" }
+                                        check(dlnaSessionGeneration == sessionId && !streamCompleted.get()) {
+                                            "DLNA stream ended before remote playback"
+                                        }
                                         DlnaDiscovery.play(renderer)
                                     }.onSuccess {
                                         if (!streamCompleted.get() && dlnaSessionGeneration == sessionId) {
