@@ -19,6 +19,9 @@ class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor {
     data class PcmFormat(val sampleRate: Int, val channelCount: Int)
 
     private val packets = ArrayBlockingQueue<ByteArray>(queueCapacity)
+    // Bound retained queue memory independently of decoder buffer size.
+    // 16 KiB is frame-aligned for stereo PCM16 (4 bytes per frame).
+    private companion object { const val MAX_PACKET_BYTES = 16 * 1024 }
     private val resampler = DlnaPcmResampler()
     private val closed = AtomicBoolean(false)
     private val overflowed = AtomicBoolean(false)
@@ -84,11 +87,7 @@ class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor {
         applyPendingResamplerReset()
         if (streamingEnabled && !closed.get()) {
             val tail = resampler.finish()
-            if (tail.isNotEmpty() && !packets.offer(tail)) {
-                overflowed.set(true)
-                streamingEnabled = false
-                packets.clear()
-            }
+            if (tail.isNotEmpty()) offerPcmPackets(tail)
         }
         streamEnded = true
     }
@@ -175,13 +174,42 @@ class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor {
         val pcm16 = resampler.process(stereo, inputFormat.sampleRate, frameCount)
         // Tiny decoder buffers may not yet produce a complete resampled frame.
         // offer() is non-blocking: never wait for the DLNA socket consumer here.
-        if (pcm16.isNotEmpty() && !closed.get() && streamingEnabled && !packets.offer(pcm16)) {
-            overflowed.set(true)
-            streamingEnabled = false
+        if (pcm16.isNotEmpty() && !offerPcmPackets(pcm16)) {
             streamEnded = true
-            packets.clear()
         }
         outputBuffer = copyForPlayback(inputBuffer, alignedBytes)
+    }
+
+    /**
+     * Splits large decoder outputs into bounded, frame-aligned queue packets.
+     * The queue therefore has a predictable memory ceiling even if a decoder
+     * supplies an unusually large input buffer. This method never blocks.
+     */
+    private fun offerPcmPackets(pcm: ByteArray): Boolean {
+        if (closed.get() || !streamingEnabled) return false
+        var offset = 0
+        while (offset < pcm.size) {
+            val count = minOf(MAX_PACKET_BYTES, pcm.size - offset)
+            // PCM16 stereo packets must never split a four-byte audio frame.
+            if (count % 4 != 0) {
+                overflowed.set(true)
+                streamingEnabled = false
+                streamEnded = true
+                packets.clear()
+                return false
+            }
+            val packet = if (offset == 0 && count == pcm.size) pcm
+                else pcm.copyOfRange(offset, offset + count)
+            if (!packets.offer(packet)) {
+                overflowed.set(true)
+                streamingEnabled = false
+                streamEnded = true
+                packets.clear()
+                return false
+            }
+            offset += count
+        }
+        return true
     }
 
     private fun copyForPlayback(inputBuffer: ByteBuffer, byteCount: Int): ByteBuffer {
