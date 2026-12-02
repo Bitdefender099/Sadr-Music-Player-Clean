@@ -322,9 +322,22 @@ object DlnaDiscovery {
     }
 
     private fun resolveUrl(base: String, relative: String): String =
-        URL(URL(base), relative).toString()
+        resolveRendererEndpoint(base, relative)
 }
 
+
+/** Resolve a UPnP control URL while refusing non-HTTP schemes and credentials. */
+internal fun resolveRendererEndpoint(base: String, relative: String): String {
+    val resolved = URI(base).resolve(relative).normalize()
+    require(resolved.scheme.equals("http", true) || resolved.scheme.equals("https", true)) {
+        "DLNA control endpoint must use HTTP or HTTPS"
+    }
+    require(!resolved.host.isNullOrBlank() && resolved.userInfo == null) {
+        "DLNA control endpoint must have a host and no embedded credentials"
+    }
+    require(resolved.port in -1..65535) { "DLNA control endpoint has an invalid port" }
+    return resolved.toASCIIString()
+}
 
 private const val MAX_RENDERER_LOCATIONS = 32
 private const val MAX_DESCRIPTION_BYTES = 1024 * 1024
