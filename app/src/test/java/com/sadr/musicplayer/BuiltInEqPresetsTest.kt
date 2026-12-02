@@ -21,7 +21,7 @@ class BuiltInEqPresetsTest {
     fun everyBuiltInCurveReturnsFiniteBoundedGainsAcrossAudioRange() {
         BuiltInEqPresets.all.forEach { preset ->
             for (step in 0..400) {
-                val frequency = 20f * kotlin.math.pow(1000f, step / 400f)
+                val frequency = 20f * kotlin.math.exp(kotlin.math.ln(1000f) * step / 400f)
                 val gain = preset.gainAt(frequency)
                 assertTrue("${preset.id} at ${frequency}Hz", gain.isFinite() && gain in -6f..6f)
             }
