@@ -29,7 +29,9 @@ class DlnaPcmHttpServer(
     @Volatile private var requestPath = ""
     @Volatile private var servingGetRequest = false
 
+    @Synchronized
     fun start(): String {
+        check(worker?.isAlive != true) { "Previous PCM server worker is still shutting down" }
         check(running.compareAndSet(false, true)) { "PCM server is already running" }
         try {
             val address = findLocalIpv4() ?: error("آدرس IPv4 شبکهٔ Wi-Fi پیدا نشد")
@@ -66,6 +68,7 @@ class DlnaPcmHttpServer(
                 running.set(false)
                 runCatching { socket.close() }
                 serverSocket = null
+                if (worker === Thread.currentThread()) worker = null
             }
             return "http://" + address + ":" + socket.localPort + requestPath
         } catch (failure: Exception) {
@@ -224,14 +227,25 @@ class DlnaPcmHttpServer(
         return null
     }
 
+    @Synchronized
     override fun close() {
         running.set(false)
         runCatching { activeClient?.close() }
         activeClient = null
         runCatching { serverSocket?.close() }
         serverSocket = null
-        worker = null
         requestPath = ""
+
+        // Do not discard the worker reference before it has actually exited.
+        // Otherwise an immediate restart could let the old worker observe the
+        // new running=true flag and shut down the newly started server.
+        val stoppingWorker = worker
+        if (stoppingWorker != null && stoppingWorker !== Thread.currentThread()) {
+            runCatching { stoppingWorker.join(1500L) }
+        }
+        if (worker === stoppingWorker && stoppingWorker?.isAlive != true) {
+            worker = null
+        }
     }
 }
 
