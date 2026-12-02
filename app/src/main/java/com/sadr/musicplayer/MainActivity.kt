@@ -166,6 +166,9 @@ private fun SadrPlayer() {
     val context = androidx.compose.ui.platform.LocalContext.current
     val resolver = context.contentResolver
     val dsp = remember { ParametricEqAudioProcessor() }
+    val dspPreferences = remember(context) {
+        context.getSharedPreferences("nova_ai_dsp_settings", Context.MODE_PRIVATE)
+    }
     val renderersFactory = remember(context, dsp) {
         object : DefaultRenderersFactory(context) {
             override fun buildAudioSink(
@@ -209,14 +212,14 @@ private fun SadrPlayer() {
     var showEqualizer by remember { mutableStateOf(false) }
     var selectedEqBand by remember { mutableIntStateOf(0) }
     var eqSettings by remember { mutableStateOf(dsp.bandSettings(0)) }
-    var eqEnabled by remember { mutableStateOf(true) }
-    var preampDb by remember { mutableFloatStateOf(0f) }
-    var compressorEnabled by remember { mutableStateOf(false) }
-    var compressorThresholdDb by remember { mutableFloatStateOf(-18f) }
-    var compressorRatio by remember { mutableFloatStateOf(2f) }
-    var limiterEnabled by remember { mutableStateOf(true) }
-    var limiterCeilingDb by remember { mutableFloatStateOf(-1f) }
-    var selectedEqPreset by remember { mutableStateOf("flat") }
+    var eqEnabled by remember { mutableStateOf(dspPreferences.getBoolean("eq_enabled", true)) }
+    var preampDb by remember { mutableFloatStateOf(dspPreferences.getFloat("preamp_db", 0f)) }
+    var compressorEnabled by remember { mutableStateOf(dspPreferences.getBoolean("compressor_enabled", false)) }
+    var compressorThresholdDb by remember { mutableFloatStateOf(dspPreferences.getFloat("compressor_threshold_db", -18f)) }
+    var compressorRatio by remember { mutableFloatStateOf(dspPreferences.getFloat("compressor_ratio", 2f)) }
+    var limiterEnabled by remember { mutableStateOf(dspPreferences.getBoolean("limiter_enabled", true)) }
+    var limiterCeilingDb by remember { mutableFloatStateOf(dspPreferences.getFloat("limiter_ceiling_db", -1f)) }
+    var selectedEqPreset by remember { mutableStateOf(dspPreferences.getString("selected_preset", "flat") ?: "flat") }
     var presetMenuExpanded by remember { mutableStateOf(false) }
     var smartMenuExpanded by remember { mutableStateOf(false) }
     var pendingSmartPreset by remember { mutableStateOf<EqPreset?>(null) }
@@ -230,6 +233,58 @@ private fun SadrPlayer() {
     var dlnaPausedByZeroVolume by remember { mutableStateOf(false) }
     var dlnaSearching by remember { mutableStateOf(false) }
     val coroutineScope = rememberCoroutineScope()
+    var dspSettingsLoaded by remember { mutableStateOf(false) }
+
+    // Restore the complete 64-band curve and DSP switches once, then persist
+    // every subsequent edit locally so settings survive app restarts.
+    LaunchedEffect(dspPreferences, dsp) {
+        runCatching {
+            val savedBands = dspPreferences.getString("eq_bands_v1", null)
+            if (!savedBands.isNullOrBlank()) {
+                savedBands.split(";").take(dsp.bandCount).forEachIndexed { index, item ->
+                    val values = item.split(",")
+                    if (values.size == 3) {
+                        val frequency = values[0].toFloatOrNull()
+                        val gain = values[1].toFloatOrNull()
+                        val q = values[2].toFloatOrNull()
+                        if (frequency != null && gain != null && q != null) {
+                            dsp.setBand(index, frequency, gain, q)
+                        }
+                    }
+                }
+            }
+            dsp.enabled = eqEnabled
+            dsp.updatePreampDb(preampDb)
+            dsp.updateCompressor(compressorThresholdDb, compressorRatio, compressorEnabled)
+            dsp.updateLimiter(limiterCeilingDb, limiterEnabled)
+            eqSettings = dsp.bandSettings(selectedEqBand.coerceIn(0, dsp.bandCount - 1))
+        }
+        dspSettingsLoaded = true
+    }
+
+    LaunchedEffect(
+        dspSettingsLoaded, eqEnabled, preampDb, compressorEnabled,
+        compressorThresholdDb, compressorRatio, limiterEnabled,
+        limiterCeilingDb, selectedEqPreset, selectedEqBand, eqSettings
+    ) {
+        if (dspSettingsLoaded) {
+            val encodedBands = (0 until dsp.bandCount).joinToString(";") { index ->
+                val band = dsp.bandSettings(index)
+                "${band.frequencyHz},${band.gainDb},${band.q}"
+            }
+            dspPreferences.edit()
+                .putBoolean("eq_enabled", eqEnabled)
+                .putFloat("preamp_db", preampDb)
+                .putBoolean("compressor_enabled", compressorEnabled)
+                .putFloat("compressor_threshold_db", compressorThresholdDb)
+                .putFloat("compressor_ratio", compressorRatio)
+                .putBoolean("limiter_enabled", limiterEnabled)
+                .putFloat("limiter_ceiling_db", limiterCeilingDb)
+                .putString("selected_preset", selectedEqPreset)
+                .putString("eq_bands_v1", encodedBands)
+                .apply()
+        }
+    }
 
     DisposableEffect(player) {
         val listener = object : Player.Listener {
