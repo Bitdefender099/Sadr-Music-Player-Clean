@@ -357,11 +357,19 @@ private fun SadrPlayer() {
         val uriKey = track.uri.toString()
         val cachedArtist = artistIdentityPreferences.getString(uriKey, null)
         if (!cachedArtist.isNullOrBlank()) {
+            val previousArtist = ArtistNameResolver.resolve(
+                track.artist, track.name, tx("هنرمند نامشخص"), uiLanguage
+            )
+            if (selectedArtist == previousArtist) selectedArtist = cachedArtist
             artistOverrides = artistOverrides + (uriKey to cachedArtist)
         } else if (onlineArtistMatchingEnabled) {
             val matchedArtist = AlbumArtRepository.lookupArtist(track.title, track.name)
             if (!matchedArtist.isNullOrBlank()) {
                 artistIdentityPreferences.edit().putString(uriKey, matchedArtist).apply()
+                val previousArtist = ArtistNameResolver.resolve(
+                    track.artist, track.name, tx("هنرمند نامشخص"), uiLanguage
+                )
+                if (selectedArtist == previousArtist) selectedArtist = matchedArtist
                 artistOverrides = artistOverrides + (uriKey to matchedArtist)
             }
         }
