@@ -99,3 +99,10 @@ The network-only PCM tap now converts decoded post-DSP PCM to a fixed 48 kHz, st
 ## DLNA end-of-stream sample drain (2026-12-02)
 
 The resampler tracks input and output frame counts per source-rate segment. When the decoder signals end-of-stream, `finish()` emits any remaining frame(s) by holding the final sample so the total output length matches the rounded duration-based target for the fixed 48 kHz stream. The PCM tap queues this tail without blocking; if the bounded queue cannot accept it, remote streaming fails safely and local playback is unaffected. JVM tests cover 44.1, 48 and 96 kHz lengths, one-frame input, idempotent finish, chunk-boundary continuity and tap-level tail delivery. CI and Sony hardware playback remain unverified.
+
+### Safe resampler lifecycle reset (2026-12-02)
+
+- Stream enable/disable, clear, flush and reset operations now request a resampler reset through an atomic flag rather than mutating the stateful resampler from a UI/lifecycle thread.
+- The audio thread consumes that request immediately before its next resampler operation. This avoids cross-thread mutation without adding a blocking lock to the audio callback.
+- A regression test covers stopping and restarting the DLNA tap and verifies that the next network buffer begins from the new stream's first sample.
+- The test and source change are committed, but GitHub Actions did not report a workflow run for these commits. Compilation and test execution therefore remain unverified.
