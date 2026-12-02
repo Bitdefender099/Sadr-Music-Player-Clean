@@ -225,4 +225,54 @@ class DlnaPcmResamplerTest {
         val afterReset = resampler.process(signal, 48_000)
         assertTrue(first.contentEquals(afterReset))
     }
+    @Test
+    fun resamplerClampsOutOfRangeInputWithoutPcmOverflow() {
+        val input = FloatArray(128 * 2)
+        repeat(128) { frame ->
+            input[frame * 2] = 2.0f
+            input[frame * 2 + 1] = -2.0f
+        }
+        val resampler = DlnaPcmResampler()
+        val pcm = resampler.process(input, 48_000) + resampler.finish()
+        val samples = ByteBuffer.wrap(pcm).order(ByteOrder.LITTLE_ENDIAN)
+        while (samples.remaining() >= 4) {
+            assertEquals(Short.MAX_VALUE, samples.short.toInt())
+            assertEquals(Short.MIN_VALUE, samples.short.toInt())
+        }
+    }
+
+    @Test
+    fun nonFiniteInputSamplesBecomeSilence() {
+        val input = FloatArray(128 * 2) { index ->
+            if (index % 2 == 0) Float.NaN else Float.NEGATIVE_INFINITY
+        }
+        val resampler = DlnaPcmResampler()
+        val pcm = resampler.process(input, 48_000) + resampler.finish()
+        val samples = ByteBuffer.wrap(pcm).order(ByteOrder.LITTLE_ENDIAN)
+        while (samples.remaining() >= 2) {
+            assertEquals(0, samples.short.toInt())
+        }
+    }
+
+    @Test
+    fun zeroFrameChunkDoesNotChangeFollowingOutput() {
+        val input = signal(512)
+        val expectedResampler = DlnaPcmResampler()
+        val expected = expectedResampler.process(input, 44_100) + expectedResampler.finish()
+        val resampler = DlnaPcmResampler()
+        val first = resampler.process(input.copyOfRange(0, 256 * 2), 44_100)
+        val empty = resampler.process(FloatArray(0), 44_100, 0)
+        val second = resampler.process(input.copyOfRange(256 * 2, input.size), 44_100)
+        val actual = first + second + resampler.finish()
+        assertTrue(empty.isEmpty())
+        assertTrue(expected.contentEquals(actual))
+    }
+
+    @Test
+    fun frameCountLargerThanSuppliedStereoBufferIsRejected() {
+        val resampler = DlnaPcmResampler()
+        val result = runCatching { resampler.process(FloatArray(8), 48_000, 5) }
+        assertTrue(result.isFailure)
+    }
+
 }
