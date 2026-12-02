@@ -66,10 +66,12 @@ class NovaPlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         if (_serviceState.value === this) _serviceState.value = null
-        dlnaPcmTap.streamingEnabled = false
-        dlnaPcmTap.close()
-        mediaSession.release()
-        player.release()
+        // Release each owned resource independently so one cleanup failure cannot
+        // leak the player/session or prevent the Android service from shutting down.
+        runCatching { dlnaPcmTap.streamingEnabled = false }
+        runCatching { dlnaPcmTap.close() }
+        runCatching { mediaSession.release() }
+        runCatching { player.release() }
         super.onDestroy()
     }
 
