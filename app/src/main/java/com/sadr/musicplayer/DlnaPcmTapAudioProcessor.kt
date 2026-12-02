@@ -116,11 +116,21 @@ class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor {
         val source = inputBuffer.duplicate().order(ByteOrder.nativeOrder())
         val bytesPerSample = if (inputFormat.encoding == C.ENCODING_PCM_FLOAT) 4 else 2
         val frameBytes = inputFormat.channelCount * bytesPerSample
-        val alignedBytes = source.remaining() - (source.remaining() % frameBytes)
-        if (alignedBytes <= 0) {
-            inputBuffer.position(inputBuffer.limit())
+        val remainingBytes = source.remaining()
+        if (remainingBytes % frameBytes != 0) {
+            // A partial PCM frame cannot be represented in the remote WAV stream.
+            // Fail only the network tap; preserve every original byte for local output.
+            if (streamingEnabled) {
+                overflowed.set(true)
+                streamingEnabled = false
+                streamEnded = true
+                packets.clear()
+            }
+            outputBuffer = copyForPlayback(inputBuffer, remainingBytes)
             return
         }
+        val alignedBytes = remainingBytes
+        if (alignedBytes <= 0) return
         if (!streamingEnabled) {
             outputBuffer = copyForPlayback(inputBuffer, alignedBytes)
             return

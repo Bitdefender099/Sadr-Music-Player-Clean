@@ -126,6 +126,37 @@ class DlnaPcmTapAudioProcessorTest {
         assertEquals((-3_000).toShort(), output.short)
         assertTrue(tap.takePacket(0) == null)
     }
+
+    @Test
+    fun malformedPartialPcmFrameIsPreservedLocallyWhenDlnaIsDisabled() {
+        val tap = configuredTap().apply { streamingEnabled = false }
+        val bytes = byteArrayOf(0x01, 0x02, 0x03, 0x04, 0x05)
+        val input = ByteBuffer.allocateDirect(bytes.size).put(bytes).apply { flip() }
+
+        tap.queueInput(input)
+
+        val output = tap.getOutput()
+        val actual = ByteArray(output.remaining()).also(output::get)
+        assertTrue("Local pass-through must not silently discard trailing bytes", bytes.contentEquals(actual))
+    }
+
+    @Test
+    fun malformedPartialPcmFrameFailsOnlyDlnaAndPreservesLocalBytes() {
+        val tap = configuredTap()
+        val bytes = byteArrayOf(0x11, 0x22, 0x33, 0x44, 0x55)
+        val input = ByteBuffer.allocateDirect(bytes.size).put(bytes).apply { flip() }
+
+        tap.queueInput(input)
+
+        val output = tap.getOutput()
+        val actual = ByteArray(output.remaining()).also(output::get)
+        assertTrue("All original bytes must remain available to local playback", bytes.contentEquals(actual))
+        assertTrue("Malformed frame alignment must fail the network stream", tap.hasOverflowed())
+        assertFalse(tap.streamingEnabled)
+        assertTrue(tap.isStreamEnded())
+        assertTrue(tap.takePacket(0) == null)
+    }
+
     @Test
     fun fullNetworkQueueFailsDlnaWithoutBlockingOrDroppingLocalPcm() {
         val tap = DlnaPcmTapAudioProcessor(queueCapacity = 1).apply {
