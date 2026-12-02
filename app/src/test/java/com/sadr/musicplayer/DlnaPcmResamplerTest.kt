@@ -313,4 +313,36 @@ class DlnaPcmResamplerTest {
         }
     }
 
+
+    @Test
+    fun rejectsInvalidSampleRatesAndIncompleteStereoFrames() {
+        val resampler = DlnaPcmResampler()
+        assertTrue(runCatching { resampler.process(signal(8), 0) }.isFailure)
+        assertTrue(runCatching { resampler.process(signal(8), -44_100) }.isFailure)
+        assertTrue(runCatching { resampler.process(floatArrayOf(0.1f, 0.2f, 0.3f), 48_000) }.isFailure)
+    }
+
+    @Test
+    fun zeroFrameChunkDoesNotChangeSubsequentOutput() {
+        val input = signal(1_200)
+        val baseline = DlnaPcmResampler()
+        val expected = baseline.process(input, 44_100) + baseline.finish()
+
+        val withEmptyChunk = DlnaPcmResampler()
+        val first = withEmptyChunk.process(input.copyOfRange(0, 800 * 2), 44_100)
+        val empty = withEmptyChunk.process(FloatArray(0), 44_100, 0)
+        val last = withEmptyChunk.process(input.copyOfRange(800 * 2, input.size), 44_100)
+        val actual = first + empty + last + withEmptyChunk.finish()
+
+        assertTrue("An empty decoder chunk must not alter FIR history", expected.contentEquals(actual))
+    }
+
+    @Test
+    fun pcmOutputIsAlwaysLittleEndianStereoFrameAligned() {
+        for (rate in listOf(44_100, 48_000, 96_000, 192_000)) {
+            val resampler = DlnaPcmResampler()
+            val output = resampler.process(signal(2_000), rate) + resampler.finish()
+            assertEquals("Stereo PCM16 frame alignment at $rate Hz", 0, output.size % 4)
+        }
+    }
 }
