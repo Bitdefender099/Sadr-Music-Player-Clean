@@ -249,6 +249,10 @@ object DlnaDiscovery {
         invokeTransport(renderer, "Play", "<InstanceID>0</InstanceID><Speed>1</Speed>")
     }
 
+    suspend fun pause(renderer: DlnaRenderer) = withContext(Dispatchers.IO) {
+        invokeTransport(renderer, "Pause", "<InstanceID>0</InstanceID>")
+    }
+
     suspend fun stop(renderer: DlnaRenderer) = withContext(Dispatchers.IO) {
         invokeTransport(renderer, "Stop", "<InstanceID>0</InstanceID>")
     }
