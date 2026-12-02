@@ -126,7 +126,7 @@ class ParametricEqAudioProcessorTest {
         }
 
         processor.setBandGains(List(64) { 0f })
-        val flat = processTone(512)
+        val flat = processTone(2_048)
         assertEquals(4_096, flat.size)
         assertTrue(flat.all { it.toInt() in -32_768..32_767 })
     }
