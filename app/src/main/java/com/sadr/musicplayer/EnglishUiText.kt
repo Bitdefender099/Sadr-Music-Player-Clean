@@ -95,5 +95,17 @@ internal val englishUiText: Map<String, String> = mapOf(
     "صفر کردن بهره همه باندها" to "Reset gain on all bands",
     "بازنشانی باند" to "Reset band",
     "فرکانس، بهره و Q برای هر باند مستقل است. پردازش روی صدای PCM انجام می‌شود." to "Frequency, gain and Q are adjustable independently for each band. Processing is applied to PCM audio.",
-    "پخش فایل محلی • خروجی اندروید و بلوتوث" to "Local file playback • Android and Bluetooth output"
+    "پخش فایل محلی • خروجی اندروید و بلوتوث" to "Local file playback • Android and Bluetooth output",
+    "بدون تقویت یا تضعیف عمدی؛ مناسب برای شروع و مقایسه" to "No intentional boost or cut. A neutral starting point for comparison.",
+    "کمی انرژی بیشتر در ضرب‌آهنگ و وضوح گیتار؛ با صدای ضبط‌شده هم فرق می‌کند" to "Adds a little energy to rhythm and guitar clarity. Results depend on the recording.",
+    "کمی برجستگی در بیس و وضوح وکال برای صدای پاپ" to "A gentle lift in bass and vocal presence for pop music.",
+    "تغییر ملایم برای حفظ جزئیات سازها و گرمای صدا" to "A gentle curve that preserves instrument detail and warmth.",
+    "متعادل و کم‌دستکاری؛ برای شنیدن طبیعی‌تر ارکستر و سازها" to "A balanced, subtle curve for a more natural orchestral and instrumental sound.",
+    "بیس پررنگ‌تر؛ اگر صدا گل‌آلود شد مقدار بیس را کمتر کن" to "Stronger bass. Reduce it if the sound becomes muddy.",
+    "ضرب بیس و درخشش بالا کمی برجسته‌تر می‌شود" to "Adds a little more bass impact and high-frequency sparkle.",
+    "تأکید ملایم بر وضوح سیم‌ها و جزئیات سازهای آکوستیک" to "A gentle emphasis on string clarity and acoustic detail.",
+    "کمی کاهش بمِ اضافی و برجستگی ملایم محدوده گفتار" to "Reduces excess low end and gently highlights the speech range.",
+    "افزایش کنترل‌شده بیس؛ ممکن است در بعضی هدفون‌ها جزئیات صدا را بپوشاند" to "Controlled bass boost. On some headphones it may mask detail.",
+    "کمی وضوح بیشتر در صداهای زیر؛ در صورت تیزی یا خستگی گوش استفاده نکن" to "Adds some treble clarity. Avoid it if the sound becomes sharp or fatiguing.",
+    "کاهش ملایم صداهای تیز برای شنیدن آرام‌تر" to "Gently softens sharp highs for a more relaxed listen."
 )
