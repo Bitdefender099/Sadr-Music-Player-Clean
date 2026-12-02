@@ -27,7 +27,7 @@ object AudioDeviceBenchmark {
             .map { device ->
                 val rates = device.sampleRates.filter { it > 0 }.distinct().sorted()
                 val channels = device.channelCounts.filter { it > 0 }.distinct().sorted()
-                val encodings = device.encodings.mapNotNull(::encodingName).distinct()
+                val encodings = device.encodings.map { encodingName(it) }.filterNotNull().distinct()
                 val type = when (device.type) {
                     AudioDeviceInfo.TYPE_BLUETOOTH_A2DP -> "Bluetooth A2DP"
                     AudioDeviceInfo.TYPE_BLE_HEADSET -> "Bluetooth LE headset"
