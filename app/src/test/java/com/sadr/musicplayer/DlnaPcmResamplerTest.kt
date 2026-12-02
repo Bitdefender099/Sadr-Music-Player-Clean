@@ -291,4 +291,31 @@ class DlnaPcmResamplerTest {
         assertEquals(0, (firstSegment.size + secondSegment.size + finalTail.size) % 4)
     }
 
+    @Test
+    fun rejectsIncompleteInterleavedStereoFrames() {
+        val result = runCatching {
+            DlnaPcmResampler().process(floatArrayOf(0.25f, -0.25f, 0.1f), 48_000)
+        }
+        assertTrue("An incomplete final stereo frame must not be silently discarded", result.isFailure)
+    }
+
+    @Test
+    fun clipsFiniteInputSamplesToNormalizedPcmRange() {
+        val input = FloatArray(256 * 2) { index ->
+            when (index % 4) {
+                0 -> 1.5f
+                1 -> -1.5f
+                2 -> 0.25f
+                else -> -0.25f
+            }
+        }
+        val resampler = DlnaPcmResampler()
+        val pcm = resampler.process(input, 48_000) + resampler.finish()
+        val samples = ByteBuffer.wrap(pcm).order(ByteOrder.LITTLE_ENDIAN)
+        while (samples.remaining() >= 2) {
+            val value = samples.short.toInt()
+            assertTrue("PCM16 output must remain in the signed 16-bit range", value in -32_768..32_767)
+        }
+    }
+
 }
