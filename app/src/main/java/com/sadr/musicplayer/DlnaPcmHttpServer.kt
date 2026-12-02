@@ -21,13 +21,15 @@ import kotlin.concurrent.thread
 @OptIn(UnstableApi::class)
 class DlnaPcmHttpServer(
     private val tap: DlnaPcmTapAudioProcessor,
-    private val onStreamCompleted: () -> Unit = {}
+    private val onStreamCompleted: () -> Unit = {},
+    private val onStreamFailed: () -> Unit = {}
 ) : AutoCloseable {
     private val running = AtomicBoolean(false)
     @Volatile private var serverSocket: ServerSocket? = null
     @Volatile private var worker: Thread? = null
     @Volatile private var activeClient: Socket? = null
     @Volatile private var requestPath = ""
+    @Volatile private var servingGetRequest = false
 
     fun start(): String {
         check(running.compareAndSet(false, true)) { "PCM server is already running" }
@@ -43,21 +45,34 @@ class DlnaPcmHttpServer(
             worker = thread(name = "Nova-DLNA-PCM", isDaemon = true) {
                 while (running.get()) {
                     try {
-                        val completed = socket.accept().use { client ->
+                        val result = socket.accept().use { client ->
                             activeClient = client
+                            servingGetRequest = false
                             try {
                                 serve(client)
                             } finally {
                                 activeClient = null
                             }
                         }
-                        if (completed) {
-                            onStreamCompleted()
-                            break
+                        when (result) {
+                            StreamResult.COMPLETED -> {
+                                onStreamCompleted()
+                                break
+                            }
+                            StreamResult.FAILED -> {
+                                if (running.get()) onStreamFailed()
+                                break
+                            }
+                            StreamResult.CONTINUE -> Unit
                         }
                     } catch (_: SocketException) {
+                        if (running.get() && servingGetRequest) onStreamFailed()
                         break
                     } catch (_: Exception) {
+                        if (running.get() && servingGetRequest) {
+                            onStreamFailed()
+                            break
+                        }
                         if (!running.get()) break
                     }
                 }
@@ -72,18 +87,21 @@ class DlnaPcmHttpServer(
         }
     }
 
-    private fun serve(client: Socket): Boolean {
+    private enum class StreamResult { CONTINUE, COMPLETED, FAILED }
+
+    private fun serve(client: Socket): StreamResult {
+        servingGetRequest = false
         client.soTimeout = 15000
         val input = BufferedInputStream(client.getInputStream())
-        val request = input.readLineAscii() ?: return false
+        val request = input.readLineAscii() ?: return StreamResult.CONTINUE
         val parts = request.trim().split(Regex("\\s+"))
         if (parts.size < 2 || (parts[0] != "GET" && parts[0] != "HEAD")) {
             writeError(client, 405, "Method Not Allowed")
-            return false
+            return StreamResult.CONTINUE
         }
         if (parts[1] != requestPath) {
             writeError(client, 404, "Not Found")
-            return false
+            return StreamResult.CONTINUE
         }
         var headerBytes = 0
         while (true) {
@@ -91,7 +109,7 @@ class DlnaPcmHttpServer(
             headerBytes += line.length
             if (headerBytes > 16384) {
                 writeError(client, 431, "Request Header Fields Too Large")
-                return false
+                return StreamResult.CONTINUE
             }
             if (line.isEmpty()) break
         }
@@ -104,20 +122,21 @@ class DlnaPcmHttpServer(
                 "Connection: close\r\n\r\n"
             output.write(probeHeaders.toByteArray(Charsets.US_ASCII))
             output.flush()
-            return false
+            return StreamResult.CONTINUE
         }
 
         // Wait for the first PCM packet after the player has been seeked.
         // The processor's active format now belongs to the requested track,
         // not a stale previously selected track.
+        servingGetRequest = true
         val firstPacket = tap.takePacket(10000L)
         if (firstPacket == null) {
             writeError(client, 503, "PCM Stream Not Ready")
-            return false
+            return StreamResult.FAILED
         }
         val format = tap.currentFormat() ?: run {
             writeError(client, 503, "PCM Format Not Ready")
-            return false
+            return StreamResult.FAILED
         }
         // A live stream cannot know its exact PCM byte count in advance.
         // Decoder trimming and seeking make duration-based Content-Length unsafe.
@@ -139,7 +158,7 @@ class DlnaPcmHttpServer(
             output.write(packet)
         }
         output.flush()
-        return true
+        return StreamResult.COMPLETED
     }
     private fun wavHeader(sampleRate: Int, channels: Int, pcmBytes: Long): ByteArray {
         val bytesPerSample = 2
