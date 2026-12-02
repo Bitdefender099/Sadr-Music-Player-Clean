@@ -623,9 +623,9 @@ private fun SadrPlayer() {
                         DropdownMenuItem(
                             text = {
                                 Column {
-                                    Text(tx("Online album artwork") + ": " + tx(if (onlineAlbumArtEnabled) "On" else "Off"))
+                                    Text(tx("دریافت آنلاین تصویر جلد آلبوم") + ": " + tx(if (onlineAlbumArtEnabled) "روشن" else "خاموش"))
                                     Text(
-                                        tx("Embedded covers are always preferred. Online lookup is optional."),
+                                        tx("همیشه تصویر جلد داخل فایل در اولویت است؛ جست‌وجوی آنلاین اختیاری است."),
                                         color = Color(0xFF9BA4BA),
                                         fontSize = 10.sp
                                     )
