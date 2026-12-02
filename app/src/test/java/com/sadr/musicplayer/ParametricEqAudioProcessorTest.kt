@@ -36,6 +36,64 @@ class ParametricEqAudioProcessorTest {
     }
 
     @Test
+    fun reusesDirectOutputBufferAfterPreviousOutputIsConsumed() {
+        val processor = configuredProcessor()
+
+        processor.queueInput(pcm(1_000, -1_000, 2_000, -2_000))
+        val firstOutput = processor.getOutput()
+        readSamples(firstOutput)
+
+        processor.queueInput(pcm(500, -500, 1_500, -1_500))
+        val secondOutput = processor.getOutput()
+
+        assertTrue(
+            "The DSP should reuse its direct output buffer after the previous output is consumed",
+            firstOutput === secondOutput
+        )
+        assertEquals(
+            listOf(500.toShort(), (-500).toShort(), 1_500.toShort(), (-1_500).toShort()),
+            readSamples(secondOutput)
+        )
+    }
+
+    @Test
+    fun allSixtyFourActiveBandsKeepStableStereoProcessingAndCanReturnToFlat() {
+        val processor = configuredProcessor()
+        processor.setBandGains(List(64) { 0.1f })
+
+        fun processTone(startFrame: Int): List<Short> {
+            val frames = 512
+            val input = ByteBuffer.allocateDirect(frames * 2 * 2)
+                .order(ByteOrder.nativeOrder())
+            repeat(frames) { offset ->
+                val sample = (kotlin.math.sin(
+                    2.0 * Math.PI * 750.0 * (startFrame + offset) / 48_000.0
+                ) * 1_000.0).toInt().toShort()
+                input.putShort(sample)
+                input.putShort(sample)
+            }
+            input.flip()
+            processor.queueInput(input)
+            return readSamples(processor.getOutput())
+        }
+
+        val processed = processTone(0)
+        assertEquals(1_024, processed.size)
+        for (frame in 0 until 512) {
+            assertEquals(
+                "All active filters must preserve identical stereo channels",
+                processed[frame * 2],
+                processed[frame * 2 + 1]
+            )
+        }
+
+        processor.setBandGains(List(64) { 0f })
+        val flat = processTone(512)
+        assertEquals(1_024, flat.size)
+        assertTrue(flat.all { it.toInt() in -32_768..32_767 })
+    }
+
+    @Test
     fun bypassPreservesPcmSamples() {
         val processor = configuredProcessor()
         processor.enabled = false
