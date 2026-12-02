@@ -421,6 +421,7 @@ private fun SadrPlayer(
     var volumeBeforeDlna by remember { mutableFloatStateOf(1f) }
     var dlnaStreaming by remember { mutableStateOf(false) }
     var dlnaPlaybackActive by remember { mutableStateOf(false) }
+    var dlnaRemotePaused by remember { mutableStateOf(false) }
     var dlnaPausedByZeroVolume by remember { mutableStateOf(false) }
     var dlnaSearching by remember { mutableStateOf(false) }
     val coroutineScope = rememberCoroutineScope()
@@ -589,6 +590,30 @@ private fun SadrPlayer(
     DisposableEffect(dlnaHttpServer) {
         val serverToClose = dlnaHttpServer
         onDispose { serverToClose?.close() }
+    }
+
+    // Detect queue overflow independently of the HTTP socket writer. A slow
+    // renderer must never leave the phone muted while its TCP write is stalled.
+    LaunchedEffect(dlnaStreaming, dlnaPlaybackActive) {
+        while (dlnaStreaming || dlnaPlaybackActive) {
+            if (dlnaPcmTap.hasOverflowed()) {
+                val renderer = dlnaSelectedRenderer
+                dlnaPlaybackActive = false
+                dlnaRemotePaused = false
+                dlnaStreaming = false
+                dlnaPcmTap.streamingEnabled = false
+                dlnaPcmTap.clearStream()
+                dlnaHttpServer?.close()
+                dlnaHttpServer = null
+                player.volume = volumeBeforeDlna
+                dlnaStatus = tx("سرعت دریافت گیرنده کافی نبود؛ پخش محلی بازیابی شد")
+                if (renderer != null) {
+                    coroutineScope.launch { runCatching { DlnaDiscovery.stop(renderer) } }
+                }
+                break
+            }
+            delay(200)
+        }
     }
 
     // Pause at zero media volume and resume only if this monitor caused the pause.
@@ -1151,6 +1176,7 @@ private fun SadrPlayer(
                             if (player.isPlaying) {
                                 player.pause()
                                 if (dlnaPlaybackActive) {
+                                    dlnaRemotePaused = true
                                     dlnaSelectedRenderer?.let { renderer ->
                                         coroutineScope.launch {
                                             runCatching { DlnaDiscovery.pause(renderer) }
@@ -1161,6 +1187,7 @@ private fun SadrPlayer(
                             } else {
                                 player.play()
                                 if (dlnaPlaybackActive) {
+                                    dlnaRemotePaused = false
                                     dlnaSelectedRenderer?.let { renderer ->
                                         coroutineScope.launch {
                                             runCatching { DlnaDiscovery.play(renderer) }
@@ -1544,15 +1571,38 @@ private fun SadrPlayer(
                         OutlinedButton(
                             onClick = {
                                 val renderer = dlnaSelectedRenderer
+                                val shouldPause = !dlnaRemotePaused
+                                dlnaRemotePaused = shouldPause
+                                if (shouldPause) player.pause() else player.play()
+                                coroutineScope.launch {
+                                    renderer?.let {
+                                        runCatching {
+                                            if (shouldPause) DlnaDiscovery.pause(it)
+                                            else DlnaDiscovery.play(it)
+                                        }.onFailure { error ->
+                                            dlnaStatus = tx("همگام‌سازی مکث/ادامه با گیرنده ناموفق بود: ${error.message}")
+                                        }
+                                    }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(if (dlnaRemotePaused) tx("ادامهٔ پخش روی گیرنده") else tx("مکث پخش روی گیرنده"))
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                val renderer = dlnaSelectedRenderer
+                                // Restore local audio immediately; SOAP Stop is best-effort.
+                                dlnaPlaybackActive = false
+                                dlnaRemotePaused = false
+                                dlnaPcmTap.streamingEnabled = false
+                                dlnaPcmTap.clearStream()
+                                dlnaHttpServer?.close()
+                                dlnaHttpServer = null
+                                player.volume = volumeBeforeDlna
+                                dlnaStatus = tx("ارسال DLNA متوقف شد")
                                 coroutineScope.launch {
                                     renderer?.let { runCatching { DlnaDiscovery.stop(it) } }
-                                    dlnaPlaybackActive = false
-                                    dlnaPcmTap.streamingEnabled = false
-                                    dlnaPcmTap.clearStream()
-                                    dlnaHttpServer?.close()
-                                    dlnaHttpServer = null
-                                    player.volume = volumeBeforeDlna
-                                    dlnaStatus = tx("ارسال DLNA متوقف شد")
                                 }
                             },
                             modifier = Modifier.fillMaxWidth()
