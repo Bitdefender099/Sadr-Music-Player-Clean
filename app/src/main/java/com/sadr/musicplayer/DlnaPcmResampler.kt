@@ -66,6 +66,9 @@ internal class DlnaPcmResampler {
         frameCount: Int = stereoFrames.size / OUTPUT_CHANNELS
     ): ByteArray {
         require(inputSampleRate > 0) { "Input sample rate must be positive" }
+        require(stereoFrames.size % OUTPUT_CHANNELS == 0) {
+            "Interleaved stereo input must contain complete frames"
+        }
         require(frameCount >= 0 && frameCount <= stereoFrames.size / OUTPUT_CHANNELS) {
             "Frame count must fit the supplied stereo buffer"
         }
