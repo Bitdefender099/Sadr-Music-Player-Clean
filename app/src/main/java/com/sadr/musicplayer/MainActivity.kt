@@ -345,21 +345,12 @@ private fun SadrPlayer() {
             val mediaVolume = runCatching {
                 audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
             }.getOrDefault(1)
-            if (mediaVolume == 0) {
+            if (mediaVolume == 0 && !dlnaPlaybackActive && !dlnaStreaming) {
                 if (player.isPlaying) {
                     pausedByZeroVolume = true
                     player.pause()
                 }
-                if (dlnaPlaybackActive && !dlnaPausedByZeroVolume) {
-                    dlnaSelectedRenderer?.let { renderer ->
-                        dlnaPausedByZeroVolume = true
-                        coroutineScope.launch {
-                            runCatching { DlnaDiscovery.pause(renderer) }
-                                .onFailure { dlnaStatus = "توقف خودکار DLNA ناموفق بود: ${it.message}" }
-                        }
-                    }
-                }
-            } else {
+            } else if (mediaVolume > 0) {
                 if (pausedByZeroVolume) {
                     pausedByZeroVolume = false
                     player.play()
