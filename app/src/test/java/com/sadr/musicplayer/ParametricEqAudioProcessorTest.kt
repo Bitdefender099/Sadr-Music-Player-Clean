@@ -226,18 +226,23 @@ class ParametricEqAudioProcessorTest {
         val third = processBlock(frameCount * 2)
         val fourth = processBlock(frameCount * 3)
         val fifth = processBlock(frameCount * 4)
+        // The first crossfade completes partway through block five. The queued
+        // second curve must begin at the next audio-buffer boundary.
+        val sixth = processBlock(frameCount * 5)
 
         assertEquals(frameCount * 2, first.size)
         assertEquals(frameCount * 2, second.size)
         assertEquals(frameCount * 2, third.size)
         assertEquals(frameCount * 2, fourth.size)
         assertEquals(frameCount * 2, fifth.size)
+        assertEquals(frameCount * 2, sixth.size)
 
         val boundaryPairs = listOf(
             first.last() to second.first(),
             second.last() to third.first(),
             third.last() to fourth.first(),
-            fourth.last() to fifth.first()
+            fourth.last() to fifth.first(),
+            fifth.last() to sixth.first()
         )
         boundaryPairs.forEachIndexed { index, (before, after) ->
             assertTrue(
@@ -245,7 +250,7 @@ class ParametricEqAudioProcessorTest {
                 kotlin.math.abs(after.toInt() - before.toInt()) < 2_500
             )
         }
-        assertTrue((second + third + fourth + fifth).all {
+        assertTrue((second + third + fourth + fifth + sixth).all {
             kotlin.math.abs(it.toInt()) <= 32_767
         })
     }
