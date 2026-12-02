@@ -52,7 +52,8 @@ internal class DlnaPcmResampler {
         }
         previousInputRate = inputSampleRate
 
-        if (!hasPreviousFrame) {
+        val firstChunk = !hasPreviousFrame
+        if (firstChunk) {
             previousLeft = finiteSample(stereoFrames[0])
             previousRight = finiteSample(stereoFrames[1])
             hasPreviousFrame = true
@@ -60,10 +61,11 @@ internal class DlnaPcmResampler {
             fractionalPosition = 0.0
         }
 
-        // The virtual input sequence is [previous frame] + [current frames 1..N-1].
-        // It has frameCount-1 intervals. The next chunk continues from the last
-        // frame, with fractionalPosition carried across the boundary.
-        val intervalCount = frameCount - 1
+        // The virtual input sequence is [previous frame] + all new frames.
+        // On the first chunk, its first frame initializes the previous sample,
+        // so only the remaining frames form new intervals.
+        val inputFrameOffset = if (firstChunk) 1 else 0
+        val intervalCount = frameCount - inputFrameOffset
         if (intervalCount <= 0) return ByteArray(0)
 
         val step = inputSampleRate.toDouble() / OUTPUT_SAMPLE_RATE.toDouble()
@@ -73,10 +75,10 @@ internal class DlnaPcmResampler {
         while (fractionalPosition < intervalCount.toDouble()) {
             val leftIndex = floor(fractionalPosition).toInt()
             val fraction = (fractionalPosition - leftIndex).toFloat()
-            val leftA = frameLeft(leftIndex, stereoFrames)
-            val rightA = frameRight(leftIndex, stereoFrames)
-            val leftB = frameLeft(leftIndex + 1, stereoFrames)
-            val rightB = frameRight(leftIndex + 1, stereoFrames)
+            val leftA = frameLeft(leftIndex, stereoFrames, inputFrameOffset)
+            val rightA = frameRight(leftIndex, stereoFrames, inputFrameOffset)
+            val leftB = frameLeft(leftIndex + 1, stereoFrames, inputFrameOffset)
+            val rightB = frameRight(leftIndex + 1, stereoFrames, inputFrameOffset)
 
             val left = leftA + (leftB - leftA) * fraction
             val right = rightA + (rightB - rightA) * fraction
@@ -95,11 +97,11 @@ internal class DlnaPcmResampler {
         }
     }
 
-    private fun frameLeft(index: Int, input: FloatArray): Float =
-        if (index == 0) previousLeft else finiteSample(input[index * 2])
+    private fun frameLeft(index: Int, input: FloatArray, offset: Int): Float =
+        if (index == 0) previousLeft else finiteSample(input[(index - 1 + offset) * 2])
 
-    private fun frameRight(index: Int, input: FloatArray): Float =
-        if (index == 0) previousRight else finiteSample(input[index * 2 + 1])
+    private fun frameRight(index: Int, input: FloatArray, offset: Int): Float =
+        if (index == 0) previousRight else finiteSample(input[(index - 1 + offset) * 2 + 1])
 
     private fun finiteSample(value: Float): Float =
         if (value.isFinite()) value.coerceIn(-1f, 1f) else 0f
