@@ -94,10 +94,18 @@ internal object AlbumArtRepository {
 
     suspend fun lookupArtist(trackTitle: String?, fileName: String): String? =
         withContext(Dispatchers.IO) {
-            val title = trackTitle?.trim()?.takeIf { it.isNotBlank() }
-                ?: fileName.substringBeforeLast('.').trim()
-            if (title.isBlank()) return@withContext null
-            findRecordingArtist(title)
+            val filenameTitle = fileName.substringBeforeLast('.')
+                .substringAfter(" - ", fileName.substringBeforeLast('.'))
+                .substringAfter(" – ", fileName.substringBeforeLast('.'))
+                .trim()
+            val candidates = listOfNotNull(
+                trackTitle?.trim()?.takeIf { it.isNotBlank() },
+                filenameTitle.takeIf { it.isNotBlank() }
+            ).distinct()
+            for (candidate in candidates) {
+                findRecordingArtist(candidate)?.let { return@withContext it }
+            }
+            null
         }
 
     private fun findRecordingArtist(title: String): String? {
