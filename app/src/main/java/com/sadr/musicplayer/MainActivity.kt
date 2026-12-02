@@ -184,6 +184,13 @@ private fun SadrPlayer() {
     var onlineAlbumArtEnabled by remember {
         mutableStateOf(onlineFeaturePreferences.getBoolean("online_album_art", false))
     }
+    var onlineArtistMatchingEnabled by remember {
+        mutableStateOf(onlineFeaturePreferences.getBoolean("online_artist_matching", false))
+    }
+    val artistIdentityPreferences = remember(context) {
+        context.getSharedPreferences("nova_ai_artist_identity_cache", Context.MODE_PRIVATE)
+    }
+    var artistOverrides by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var albumArtBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
     fun tx(persian: String): String {
         if (uiLanguage == "fa") return persian
@@ -342,6 +349,21 @@ private fun SadrPlayer() {
                 artist = track.artist,
                 allowOnlineLookup = onlineAlbumArtEnabled
             )?.asImageBitmap()
+        }
+    }
+    LaunchedEffect(selectedIndex, songs, onlineArtistMatchingEnabled) {
+        val track = songs.getOrNull(selectedIndex) ?: return@LaunchedEffect
+        if (!onlineArtistMatchingEnabled) return@LaunchedEffect
+        val uriKey = track.uri.toString()
+        val cachedArtist = artistIdentityPreferences.getString(uriKey, null)
+        if (!cachedArtist.isNullOrBlank()) {
+            artistOverrides = artistOverrides + (uriKey to cachedArtist)
+        } else {
+            val matchedArtist = AlbumArtRepository.lookupArtist(track.title, track.name)
+            if (!matchedArtist.isNullOrBlank()) {
+                artistIdentityPreferences.edit().putString(uriKey, matchedArtist).apply()
+                artistOverrides = artistOverrides + (uriKey to matchedArtist)
+            }
         }
     }
 
@@ -638,6 +660,24 @@ private fun SadrPlayer() {
                                     .apply()
                             }
                         )
+                        DropdownMenuItem(
+                            text = {
+                                Column {
+                                    Text(tx("شناسایی آنلاین هنرمند") + ": " + tx(if (onlineArtistMatchingEnabled) "روشن" else "خاموش"))
+                                    Text(
+                                        tx("فقط عنوان آهنگ برای تطبیق به MusicBrainz ارسال می‌شود."),
+                                        color = Color(0xFF9BA4BA),
+                                        fontSize = 10.sp
+                                    )
+                                }
+                            },
+                            onClick = {
+                                onlineArtistMatchingEnabled = !onlineArtistMatchingEnabled
+                                onlineFeaturePreferences.edit()
+                                    .putBoolean("online_artist_matching", onlineArtistMatchingEnabled)
+                                    .apply()
+                            }
+                        )
                     }
                 }
 
@@ -920,8 +960,9 @@ private fun SadrPlayer() {
                             .padding(top = 5.dp)
                     )
 
-                    val artistGroups = songs.groupBy {
-                        canonicalArtistName(it.artist, it.name, tx("هنرمند نامشخص"), uiLanguage)
+                    val artistGroups = songs.groupBy { track ->
+                        artistOverrides[track.uri.toString()]
+                            ?: canonicalArtistName(track.artist, track.name, tx("هنرمند نامشخص"), uiLanguage)
                     }.toSortedMap()
 
                     Text(tx("هنرمندان"), color = Mint, fontSize = 13.sp, fontWeight = FontWeight.Bold)
@@ -952,11 +993,14 @@ private fun SadrPlayer() {
                         label = { Text(tx("جست‌وجو در کتابخانه")) }
                     )
 
-                    val visibleSongs = songs.withIndex().filter {
-                        (selectedArtist == null || canonicalArtistName(it.value.artist, it.value.name, tx("هنرمند نامشخص"), uiLanguage) == selectedArtist) &&
-                            (it.value.name.contains(searchQuery, ignoreCase = true) ||
-                             it.value.artist.orEmpty().contains(searchQuery, ignoreCase = true) ||
-                             it.value.album.orEmpty().contains(searchQuery, ignoreCase = true))
+                    val visibleSongs = songs.withIndex().filter { indexedTrack ->
+                        val track = indexedTrack.value
+                        val resolvedArtist = artistOverrides[track.uri.toString()]
+                            ?: canonicalArtistName(track.artist, track.name, tx("هنرمند نامشخص"), uiLanguage)
+                        (selectedArtist == null || resolvedArtist == selectedArtist) &&
+                            (track.name.contains(searchQuery, ignoreCase = true) ||
+                             resolvedArtist.contains(searchQuery, ignoreCase = true) ||
+                             track.album.orEmpty().contains(searchQuery, ignoreCase = true))
                     }
 
                     LazyColumn(
