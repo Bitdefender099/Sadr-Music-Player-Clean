@@ -33,4 +33,15 @@ class LocalMediaHttpRangeTest {
         assertNull(parseSingleByteRange("bytes=0-1", 0L))
         assertNull(parseSingleByteRange(null, 100L))
     }
+    @Test
+    fun acceptsValidMimeTypesAndRejectsHeaderInjection() {
+        assertEquals("audio/mpeg", sanitizeMediaMimeType("audio/mpeg"))
+        assertEquals("audio/flac", sanitizeMediaMimeType(" audio/flac "))
+        assertEquals("application/octet-stream", sanitizeMediaMimeType(null))
+        assertEquals("application/octet-stream", sanitizeMediaMimeType(""))
+        assertEquals("application/octet-stream", sanitizeMediaMimeType("audio/mpeg\\r\\nX-Evil: yes"))
+        assertEquals("application/octet-stream", sanitizeMediaMimeType("audio/mpeg; charset=utf-8"))
+        assertEquals("application/octet-stream", sanitizeMediaMimeType("audio/\\u0000mpeg"))
+    }
+
 }
