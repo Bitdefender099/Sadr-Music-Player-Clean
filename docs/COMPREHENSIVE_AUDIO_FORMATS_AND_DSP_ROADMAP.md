@@ -120,7 +120,7 @@ These are sound-design effects, not universal fidelity improvements. They must b
 
 Local playback, Bluetooth (through Android local output), and DLNA must consume the same shared DSP configuration and algorithm implementations. Presets update only EQ-related parameters and any explicitly documented headroom value; they must not change renderer discovery, transport, Bluetooth codec, USB mode or other unrelated routing.
 
-For DLNA, decode the source into PCM, run the shared DSP engine, convert to a renderer-supported output format, and stream the processed result. If settings change mid-playback, update the stream safely or restart/rebuffer at the current position. The current DLNA implementation now has a decoded PCM -> shared DSP -> PCM tap -> live WAV HTTP path. It must not be marked physically validated until tested on the Sony BDV-E880. The tap currently preserves the decoded sample rate and does not guarantee 48 kHz conversion.
+For DLNA, decode the source into PCM, run the shared DSP engine, convert to a renderer-supported output format, and stream the processed result. If settings change mid-playback, update the stream safely or restart/rebuffer at the current position. The current DLNA implementation has a decoded PCM -> shared DSP -> PCM tap -> live WAV HTTP path. The network-only tap converts mono/stereo post-DSP PCM to fixed 48 kHz stereo PCM16 using a stateful 32-tap, 1024-phase FIR resampler. It must not be marked physically validated until tested on the Sony BDV-E880.
 
 ## 5. UI design requirements
 
@@ -172,3 +172,14 @@ For each supported codec/container combination:
 - MediaSessionService now owns the ExoPlayer instance, shared DSP and DLNA PCM tap; the Compose UI connects through MediaController and media metadata is attached to queue items. Foreground notification, lock-screen controls, background survival and reconnect behavior still require compile/device verification.
 - Broad software decoder coverage, DSD native/DoP, guaranteed 48 kHz DLNA conversion, true-peak limiting, and the full RocoPlayer-style DSP catalogue remain future work.
 - Universal playback guarantee: technically impossible; target is maximum practical coverage with explicit capability detection and tested fallbacks.
+
+
+## Latest implementation status (2026-12-02)
+
+- The FIR phase coefficients are stored in one contiguous array to reduce small-object allocation and improve locality.
+- The DLNA tap converts decoder callbacks in bounded 2,048-frame chunks using reusable scratch storage. A 100,000-frame regression case checks packet bounds and byte-for-byte local PCM preservation.
+- Chunked FIR output is compared against a single-pass reference to detect discontinuities at chunk boundaries.
+- Seeking and same-format track transitions clear queued remote packets and request an audio-thread FIR reset so old filter history does not bleed into the new position.
+- The DSP processor reuses its output buffer only after downstream consumption and does not overwrite a still-pending buffer. It has a byte-preserving bypass when all DSP stages are inactive.
+- Regression tests cover the above behaviors, all 64 active EQ bands, stereo symmetry, and FIR coefficient determinism.
+- Latest GitHub Actions run visible during this update is run 144 on an earlier commit. The latest changes have not yet been confirmed by CI. No Sony BDV-E880 hardware test or Galaxy S20 FE performance benchmark is claimed.
