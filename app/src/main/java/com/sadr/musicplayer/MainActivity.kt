@@ -782,10 +782,23 @@ private fun SadrPlayer(
                                 Text("Formats: " + (route.encodings.takeIf { it.isNotEmpty() }?.joinToString() ?: "Not reported"), fontSize = 11.sp)
                                 Text("Channels: " + (route.channelCounts.takeIf { it.isNotEmpty() }?.joinToString() ?: "Not reported"), fontSize = 11.sp)
                                 Text(
-                                    "Capability index: " + (route.capabilityScore?.let { "$it/90" } ?: "Not enough data"),
+                                    when (uiLanguage) {
+                                        "fa" -> "وضعیت: فقط اطلاعات اعلام‌شده توسط اندروید"
+                                        "ru" -> "Статус: только данные, сообщаемые Android"
+                                        "ar" -> "الحالة: بيانات Android المعلنة فقط"
+                                        else -> "Status: Android-reported metadata only"
+                                    },
                                     color = Violet, fontWeight = FontWeight.SemiBold, fontSize = 12.sp
                                 )
-                                Text(route.scoreNote, color = Color(0xFF9BA4BA), fontSize = 10.sp)
+                                Text(
+                                    when (uiLanguage) {
+                                        "fa" -> "فرمت فعالِ مذاکره‌شده و کیفیت صوتی اندازه‌گیری‌شده مشخص نیست."
+                                        "ru" -> "Активный согласованный формат и измеренное качество звука неизвестны."
+                                        "ar" -> "تنسيق التفاوض النشط وجودة الصوت المقاسة غير معروفين."
+                                        else -> route.evidenceNote
+                                    },
+                                    color = Color(0xFF9BA4BA), fontSize = 10.sp
+                                )
                             }
                         }
                         Divider(color = Color(0xFF34384A))
