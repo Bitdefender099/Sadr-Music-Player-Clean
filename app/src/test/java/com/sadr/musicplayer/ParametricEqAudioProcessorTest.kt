@@ -195,6 +195,50 @@ class ParametricEqAudioProcessorTest {
     }
 
     @Test
+    fun disablingPreviouslyActiveBandReturnsToTransparentFlatResponse() {
+        val processor = configuredProcessor()
+        val frameCount = 256
+
+        fun sineBlock(startFrame: Int): ByteBuffer {
+            val input = ByteBuffer.allocateDirect(frameCount * 2 * 2)
+                .order(ByteOrder.nativeOrder())
+            repeat(frameCount) { offset ->
+                val phase = 2.0 * Math.PI * 1_000.0 * (startFrame + offset) / 48_000.0
+                val sample = (kotlin.math.sin(phase) * 5_000.0).toInt().toShort()
+                input.putShort(sample)
+                input.putShort(sample)
+            }
+            input.flip()
+            return input
+        }
+
+        processor.setBand(index = 32, frequencyHz = 1_000f, gainDb = 9f, q = 1f)
+        repeat(5) { block ->
+            processor.queueInput(sineBlock(block * frameCount))
+            processor.getOutput()
+        }
+
+        processor.setBand(index = 32, frequencyHz = 1_000f, gainDb = 0f, q = 1f)
+        repeat(4) { block ->
+            processor.queueInput(sineBlock((block + 5) * frameCount))
+            processor.getOutput()
+        }
+
+        val input = sineBlock(frameCount * 9)
+        val expected = readSamples(input.duplicate().order(ByteOrder.nativeOrder()))
+        processor.queueInput(input)
+        val actual = readSamples(processor.getOutput())
+
+        assertEquals(expected.size, actual.size)
+        expected.zip(actual).forEachIndexed { index, (source, rendered) ->
+            assertTrue(
+                "A zero-gain band should become transparent after its crossfade (sample $index)",
+                kotlin.math.abs(source.toInt() - rendered.toInt()) <= 1
+            )
+        }
+    }
+
+    @Test
     fun rapidEqChangesAreQueuedUntilCurrentCrossfadeFinishes() {
         val processor = configuredProcessor()
         val frameCount = 256
