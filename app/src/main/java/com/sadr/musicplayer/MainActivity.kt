@@ -434,14 +434,18 @@ private fun SadrPlayer(
     // (for example during Activity recreation), do not leave the service muted
     // or a LAN HTTP server streaming without an owner.
     val latestDlnaPlaybackActive = rememberUpdatedState(dlnaPlaybackActive)
+    val latestDlnaStreaming = rememberUpdatedState(dlnaStreaming)
     val latestDlnaServer = rememberUpdatedState(dlnaHttpServer)
     val latestVolumeBeforeDlna = rememberUpdatedState(volumeBeforeDlna)
     DisposableEffect(dlnaPcmTap, player) {
         onDispose {
             if (latestDlnaPlaybackActive.value ||
+                latestDlnaStreaming.value ||
                 latestDlnaServer.value != null ||
                 dlnaPcmTap.streamingEnabled
             ) {
+                // Invalidate in-flight startup work as well as an active stream.
+                dlnaSessionGeneration++
                 dlnaPcmTap.streamingEnabled = false
                 dlnaPcmTap.clearStream()
                 latestDlnaServer.value?.close()
@@ -1586,7 +1590,9 @@ private fun SadrPlayer(
                                             dlnaStatus = tx("خطای پخش پردازش‌شده DLNA: ${error.message}")
                                         }
                                     }
-                                    dlnaStreaming = false
+                                    if (dlnaSessionGeneration == sessionId) {
+                                        dlnaStreaming = false
+                                    }
                                 }
                             }
                         },
