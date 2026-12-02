@@ -174,6 +174,31 @@ class DlnaPcmTapAudioProcessorTest {
     }
 
     @Test
+    fun reusableStereoScratchIgnoresSamplesBeyondCurrentDecoderBuffer() {
+        val tap = configuredTap()
+
+        fun input(frameCount: Int, value: Short) =
+            ByteBuffer.allocateDirect(frameCount * 4)
+                .order(ByteOrder.nativeOrder())
+                .apply { repeat(frameCount) { putShort(value).putShort(value) } }
+                .apply { flip() }
+
+        tap.queueInput(input(256, 1_000))
+        tap.getOutput()
+        tap.queueInput(input(64, 3_000))
+        tap.getOutput()
+        tap.queueEndOfStream()
+
+        var totalFrames = 0
+        while (true) {
+            val packet = tap.takePacket(0) ?: break
+            assertEquals(0, packet.size % 4)
+            totalFrames += packet.size / 4
+        }
+        assertEquals(320, totalFrames)
+    }
+
+    @Test
     fun decoderRateTransitionPreservesOldFirTailInFixed48kDlnaStream() {
         val tap = configuredTap()
         fun constantFrames(frameCount: Int, sampleRate: Int, value: Short): ByteBuffer {
