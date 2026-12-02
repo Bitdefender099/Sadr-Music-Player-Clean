@@ -103,8 +103,9 @@ class MainActivity : ComponentActivity() {
         setContent {
             val controller = mediaController
             val service by NovaPlaybackService.serviceState.collectAsState()
-            if (controller != null && service != null) {
-                NavaYarEntry(controller, service.dsp, service.dlnaPcmTap)
+            val currentService = service
+            if (controller != null && currentService != null) {
+                NavaYarEntry(controller, currentService.dsp, currentService.dlnaPcmTap)
             } else {
                 Box(
                     Modifier.fillMaxSize().background(Color(0xFF090B12)),
