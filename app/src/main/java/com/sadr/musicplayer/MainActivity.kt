@@ -174,10 +174,18 @@ private fun SadrPlayer() {
     val languagePreferences = remember(context) {
         context.getSharedPreferences("nova_ai_language", Context.MODE_PRIVATE)
     }
+    val deviceLanguage = remember(context) {
+        val systemLanguage = context.resources.configuration.locales[0]?.language ?: "en"
+        if (systemLanguage in setOf("en", "fa", "ru", "ar")) systemLanguage else "en"
+    }
     var uiLanguage by remember {
-        mutableStateOf(languagePreferences.getString("language", "en") ?: "en")
+        mutableStateOf(languagePreferences.getString("language", deviceLanguage) ?: deviceLanguage)
     }
     var languageMenuExpanded by remember { mutableStateOf(false) }
+    var showFirstRunLanguageChoice by remember {
+        mutableStateOf(!languagePreferences.getBoolean("language_setup_completed", false))
+    }
+    var showCustomLanguageChoice by remember { mutableStateOf(false) }
     val onlineFeaturePreferences = remember(context) {
         context.getSharedPreferences("nova_ai_online_features", Context.MODE_PRIVATE)
     }
@@ -192,6 +200,56 @@ private fun SadrPlayer() {
     }
     var artistOverrides by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var albumArtBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
+    fun saveLanguageChoice(language: String) {
+        uiLanguage = language
+        languagePreferences.edit()
+            .putString("language", language)
+            .putBoolean("language_setup_completed", true)
+            .apply()
+        showFirstRunLanguageChoice = false
+        showCustomLanguageChoice = false
+        languageMenuExpanded = false
+    }
+    fun languageSetupText(key: String): String {
+        return when (deviceLanguage) {
+            "fa" -> when (key) {
+                "title" -> "زبان برنامه را انتخاب کن"
+                "message" -> "زبان گوشی شما فارسی است. کدام زبان را برای Nova AI می‌خواهید؟"
+                "device" -> "استفاده از زبان گوشی (فارسی)"
+                "english" -> "English"
+                "custom" -> "انتخاب زبان دلخواه"
+                "later" -> "بعداً"
+                else -> key
+            }
+            "ru" -> when (key) {
+                "title" -> "Выберите язык приложения"
+                "message" -> "Выберите язык, который хотите использовать в Nova AI."
+                "device" -> "Язык телефона: Русский"
+                "english" -> "English"
+                "custom" -> "Выбрать другой язык"
+                "later" -> "Позже"
+                else -> key
+            }
+            "ar" -> when (key) {
+                "title" -> "اختر لغة التطبيق"
+                "message" -> "اختر اللغة التي تريد استخدامها في Nova AI."
+                "device" -> "لغة الهاتف: العربية"
+                "english" -> "English"
+                "custom" -> "اختيار لغة أخرى"
+                "later" -> "لاحقًا"
+                else -> key
+            }
+            else -> when (key) {
+                "title" -> "Choose app language"
+                "message" -> "Choose the language you want to use in Nova AI."
+                "device" -> "Use device language (English)"
+                "english" -> "English"
+                "custom" -> "Choose another language"
+                "later" -> "Later"
+                else -> key
+            }
+        }
+    }
     fun tx(persian: String): String {
         if (uiLanguage == "fa") return persian
         val direct = when (uiLanguage) {
@@ -621,33 +679,25 @@ private fun SadrPlayer() {
                         DropdownMenuItem(
                             text = { Text("English") },
                             onClick = {
-                                uiLanguage = "en"
-                                languagePreferences.edit().putString("language", "en").apply()
-                                languageMenuExpanded = false
+                                saveLanguageChoice("en")
                             }
                         )
                         DropdownMenuItem(
                             text = { Text("فارسی") },
                             onClick = {
-                                uiLanguage = "fa"
-                                languagePreferences.edit().putString("language", "fa").apply()
-                                languageMenuExpanded = false
+                                saveLanguageChoice("fa")
                             }
                         )
                         DropdownMenuItem(
                             text = { Text("Русский") },
                             onClick = {
-                                uiLanguage = "ru"
-                                languagePreferences.edit().putString("language", "ru").apply()
-                                languageMenuExpanded = false
+                                saveLanguageChoice("ru")
                             }
                         )
                         DropdownMenuItem(
                             text = { Text("العربية") },
                             onClick = {
-                                uiLanguage = "ar"
-                                languagePreferences.edit().putString("language", "ar").apply()
-                                languageMenuExpanded = false
+                                saveLanguageChoice("ar")
                             }
                         )
                         DropdownMenuItem(
@@ -1554,6 +1604,56 @@ private fun SadrPlayer() {
                     }
                 }
 
+                if (showFirstRunLanguageChoice) {
+                    AlertDialog(
+                        onDismissRequest = { },
+                        title = { Text(languageSetupText("title")) },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(languageSetupText("message"))
+                                Button(
+                                    onClick = { saveLanguageChoice(deviceLanguage) },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text(languageSetupText("device")) }
+                                OutlinedButton(
+                                    onClick = { saveLanguageChoice("en") },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text(languageSetupText("english")) }
+                                OutlinedButton(
+                                    onClick = { showCustomLanguageChoice = true },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text(languageSetupText("custom")) }
+                            }
+                        },
+                        confirmButton = { }
+                    )
+                }
+                if (showCustomLanguageChoice) {
+                    AlertDialog(
+                        onDismissRequest = { showCustomLanguageChoice = false },
+                        title = { Text(languageSetupText("custom")) },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf(
+                                    "en" to "English",
+                                    "fa" to "فارسی",
+                                    "ru" to "Русский",
+                                    "ar" to "العربية"
+                                ).forEach { (code, label) ->
+                                    OutlinedButton(
+                                        onClick = { saveLanguageChoice(code) },
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) { Text(label) }
+                                }
+                            }
+                        },
+                        confirmButton = {
+                            TextButton(onClick = { showCustomLanguageChoice = false }) {
+                                Text(languageSetupText("later"))
+                            }
+                        }
+                    )
+                }
                 Text(
                     tx("پخش فایل محلی • خروجی اندروید و بلوتوث"),
                     color = Color(0xFF8993AA),
