@@ -97,4 +97,22 @@ class ParametricEqAudioProcessorSafetyTest {
         assertEquals(0f, processor.bandSettings(7).gainDb, 0f)
         assertEquals(3f, processor.bandSettings(6).gainDb, 0f)
     }
+    @Test
+    fun rejectsNonPositivePcmFormatDimensions() {
+        val invalidFormats = listOf(
+            AudioProcessor.AudioFormat(0, 2, C.ENCODING_PCM_FLOAT),
+            AudioProcessor.AudioFormat(48_000, 0, C.ENCODING_PCM_FLOAT)
+        )
+        invalidFormats.forEach { format ->
+            val processor = ParametricEqAudioProcessor()
+            var rejected = false
+            try {
+                processor.configure(format)
+            } catch (_: AudioProcessor.UnhandledAudioFormatException) {
+                rejected = true
+            }
+            assertTrue("Invalid PCM format must be rejected: $format", rejected)
+        }
+    }
+
 }
