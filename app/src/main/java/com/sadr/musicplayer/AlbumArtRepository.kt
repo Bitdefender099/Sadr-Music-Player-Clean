@@ -83,7 +83,7 @@ internal object AlbumArtRepository {
         return try {
             retriever.setDataSource(context, uri)
             val bytes = retriever.embeddedPicture ?: return null
-            val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
+            val bitmap = decodeEmbeddedBitmap(bytes) ?: return null
             bitmap to bytes
         } catch (_: Exception) {
             null
@@ -107,6 +107,19 @@ internal object AlbumArtRepository {
             null
         }
 
+    private fun decodeEmbeddedBitmap(bytes: ByteArray): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        var sampleSize = 1
+        val largestDimension = maxOf(bounds.outWidth, bounds.outHeight)
+        while (largestDimension / sampleSize > 1_000) sampleSize *= 2
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = sampleSize
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+    }
+
     private fun findRecordingArtist(title: String): String? {
         if (!waitForMusicBrainzSlot()) return null
         val query = "recording:\"" + escapeMusicBrainz(title) + "\""
@@ -117,7 +130,9 @@ internal object AlbumArtRepository {
             val recordings = JSONObject(String(json, Charsets.UTF_8)).optJSONArray("recordings")
             val credit = recordings?.optJSONObject(0)?.optJSONArray("artist-credit")
             (0 until (credit?.length() ?: 0)).firstNotNullOfOrNull { index ->
-                credit?.optJSONObject(index)?.optString("name")?.takeIf { it.isNotBlank() }
+                val item = credit?.optJSONObject(index) ?: return@firstNotNullOfOrNull null
+                item.optString("name").takeIf { it.isNotBlank() }
+                    ?: item.optJSONObject("artist")?.optString("name")?.takeIf { it.isNotBlank() }
             }
         }.getOrNull()
     }
