@@ -340,7 +340,7 @@ class ParametricEqAudioProcessor : AudioProcessor {
     private fun obtainOutputBuffer(requiredBytes: Int): ByteBuffer {
         val reusable = reusableOutputBuffer
         val buffer = if (
-            reusable == null || reusable.capacity() < requiredBytes || outputBuffer.hasRemaining()
+            reusable == null || reusable.capacity() < requiredBytes || reusable.hasRemaining()
         ) {
             ByteBuffer.allocateDirect(requiredBytes).order(ByteOrder.nativeOrder())
         } else {
