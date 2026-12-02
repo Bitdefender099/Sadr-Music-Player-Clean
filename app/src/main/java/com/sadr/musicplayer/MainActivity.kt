@@ -944,17 +944,17 @@ private fun SadrPlayer() {
                                             (currentDuration <= 0L || currentPosition < currentDuration)
                                         ) currentPosition else 0L
                                         // Live WAV length is finalized by decoder EOS, not estimated from track duration.
+                                        val streamCompleted = java.util.concurrent.atomic.AtomicBoolean(false)
                                         val server = DlnaPcmHttpServer(dlnaPcmTap) {
-                                            // Return audio control to the phone when the renderer consumes the final PCM frame.
+                                            // Mark completion before posting UI work to avoid a short-track startup race.
+                                            streamCompleted.set(true)
                                             coroutineScope.launch {
-                                                if (dlnaPlaybackActive) {
-                                                    dlnaPcmTap.streamingEnabled = false
-                                                    dlnaPcmTap.clearStream()
-                                                    dlnaPlaybackActive = false
-                                                    dlnaHttpServer = null
-                                                    player.volume = volumeBeforeDlna
-                                                    dlnaStatus = "پخش آهنگ در گیرنده به پایان رسید"
-                                                }
+                                                dlnaPcmTap.streamingEnabled = false
+                                                dlnaPcmTap.clearStream()
+                                                dlnaPlaybackActive = false
+                                                dlnaHttpServer = null
+                                                player.volume = volumeBeforeDlna
+                                                dlnaStatus = "پخش آهنگ در گیرنده به پایان رسید"
                                             }
                                         }
                                         val mediaUrl = withContext(Dispatchers.IO) { server.start() }
@@ -967,9 +967,11 @@ private fun SadrPlayer() {
                                         DlnaDiscovery.setAvTransportUri(renderer, mediaUrl, metadata)
                                         DlnaDiscovery.play(renderer)
                                     }.onSuccess {
-                                        dlnaPlaybackActive = true
-                                        dlnaPausedByZeroVolume = false
-                                        dlnaStatus = "صدای پردازش‌شده برای ${renderer.friendlyName} ارسال شد. سازگاری WAV زنده باید روی گیرنده بررسی شود."
+                                        if (!streamCompleted.get()) {
+                                            dlnaPlaybackActive = true
+                                            dlnaPausedByZeroVolume = false
+                                            dlnaStatus = "صدای پردازش‌شده برای ${renderer.friendlyName} ارسال شد. سازگاری WAV زنده باید روی گیرنده بررسی شود."
+                                        }
                                     }.onFailure { error ->
                                         dlnaPcmTap.streamingEnabled = false
                                         dlnaPcmTap.clearStream()
