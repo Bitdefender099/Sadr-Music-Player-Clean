@@ -570,6 +570,11 @@ private fun SadrPlayer(
                     selectedName = songs[selectedIndex].title?.takeIf(String::isNotBlank) ?: songs[selectedIndex].name
                 }
                 positionMs = 0L
+                // Drop PCM buffered for the previous item. Keep the stream format
+                // lock and overflow flag intact so the current WAV response remains valid.
+                if (dlnaStreaming || dlnaPlaybackActive) {
+                    dlnaPcmTap.discardQueuedPackets()
+                }
             }
 
             override fun onPlayerError(error: PlaybackException) {
@@ -1103,6 +1108,11 @@ private fun SadrPlayer(
                         isSeeking = true
                     },
                     onValueChangeFinished = {
+                        // Prevent pre-seek PCM still waiting in the DLNA queue from
+                        // being played after the decoder jumps to the new position.
+                        if (dlnaStreaming || dlnaPlaybackActive) {
+                            dlnaPcmTap.discardQueuedPackets()
+                        }
                         player.seekTo(seekPreview.toLong())
                         positionMs = seekPreview.toLong()
                         isSeeking = false
