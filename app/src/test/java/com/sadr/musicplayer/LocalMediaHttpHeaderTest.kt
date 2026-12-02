@@ -34,10 +34,17 @@ class LocalMediaHttpHeaderTest {
 
     @Test
     fun bodyFramingIsRestrictedToEmptyContentLength() {
-        assertEquals("0", parseLocalMediaHttpHeader("Content-Length: 0")?.value)
-        assertEquals("000", parseLocalMediaHttpHeader("Content-Length: 000")?.value)
-        assertEquals("chunked", parseLocalMediaHttpHeader("Transfer-Encoding: chunked")?.value)
-        // The server rejects every Transfer-Encoding value and every
-        // non-zero or duplicated Content-Length before reading a body.
+        val zeroLength = parseLocalMediaHttpHeader("Content-Length: 0")!!
+        val paddedZeroLength = parseLocalMediaHttpHeader("Content-Length: 000")!!
+        val nonZeroLength = parseLocalMediaHttpHeader("Content-Length: 12")!!
+        val transferEncoding = parseLocalMediaHttpHeader("Transfer-Encoding: chunked")!!
+
+        assertEquals("0", zeroLength.value)
+        assertEquals("000", paddedZeroLength.value)
+        assertEquals("chunked", transferEncoding.value)
+        assertEquals(true, isSupportedLocalMediaRequestHeader(zeroLength))
+        assertEquals(true, isSupportedLocalMediaRequestHeader(paddedZeroLength))
+        assertEquals(false, isSupportedLocalMediaRequestHeader(nonZeroLength))
+        assertEquals(false, isSupportedLocalMediaRequestHeader(transferEncoding))
     }
 }

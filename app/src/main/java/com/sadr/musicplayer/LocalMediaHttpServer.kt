@@ -148,15 +148,15 @@ class LocalMediaHttpServer(
             }
             val headerName = header.name
             val headerValue = header.value
-            if (headerName.equals("Transfer-Encoding", ignoreCase = true)) {
+            if (!isSupportedLocalMediaRequestHeader(header)) {
                 // This endpoint never accepts request bodies. Reject framing
                 // headers rather than leaving unread bytes on a reusable socket.
                 writeError(client.getOutputStream(), 400, "Request Body Not Supported")
                 return
             }
             if (headerName.equals("Content-Length", ignoreCase = true)) {
-                if (contentLengthSeen || !headerValue.matches(Regex("0+"))) {
-                    writeError(client.getOutputStream(), 400, "Request Body Not Supported")
+                if (contentLengthSeen) {
+                    writeError(client.getOutputStream(), 400, "Duplicate Content-Length")
                     return
                 }
                 contentLengthSeen = true
@@ -321,6 +321,13 @@ internal fun parseLocalMediaHttpHeader(line: String): LocalMediaHttpHeader? {
     val name = line.substring(0, separator)
     if (!name.matches(Regex("[!#$%&'*+.^_`|~0-9A-Za-z-]+"))) return null
     return LocalMediaHttpHeader(name, line.substring(separator + 1).trim())
+}
+
+internal fun isSupportedLocalMediaRequestHeader(header: LocalMediaHttpHeader): Boolean =
+    when {
+        header.name.equals("Transfer-Encoding", ignoreCase = true) -> false
+        header.name.equals("Content-Length", ignoreCase = true) -> header.value.matches(Regex("0+"))
+        else -> true
 }
 
 internal data class LocalMediaHttpRequestLine(
