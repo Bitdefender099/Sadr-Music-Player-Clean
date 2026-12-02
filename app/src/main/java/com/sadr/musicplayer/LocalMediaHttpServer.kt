@@ -140,8 +140,22 @@ class LocalMediaHttpServer(
                 headersTerminated = true
                 break
             }
-            if (line.startsWith("Range:", true)) {
-                rangeHeader = line.substringAfter(':').trim()
+            val separator = line.indexOf(':')
+            if (separator <= 0) {
+                writeError(client.getOutputStream(), 400, "Malformed Header")
+                return
+            }
+            val headerName = line.substring(0, separator)
+            if (!headerName.matches(Regex("[!#$%&'*+.^_`|~0-9A-Za-z-]+"))) {
+                writeError(client.getOutputStream(), 400, "Malformed Header")
+                return
+            }
+            if (headerName.equals("Range", ignoreCase = true)) {
+                if (rangeHeader != null) {
+                    writeError(client.getOutputStream(), 400, "Duplicate Range Header")
+                    return
+                }
+                rangeHeader = line.substring(separator + 1).trim()
             }
         }
         if (!headersTerminated) {
@@ -305,12 +319,15 @@ internal fun parseSingleByteRange(header: String?, length: Long): LongRange? {
     val first = parts[0].trim()
     val last = parts[1].trim()
     if (first.isEmpty()) {
+        if (!last.matches(Regex("[0-9]+"))) return null
         val suffixLength = last.toLongOrNull() ?: return null
         if (suffixLength <= 0L) return null
         val start = (length - suffixLength).coerceAtLeast(0L)
         return start..(length - 1L)
     }
 
+    if (!first.matches(Regex("[0-9]+"))) return null
+    if (last.isNotEmpty() && !last.matches(Regex("[0-9]+"))) return null
     val start = first.toLongOrNull() ?: return null
     val requestedEnd = if (last.isEmpty()) length - 1L else last.toLongOrNull() ?: return null
     if (start < 0L || start >= length || requestedEnd < start) return null
