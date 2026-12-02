@@ -81,10 +81,10 @@ class DlnaPcmTapAudioProcessorTest {
             streamingEnabled = true
         }
 
-        fun input(left: Short, right: Short) = ByteBuffer.allocateDirect(4)
+        fun input(left: Short, right: Short) = ByteBuffer.allocateDirect(8)
             .order(ByteOrder.nativeOrder())
-            .putShort(left)
-            .putShort(right)
+            .putShort(left).putShort(right)
+            .putShort(left).putShort(right)
             .apply { flip() }
 
         tap.queueInput(input(1_000, -1_000))
@@ -112,8 +112,9 @@ class DlnaPcmTapAudioProcessorTest {
             flush()
             streamingEnabled = true
         }
-        fun input(value: Short) = ByteBuffer.allocateDirect(4)
+        fun input(value: Short) = ByteBuffer.allocateDirect(8)
             .order(ByteOrder.nativeOrder())
+            .putShort(value).putShort(value)
             .putShort(value).putShort(value)
             .apply { flip() }
 
