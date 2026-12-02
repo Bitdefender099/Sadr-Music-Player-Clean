@@ -52,7 +52,10 @@ class LocalMediaHttpServer(
             val address = findLocalIpv4()
                 ?: throw IllegalStateException("آدرس IPv4 شبکهٔ Wi-Fi پیدا نشد")
             val bindAddress = InetAddress.getByName(address)
-            val socket = ServerSocket(0, 16, bindAddress).apply { reuseAddress = true }
+            val socket = ServerSocket().apply {
+                reuseAddress = true
+                bind(java.net.InetSocketAddress(bindAddress, 0), 16)
+            }
             serverSocket = socket
             requestPath = "/" + UUID.randomUUID().toString().replace("-", "")
 
@@ -63,7 +66,7 @@ class LocalMediaHttpServer(
                 TimeUnit.SECONDS,
                 ArrayBlockingQueue(16),
                 { task -> Thread(task, "Sadr-DLNA-client").apply { isDaemon = true } },
-                ThreadPoolExecutor.CallerRunsPolicy()
+                ThreadPoolExecutor.AbortPolicy()
             )
 
             worker = thread(name = "Sadr-DLNA-HTTP", isDaemon = true) {
@@ -139,8 +142,10 @@ class LocalMediaHttpServer(
         }
 
         val length = resourceLength
-        val range = parseRange(rangeHeader, length)
-        if (rangeHeader != null && range == null) {
+        // If the provider cannot report a length, ignore Range and return
+        // the full representation rather than rejecting an otherwise playable file.
+        val range = if (length >= 0L) parseRange(rangeHeader, length) else null
+        if (rangeHeader != null && length >= 0L && range == null) {
             val out = client.getOutputStream()
             out.write(
                 (
@@ -160,7 +165,7 @@ class LocalMediaHttpServer(
         val headers = StringBuilder()
             .append("HTTP/1.1 $status\r\n")
             .append("Content-Type: $mimeType\r\n")
-            .append("Accept-Ranges: bytes\r\n")
+            .append(if (length >= 0L) "Accept-Ranges: bytes\r\n" else "")
             .append("Connection: close\r\n")
             .append("transferMode.dlna.org: Streaming\r\n")
             .append("contentFeatures.dlna.org: DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000\r\n")
