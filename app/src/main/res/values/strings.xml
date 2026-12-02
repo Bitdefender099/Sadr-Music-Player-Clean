@@ -2,4 +2,5 @@
 <resources>
     <string name="app_name">Nova AI</string>
     <string name="app_tagline">Smart Music &amp; DLNA Player</string>
+    <string name="cast_receiver_app_id">CC1AD845</string>
 </resources>
