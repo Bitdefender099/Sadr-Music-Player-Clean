@@ -76,8 +76,9 @@ class ParametricEqAudioProcessor : AudioProcessor {
     var limiterCeilingDb: Float
         get() = limiterCeilingDbValue
         set(value) { limiterCeilingDbValue = (if (value.isFinite()) value else -1f).coerceIn(-6f, 0f) }
-    private var dynamicsEnvelope = DoubleArray(0)
-    private var limiterEnvelope = DoubleArray(0)
+    private var compressorEnvelope = 0.0
+    private var limiterEnvelope = 0.0
+    private var frameSamples = DoubleArray(0)
     private var dynamicsSampleRate = 0
     // Audio-thread-owned gain state. UI updates only change preampDbValue;
     // the actual gain follows it smoothly over roughly 15 ms.
@@ -98,34 +99,52 @@ class ParametricEqAudioProcessor : AudioProcessor {
         limiterEnabled = enabled
     }
 
-    private fun processDynamics(
-        input: Double,
-        channel: Int,
+    /**
+     * Applies stereo-linked compressor and limiter gains to one complete PCM frame.
+     * A common gain for every channel preserves the stereo image on transients.
+     */
+    private fun processDynamicsFrame(
+        frame: DoubleArray,
         compressorActive: Boolean,
         compressorThreshold: Double,
         compressorRatioInverse: Double,
         limiterActive: Boolean,
         limiterCeiling: Double,
         envelopeRelease: Double
-    ): Double {
-        // Never allow a malformed decoder sample to poison filter/envelope state.
-        val safeInput = if (input.isFinite()) input else 0.0
-        val absInput = kotlin.math.abs(safeInput)
-        val compEnv = maxOf(absInput, dynamicsEnvelope[channel] * envelopeRelease)
-        dynamicsEnvelope[channel] = compEnv
-        var value = safeInput
-        if (compressorActive && compEnv > compressorThreshold) {
-            val compressed = compressorThreshold *
-                (compEnv / compressorThreshold).pow(compressorRatioInverse)
-            value *= compressed / compEnv
+    ) {
+        var framePeak = 0.0
+        for (channel in frame.indices) {
+            val value = if (frame[channel].isFinite()) frame[channel] else 0.0
+            frame[channel] = value
+            framePeak = maxOf(framePeak, kotlin.math.abs(value))
         }
+
+        var commonGain = 1.0
+        if (compressorActive) {
+            val envelope = maxOf(framePeak, compressorEnvelope * envelopeRelease)
+            compressorEnvelope = envelope
+            if (envelope > compressorThreshold && envelope > 0.0) {
+                val compressed = compressorThreshold *
+                    (envelope / compressorThreshold).pow(compressorRatioInverse)
+                commonGain *= compressed / envelope
+            }
+        }
+
+        var postCompressorPeak = framePeak * commonGain
         if (limiterActive) {
-            val peak = maxOf(kotlin.math.abs(value), limiterEnvelope[channel] * envelopeRelease)
-            limiterEnvelope[channel] = peak
-            if (peak > limiterCeiling && peak > 0.0) value *= limiterCeiling / peak
+            val envelope = maxOf(postCompressorPeak, limiterEnvelope * envelopeRelease)
+            limiterEnvelope = envelope
+            if (envelope > limiterCeiling && envelope > 0.0) {
+                commonGain *= limiterCeiling / envelope
+            }
         }
-        return if (value.isFinite()) value else 0.0
+
+        for (channel in frame.indices) {
+            val processed = frame[channel] * commonGain
+            frame[channel] = if (processed.isFinite()) processed else 0.0
+        }
     }
+
     val bandCount: Int get() = settings.size
 
     fun bandSettings(index: Int): EqBandSettings = settings[index]
@@ -170,8 +189,9 @@ class ParametricEqAudioProcessor : AudioProcessor {
         channelCount = inputAudioFormat.channelCount
         dynamicsSampleRate = sampleRate
         currentPreampGain = 10.0.pow(preampDb.toDouble() / 20.0)
-        dynamicsEnvelope = DoubleArray(channelCount)
-        limiterEnvelope = DoubleArray(channelCount)
+        compressorEnvelope = 0.0
+        limiterEnvelope = 0.0
+        frameSamples = DoubleArray(channelCount)
         x1 = Array(bandCount) { DoubleArray(channelCount) }
         x2 = Array(bandCount) { DoubleArray(channelCount) }
         y1 = Array(bandCount) { DoubleArray(channelCount) }
@@ -200,12 +220,21 @@ class ParametricEqAudioProcessor : AudioProcessor {
             outputBuffer = bypass
             return
         }
+        val bytesPerSample = if (inputFormat.encoding == C.ENCODING_PCM_16BIT) 2 else 4
+        val bytesPerFrame = bytesPerSample * channelCount
+        if (channelCount <= 0 || bytesPerFrame <= 0 || bytes % bytesPerFrame != 0) {
+            // Preserve malformed/trailing data rather than indexing a partial PCM frame.
+            val bypass = ByteBuffer.allocateDirect(bytes).order(ByteOrder.nativeOrder())
+            bypass.put(inputBuffer)
+            bypass.flip()
+            outputBuffer = bypass
+            return
+        }
+
         val output = ByteBuffer.allocateDirect(bytes).order(ByteOrder.nativeOrder())
         val latestCoefficients = coefficients
         if (latestCoefficients !== activeCoefficients && transitionOldCoefficients == null) {
-            // A new immutable coefficient snapshot arrived from the UI.
-            // Preserve the currently audible bank as the old side of a short
-            // crossfade; the active state bank becomes the new side.
+            // Snapshot the audible filter state before switching coefficient banks.
             for (band in 0 until bandCount) {
                 for (channel in 0 until channelCount) {
                     oldX1[band][channel] = x1[band][channel]
@@ -213,7 +242,6 @@ class ParametricEqAudioProcessor : AudioProcessor {
                     oldY1[band][channel] = y1[band][channel]
                     oldY2[band][channel] = y2[band][channel]
                     if (latestCoefficients[band].active != activeCoefficients[band].active) {
-                        // A band entering or leaving bypass starts with clean state.
                         x1[band][channel] = 0.0
                         x2[band][channel] = 0.0
                         y1[band][channel] = 0.0
@@ -225,11 +253,11 @@ class ParametricEqAudioProcessor : AudioProcessor {
             activeCoefficients = latestCoefficients
             transitionFramePosition = 0
         }
+
         var oldFilterSnapshot = transitionOldCoefficients
         val filterSnapshot = activeCoefficients
         val targetPreampGain = 10.0.pow(preampDb.toDouble() / 20.0)
-        // Snapshot dynamics controls and precompute transcendental values once
-        // per buffer, not once for every audio sample.
+        // Snapshot controls and precompute transcendental values once per buffer.
         val compressorActive = compressorEnabled
         val compressorThreshold = 10.0.pow(compressorThresholdDb.toDouble() / 20.0)
         val compressorRatioInverse = 1.0 /
@@ -238,81 +266,62 @@ class ParametricEqAudioProcessor : AudioProcessor {
         val limiterCeiling = 10.0.pow(limiterCeilingDb.toDouble() / 20.0)
         val envelopeRelease = exp(-1.0 /
             (dynamicsSampleRate.coerceAtLeast(8000) * 0.080))
-        // Gain is advanced once per audio frame (left/right share one value),
-        // preserving stereo balance while smoothing over roughly 15 ms.
         val smoothing = exp(-1.0 / (sampleRate.coerceAtLeast(1) * 0.015))
         val gainStep = 1.0 - smoothing
         val bands = minOf(filterSnapshot.size, bandCount)
-        if (inputFormat.encoding == C.ENCODING_PCM_16BIT) {
-            while (inputBuffer.remaining() >= 2) {
-                val sample = inputBuffer.short.toDouble() / 32768.0
-                val channel = ((output.position() / 2) % channelCount)
-                // One gain step per complete frame for both PCM16 and float.
-                if (channel == 0) currentPreampGain += (targetPreampGain - currentPreampGain) * gainStep
-                val preFiltered = sample * currentPreampGain
-                var value = processFilter(
-                    preFiltered, channel, filterSnapshot, bands, x1, x2, y1, y2
-                )
-                if (oldFilterSnapshot != null) {
-                    if (channel == 0) {
-                        transitionMix = (transitionFramePosition.toDouble() /
-                            transitionFrameCount).coerceIn(0.0, 1.0)
-                    }
-                    val oldValue = processFilter(
-                        preFiltered, channel, oldFilterSnapshot!!, bands,
-                        oldX1, oldX2, oldY1, oldY2
-                    )
-                    value = oldValue * (1.0 - transitionMix) + value * transitionMix
-                    if (channel == channelCount - 1) {
-                        transitionFramePosition++
-                        if (transitionFramePosition >= transitionFrameCount) {
-                            transitionOldCoefficients = null
-                            oldFilterSnapshot = null
-                        }
-                    }
+
+        while (inputBuffer.remaining() >= bytesPerFrame) {
+            for (channel in 0 until channelCount) {
+                val sample = if (inputFormat.encoding == C.ENCODING_PCM_16BIT) {
+                    inputBuffer.short.toDouble() / 32768.0
+                } else {
+                    val raw = inputBuffer.float.toDouble()
+                    if (raw.isFinite()) raw else 0.0
                 }
-                val processed = processDynamics(
-                    value, channel, compressorActive, compressorThreshold,
-                    compressorRatioInverse, limiterActive, limiterCeiling, envelopeRelease
-                )
-                output.putShort((processed.coerceIn(-1.0, 0.999969) * 32768.0).toInt().toShort())
-            }
-        } else {
-            while (inputBuffer.remaining() >= 4) {
-                val rawSample = inputBuffer.float.toDouble()
-                val sample = if (rawSample.isFinite()) rawSample else 0.0
-                val channel = ((output.position() / 4) % channelCount)
-                // Advance gain once per frame, not once per channel, so a live
-                // preamp ramp cannot skew the stereo image.
                 if (channel == 0) {
                     currentPreampGain += (targetPreampGain - currentPreampGain) * gainStep
+                    if (oldFilterSnapshot != null) {
+                        transitionMix = (transitionFramePosition.toDouble() /
+                            transitionFrameCount).coerceIn(0.0, 1.0)
+                    }
                 }
                 val preFiltered = sample * currentPreampGain
                 var value = processFilter(
                     preFiltered, channel, filterSnapshot, bands, x1, x2, y1, y2
                 )
                 if (oldFilterSnapshot != null) {
-                    if (channel == 0) {
-                        transitionMix = (transitionFramePosition.toDouble() /
-                            transitionFrameCount).coerceIn(0.0, 1.0)
-                    }
                     val oldValue = processFilter(
                         preFiltered, channel, oldFilterSnapshot!!, bands,
                         oldX1, oldX2, oldY1, oldY2
                     )
                     value = oldValue * (1.0 - transitionMix) + value * transitionMix
-                    if (channel == channelCount - 1) {
-                        transitionFramePosition++
-                        if (transitionFramePosition >= transitionFrameCount) {
-                            transitionOldCoefficients = null
-                            oldFilterSnapshot = null
-                        }
-                    }
                 }
-                val processed = processDynamics(value, channel)
-                output.putFloat(processed.coerceIn(-1.0, 1.0).toFloat())
+                frameSamples[channel] = value
+            }
+
+            processDynamicsFrame(
+                frameSamples, compressorActive, compressorThreshold,
+                compressorRatioInverse, limiterActive, limiterCeiling, envelopeRelease
+            )
+
+            for (channel in 0 until channelCount) {
+                val processed = frameSamples[channel]
+                if (inputFormat.encoding == C.ENCODING_PCM_16BIT) {
+                    output.putShort((processed.coerceIn(-1.0, 0.999969) * 32768.0).toInt().toShort())
+                } else {
+                    output.putFloat(processed.coerceIn(-1.0, 1.0).toFloat())
+                }
+            }
+
+            if (oldFilterSnapshot != null) {
+                transitionFramePosition++
+                if (transitionFramePosition >= transitionFrameCount) {
+                    transitionOldCoefficients = null
+                    oldFilterSnapshot = null
+                }
             }
         }
+
         inputBuffer.position(inputBuffer.limit())
         output.flip()
         outputBuffer = output
@@ -338,8 +347,9 @@ class ParametricEqAudioProcessor : AudioProcessor {
         // Start each flushed playback segment at the selected gain. Live
         // parameter changes after playback begins are smoothed in queueInput.
         currentPreampGain = 10.0.pow(preampDb.toDouble() / 20.0)
-        dynamicsEnvelope.fill(0.0)
-        limiterEnvelope.fill(0.0)
+        compressorEnvelope = 0.0
+        limiterEnvelope = 0.0
+        frameSamples.fill(0.0)
         for (band in 0 until bandCount) {
             for (channel in 0 until channelCount) {
                 x1[band][channel] = 0.0
@@ -360,8 +370,9 @@ class ParametricEqAudioProcessor : AudioProcessor {
         outputFormat = AudioProcessor.AudioFormat.NOT_SET
         sampleRate = 0
         dynamicsSampleRate = 0
-        dynamicsEnvelope = DoubleArray(0)
-        limiterEnvelope = DoubleArray(0)
+        compressorEnvelope = 0.0
+        limiterEnvelope = 0.0
+        frameSamples = DoubleArray(0)
         channelCount = 0
         coefficients = emptyArray()
         activeCoefficients = emptyArray()
