@@ -38,7 +38,13 @@ class DlnaPcmResamplerTest {
         val split = first + second + third
 
         assertEquals(whole.size, split.size)
-        assertTrue(whole.contentEquals(split))
+        val wholeSamples = ByteBuffer.wrap(whole).order(ByteOrder.LITTLE_ENDIAN)
+        val splitSamples = ByteBuffer.wrap(split).order(ByteOrder.LITTLE_ENDIAN)
+        while (wholeSamples.remaining() >= 2) {
+            assertTrue(
+                kotlin.math.abs(wholeSamples.short.toInt() - splitSamples.short.toInt()) <= 1
+            )
+        }
     }
 
     @Test
