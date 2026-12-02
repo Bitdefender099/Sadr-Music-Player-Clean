@@ -80,9 +80,18 @@ class DlnaPcmHttpServer(
         servingGetRequest = false
         client.soTimeout = 15000
         val input = BufferedInputStream(client.getInputStream())
-        val request = input.readLineAscii() ?: return StreamResult.CONTINUE
+        val request = try {
+            input.readLineAscii(8192)
+        } catch (_: HttpLineTooLongException) {
+            writeError(client, 414, "URI Too Long")
+            return StreamResult.CONTINUE
+        } ?: return StreamResult.CONTINUE
         val parts = request.trim().split(Regex("\\s+"))
-        if (parts.size < 2 || (parts[0] != "GET" && parts[0] != "HEAD")) {
+        if (parts.size != 3 || parts[2] !in setOf("HTTP/1.0", "HTTP/1.1")) {
+            writeError(client, 400, "Bad Request")
+            return StreamResult.CONTINUE
+        }
+        if (parts[0] != "GET" && parts[0] != "HEAD") {
             writeError(client, 405, "Method Not Allowed")
             return StreamResult.CONTINUE
         }
@@ -91,14 +100,27 @@ class DlnaPcmHttpServer(
             return StreamResult.CONTINUE
         }
         var headerBytes = 0
-        while (true) {
-            val line = input.readLineAscii() ?: break
-            headerBytes += line.length
-            if (headerBytes > 16384) {
-                writeError(client, 431, "Request Header Fields Too Large")
-                return StreamResult.CONTINUE
+        var headersTerminated = false
+        try {
+            while (true) {
+                val line = input.readLineAscii(8192) ?: break
+                headerBytes += line.length + 2 // Include CRLF in the aggregate limit.
+                if (headerBytes > 16384) {
+                    writeError(client, 431, "Request Header Fields Too Large")
+                    return StreamResult.CONTINUE
+                }
+                if (line.isEmpty()) {
+                    headersTerminated = true
+                    break
+                }
             }
-            if (line.isEmpty()) break
+        } catch (_: HttpLineTooLongException) {
+            writeError(client, 431, "Request Header Fields Too Large")
+            return StreamResult.CONTINUE
+        }
+        if (!headersTerminated) {
+            writeError(client, 400, "Incomplete Request Headers")
+            return StreamResult.CONTINUE
         }
 
         val output = client.getOutputStream()
@@ -213,14 +235,18 @@ class DlnaPcmHttpServer(
     }
 }
 
-private fun BufferedInputStream.readLineAscii(): String? {
+private class HttpLineTooLongException : Exception()
+
+private fun BufferedInputStream.readLineAscii(maxBytes: Int): String? {
     val bytes = ArrayList<Byte>()
     while (true) {
         val value = read()
         if (value < 0) return if (bytes.isEmpty()) null else String(bytes.toByteArray(), Charsets.US_ASCII)
         if (value == 10) break
-        if (value != 13) bytes.add(value.toByte())
-        if (bytes.size > 8192) return null
+        if (value != 13) {
+            if (bytes.size >= maxBytes) throw HttpLineTooLongException()
+            bytes.add(value.toByte())
+        }
     }
     return String(bytes.toByteArray(), Charsets.US_ASCII)
 }
