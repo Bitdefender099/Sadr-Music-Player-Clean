@@ -583,7 +583,7 @@ private fun SadrPlayer() {
                     ) {
                         Column(Modifier.padding(12.dp)) {
                             Text(renderer.friendlyName, color = Color.White, fontWeight = FontWeight.Bold)
-                            Text("Sink formats: \${renderer.sinkProtocols.size}", color = Color(0xFF9BA4BA), fontSize = 11.sp)
+                            Text("Sink formats: ${renderer.sinkProtocols.size}", color = Color(0xFF9BA4BA), fontSize = 11.sp)
                             Text(
                                 if (dlnaSelectedRenderer?.location == renderer.location) "گیرندهٔ انتخاب‌شده" else "برای انتخاب گیرنده لمس کن",
                                 color = if (dlnaSelectedRenderer?.location == renderer.location) Mint else Color(0xFF9BA4BA),
