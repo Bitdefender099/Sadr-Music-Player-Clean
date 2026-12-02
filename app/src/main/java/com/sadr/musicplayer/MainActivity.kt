@@ -210,6 +210,7 @@ private fun SadrPlayer() {
     var searchQuery by remember { mutableStateOf("") }
     var selectedArtist by remember { mutableStateOf<String?>(null) }
     var showEqualizer by remember { mutableStateOf(false) }
+    var showOnlineServices by remember { mutableStateOf(false) }
     var selectedEqBand by remember { mutableIntStateOf(0) }
     var eqSettings by remember { mutableStateOf(dsp.bandSettings(0)) }
     var eqEnabled by remember { mutableStateOf(dspPreferences.getBoolean("eq_enabled", true)) }
@@ -470,6 +471,61 @@ private fun SadrPlayer() {
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold
                 )
+
+                OutlinedButton(
+                    onClick = { showOnlineServices = true },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("سرویس‌های موسیقی آنلاین  •  TIDAL، Apple Music و بیشتر")
+                }
+
+                if (showOnlineServices) {
+                    AlertDialog(
+                        onDismissRequest = { showOnlineServices = false },
+                        title = { Text("Online Music Services") },
+                        text = {
+                            Column(
+                                Modifier.fillMaxWidth().heightIn(max = 430.dp).verticalScroll(rememberScrollState()),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Text(
+                                    "از اینجا می‌توانی سرویس رسمی هر پلتفرم را باز کنی. ورود و پخش یکپارچه داخل Nova AI پس از دریافت مجوز و کلید رسمی همان سرویس فعال می‌شود. رمز عبور حساب‌ها را در Nova AI وارد نکن.",
+                                    color = Color(0xFFB8C0D4),
+                                    fontSize = 12.sp
+                                )
+                                OnlineMusicProviders.all.forEach { provider ->
+                                    Card(
+                                        colors = CardDefaults.cardColors(containerColor = Panel),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(
+                                            Modifier.padding(12.dp),
+                                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                                        ) {
+                                            Text(provider.name, fontWeight = FontWeight.Bold, color = Violet)
+                                            Text(provider.integrationStatus, color = Mint, fontSize = 11.sp)
+                                            Text(provider.note, color = Color(0xFFB8C0D4), fontSize = 11.sp)
+                                            TextButton(
+                                                onClick = {
+                                                    runCatching {
+                                                        context.startActivity(
+                                                            Intent(Intent.ACTION_VIEW, Uri.parse(provider.website))
+                                                        )
+                                                    }.onFailure {
+                                                        errorMessage = "باز کردن سرویس ممکن نشد: ${it.message.orEmpty()}"
+                                                    }
+                                                }
+                                            ) { Text("باز کردن سرویس رسمی") }
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        confirmButton = {
+                            TextButton(onClick = { showOnlineServices = false }) { Text("بستن") }
+                        }
+                    )
+                }
 
                 Box(
                     Modifier
