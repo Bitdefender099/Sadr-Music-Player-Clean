@@ -5,6 +5,7 @@ import kotlin.math.floor
 import kotlin.math.round
 import kotlin.math.sin
 import kotlin.math.cos
+import kotlin.math.ceil
 
 /**
  * Stateful polyphase windowed-sinc resampler for the network-only DLNA path.
@@ -80,10 +81,18 @@ internal class DlnaPcmResampler {
             coefficients = buildCoefficients(inputSampleRate)
         }
 
-        val outputCapacityFrames = (frameCount.toDouble() / step).toInt() + TAPS * 2 + 8
-        // Write directly into the owned byte array instead of a ByteBuffer
-        // followed by a second array allocation and copy.
-        val output = ByteArray(outputCapacityFrames * 4)
+        // The FIR emits exactly the integer output positions whose source
+        // centers have enough future input. Calculate that count up front so
+        // the returned packet can own an exactly-sized array without trimming.
+        val finalInputFrames = totalInputFrames + frameCount
+        val outputFrameLimit = ceil(
+            (finalInputFrames - HALF_TAPS).toDouble() / step
+        ).toLong()
+        val outputCapacityFrames = (outputFrameLimit - nextOutputFrame).coerceAtLeast(0L)
+        require(outputCapacityFrames <= Int.MAX_VALUE.toLong() / 4) {
+            "Resampled decoder buffer is too large"
+        }
+        val output = ByteArray(outputCapacityFrames.toInt() * 4)
         var outputBytesWritten = 0
 
         var frame = 0
@@ -110,8 +119,11 @@ internal class DlnaPcmResampler {
             frame++
         }
 
+        check(outputBytesWritten == output.size) {
+            "FIR output capacity mismatch: wrote $outputBytesWritten bytes into ${output.size}"
+        }
         totalOutputFrames += (outputBytesWritten / 4).toLong()
-        val currentSegmentOutput = output.copyOf(outputBytesWritten)
+        val currentSegmentOutput = output
         if (previousSegmentTail.isEmpty()) return currentSegmentOutput
         return ByteArray(previousSegmentTail.size + currentSegmentOutput.size).also {
             previousSegmentTail.copyInto(it)
