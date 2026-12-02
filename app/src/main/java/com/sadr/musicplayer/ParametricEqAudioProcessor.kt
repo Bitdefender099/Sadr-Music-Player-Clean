@@ -198,7 +198,7 @@ class ParametricEqAudioProcessor : AudioProcessor {
         }
         val output = ByteBuffer.allocateDirect(bytes).order(ByteOrder.nativeOrder())
         val latestCoefficients = coefficients
-        if (latestCoefficients !== activeCoefficients) {
+        if (latestCoefficients !== activeCoefficients && transitionOldCoefficients == null) {
             // A new immutable coefficient snapshot arrived from the UI.
             // Preserve the currently audible bank as the old side of a short
             // crossfade; the active state bank becomes the new side.
