@@ -47,10 +47,7 @@ class LocalMediaHttpServer(
             val descriptor = resolver.openAssetFileDescriptor(mediaUri, "r")
                 ?: throw IllegalStateException("فایل انتخاب‌شده قابل خواندن نیست")
             resourceLength = descriptor.use { it.length }
-            mimeType = (resolver.getType(mediaUri) ?: "application/octet-stream")
-                .replace("\r", "")
-                .replace("\n", "")
-                .ifBlank { "application/octet-stream" }
+            mimeType = sanitizeMediaMimeType(resolver.getType(mediaUri))
 
             val address = findLocalIpv4()
                 ?: throw IllegalStateException("آدرس IPv4 شبکهٔ Wi-Fi پیدا نشد")
@@ -318,4 +315,16 @@ internal fun parseSingleByteRange(header: String?, length: Long): LongRange? {
     val requestedEnd = if (last.isEmpty()) length - 1L else last.toLongOrNull() ?: return null
     if (start < 0L || start >= length || requestedEnd < start) return null
     return start..minOf(requestedEnd, length - 1L)
+}
+
+
+/** Accept only a bare MIME type before placing provider data in an HTTP header. */
+internal fun sanitizeMediaMimeType(value: String?): String {
+    val candidate = value?.trim().orEmpty()
+    val token = "[A-Za-z0-9!#$&^_.+-]+"
+    return if (Regex("^$token/$token$").matches(candidate)) {
+        candidate
+    } else {
+        "application/octet-stream"
+    }
 }
