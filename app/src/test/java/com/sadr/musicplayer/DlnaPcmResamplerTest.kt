@@ -206,6 +206,17 @@ class DlnaPcmResamplerTest {
     }
 
     @Test
+    fun flattenedPhaseTablePreservesIdenticalOutputAcrossResets() {
+        val input = sine(4_800, 44_100, 997.0)
+        val resampler = DlnaPcmResampler()
+        val first = resampler.process(input, 44_100) + resampler.finish()
+        resampler.reset()
+        val second = resampler.process(input, 44_100) + resampler.finish()
+
+        assertTrue("Cached flattened coefficients must be deterministic", first.contentEquals(second))
+    }
+
+    @Test
     fun resetStartsANewInterpolationSegment() {
         val resampler = DlnaPcmResampler()
         val signal = signal(1_000)
