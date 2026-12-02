@@ -110,22 +110,18 @@ class LocalMediaHttpServer(
         client.soTimeout = 15000
         val input = BufferedInputStream(client.getInputStream())
         val requestLine = input.readLineAscii() ?: return
-        // HTTP request-lines use exactly two single-space separators.
-        // Do not normalize tabs, leading spaces or ambiguous whitespace.
-        val requestParts = requestLine.split(' ')
-        if (requestParts.size != 3 || requestParts.any { it.isEmpty() } ||
-            requestParts[2] !in setOf("HTTP/1.0", "HTTP/1.1")
-        ) {
+        val parsedRequest = parseLocalMediaHttpRequestLine(requestLine)
+        if (parsedRequest == null) {
             writeError(client.getOutputStream(), 400, "Bad Request")
             return
         }
 
-        val method = requestParts[0]
+        val method = parsedRequest.method
         if (method != "GET" && method != "HEAD") {
             writeError(client.getOutputStream(), 405, "Method Not Allowed")
             return
         }
-        if (requestParts[1] != requestPath) {
+        if (parsedRequest.target != requestPath) {
             writeError(client.getOutputStream(), 404, "Not Found")
             return
         }
@@ -298,23 +294,48 @@ class LocalMediaHttpServer(
     }
 }
 
-private fun BufferedInputStream.readLineAscii(): String? {
-    val bytes = ArrayList<Byte>()
+private fun BufferedInputStream.readLineAscii(): String? =
+    readStrictAsciiHttpLine(this)
+
+internal data class LocalMediaHttpRequestLine(
+    val method: String,
+    val target: String,
+    val version: String
+)
+
+/** Parse one strict HTTP/1.x request-line without whitespace normalization. */
+internal fun parseLocalMediaHttpRequestLine(line: String): LocalMediaHttpRequestLine? {
+    if (line.any { it.code < 0x20 || it.code > 0x7e }) return null
+    val parts = line.split(' ')
+    if (parts.size != 3 || parts.any { it.isEmpty() }) return null
+    val method = parts[0]
+    val target = parts[1]
+    val version = parts[2]
+    if (!method.matches(Regex("[!#$%&'*+.^_`|~0-9A-Za-z-]+"))) return null
+    if (!target.startsWith("/") || target.contains('#')) return null
+    if (version !in setOf("HTTP/1.0", "HTTP/1.1")) return null
+    return LocalMediaHttpRequestLine(method, target, version)
+}
+
+/**
+ * HTTP lines must end in CRLF. A bare LF, bare CR, invalid control/non-ASCII
+ * byte, oversized line, or EOF before CRLF is rejected rather than normalized.
+ */
+internal fun readStrictAsciiHttpLine(input: java.io.InputStream, maxBytes: Int = 8192): String? {
+    require(maxBytes > 0)
+    val bytes = ByteArray(maxBytes)
+    var size = 0
     while (true) {
-        val value = read()
-        if (value < 0) return if (bytes.isEmpty()) null else String(bytes.toByteArray(), Charsets.US_ASCII)
+        val value = input.read()
+        if (value < 0) return null
         if (value == 13) {
-            // A carriage return is valid only as the first half of CRLF.
-            if (read() != 10) return null
-            break
+            if (input.read() != 10) return null
+            return String(bytes, 0, size, Charsets.US_ASCII)
         }
-        if (value == 10) break
-        if (value < 32 && value != 9) return null
-        if (value > 126) return null
-        bytes.add(value.toByte())
-        if (bytes.size > 8192) return null
+        if (value == 10 || (value < 32 && value != 9) || value > 126) return null
+        if (size >= maxBytes) return null
+        bytes[size++] = value.toByte()
     }
-    return String(bytes.toByteArray(), Charsets.US_ASCII)
 }
 
 
