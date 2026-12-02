@@ -40,10 +40,12 @@ class LocalMediaHttpRangeTest {
     fun acceptsValidMimeTypesAndRejectsHeaderInjection() {
         assertEquals("audio/mpeg", sanitizeMediaMimeType("audio/mpeg"))
         assertEquals("audio/flac", sanitizeMediaMimeType(" audio/flac "))
+        assertEquals("audio/vnd.wave", sanitizeMediaMimeType("audio/vnd.wave"))
         assertEquals("application/octet-stream", sanitizeMediaMimeType(null))
         assertEquals("application/octet-stream", sanitizeMediaMimeType(""))
         assertEquals("application/octet-stream", sanitizeMediaMimeType("audio/mpeg\\r\\nX-Evil: yes"))
         assertEquals("application/octet-stream", sanitizeMediaMimeType("audio/mpeg; charset=utf-8"))
+        assertEquals("application/octet-stream", sanitizeMediaMimeType("audio/mpeg\\r\\nContent-Length: 0"))
         assertEquals("application/octet-stream", sanitizeMediaMimeType("audio/\\u0000mpeg"))
         assertEquals("application/octet-stream", sanitizeMediaMimeType("a".repeat(128) + "/mpeg"))
     }
