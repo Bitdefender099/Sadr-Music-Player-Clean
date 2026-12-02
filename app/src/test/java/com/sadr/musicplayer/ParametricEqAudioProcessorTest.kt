@@ -367,6 +367,31 @@ class ParametricEqAudioProcessorTest {
     }
 
     @Test
+    fun disabledLimiterDoesNotReuseStalePeakEnvelopeWhenReenabled() {
+        val processor = configuredProcessor().apply {
+            compressorEnabled = false
+            updateLimiter(ceilingDb = -6f, enabled = true)
+        }
+
+        processor.queueInput(pcm(29_491, 29_491))
+        processor.getOutput()
+
+        processor.updateLimiter(ceilingDb = -6f, enabled = false)
+        processor.queueInput(pcm(0, 0))
+        processor.getOutput()
+
+        processor.updateLimiter(ceilingDb = -6f, enabled = true)
+        processor.queueInput(pcm(3_277, 3_277))
+        val output = readSamples(processor.getOutput())
+
+        assertEquals(2, output.size)
+        assertTrue(
+            "Re-enabled limiter should not attenuate quiet audio using a stale peak envelope",
+            output.all { it.toInt() in 3_270..3_285 }
+        )
+    }
+
+    @Test
     fun floatLimiterUsesSharedStereoGainAndRespectsCeiling() {
         val processor = ParametricEqAudioProcessor().apply {
             configure(AudioProcessor.AudioFormat(48_000, 2, C.ENCODING_PCM_FLOAT))
