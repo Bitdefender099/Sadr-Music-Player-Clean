@@ -173,7 +173,8 @@ internal class DlnaPcmResampler {
     }
 
     private fun buildCoefficients(inputRate: Int): Array<FloatArray> {
-        val cutoff = minOf(1.0, OUTPUT_SAMPLE_RATE.toDouble() / inputRate) * 0.94
+        // Nyquist is 0.5 cycles/input-sample. Scale it by the output/input ratio.
+        val cutoff = minOf(1.0, OUTPUT_SAMPLE_RATE.toDouble() / inputRate) * 0.5 * 0.94
         return Array(PHASES) { phase ->
             val fraction = phase.toDouble() / PHASES
             val values = FloatArray(TAPS)
