@@ -22,12 +22,16 @@ class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor {
     private val resampler = DlnaPcmResampler()
     private val closed = AtomicBoolean(false)
     private val overflowed = AtomicBoolean(false)
+    // Lifecycle/UI threads only request a reset. The audio thread applies it
+    // immediately before its next resampler operation, avoiding cross-thread
+    // mutation of the stateful resampler and avoiding locks in queueInput().
+    private val resamplerResetRequested = AtomicBoolean(true)
     @Volatile private var format: PcmFormat? = null
     @Volatile private var streamFormat: PcmFormat? = null
     @Volatile var streamingEnabled: Boolean = false
         set(value) {
             if (value != field) {
-                resampler.reset()
+                resamplerResetRequested.set(true)
                 if (value) streamFormat = PcmFormat(
                     DlnaPcmResampler.OUTPUT_SAMPLE_RATE,
                     DlnaPcmResampler.OUTPUT_CHANNELS
@@ -49,7 +53,7 @@ class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor {
         packets.clear()
         overflowed.set(false)
         streamEnded = false
-        resampler.reset()
+        resamplerResetRequested.set(true)
     }
 
     /**
@@ -62,8 +66,15 @@ class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor {
 
     fun finishStream() { finishNetworkStream() }
 
+    private fun applyPendingResamplerReset() {
+        if (resamplerResetRequested.getAndSet(false)) {
+            resampler.reset()
+        }
+    }
+
     private fun finishNetworkStream() {
         if (streamEnded) return
+        applyPendingResamplerReset()
         if (streamingEnabled && !closed.get()) {
             val tail = resampler.finish()
             if (tail.isNotEmpty() && !packets.offer(tail)) {
@@ -148,6 +159,7 @@ class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor {
             frame++
         }
 
+        applyPendingResamplerReset()
         val pcm16 = resampler.process(stereo, inputFormat.sampleRate)
         // Tiny decoder buffers may not yet produce a complete resampled frame.
         // offer() is non-blocking: never wait for the DLNA socket consumer here.
@@ -189,7 +201,7 @@ class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor {
         streamEnded = false
         packets.clear()
         overflowed.set(false)
-        resampler.reset()
+        resamplerResetRequested.set(true)
     }
 
     override fun reset() {
