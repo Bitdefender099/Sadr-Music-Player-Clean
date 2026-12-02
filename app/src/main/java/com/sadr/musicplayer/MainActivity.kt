@@ -216,6 +216,8 @@ private fun SadrPlayer() {
     var dlnaSelectedRenderer by remember { mutableStateOf<DlnaRenderer?>(null) }
     var dlnaHttpServer by remember { mutableStateOf<LocalMediaHttpServer?>(null) }
     var dlnaStreaming by remember { mutableStateOf(false) }
+    var dlnaPlaybackActive by remember { mutableStateOf(false) }
+    var dlnaPausedByZeroVolume by remember { mutableStateOf(false) }
     var dlnaSearching by remember { mutableStateOf(false) }
     val coroutineScope = rememberCoroutineScope()
 
@@ -274,12 +276,36 @@ private fun SadrPlayer() {
             val mediaVolume = runCatching {
                 audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
             }.getOrDefault(1)
-            if (mediaVolume == 0 && player.isPlaying) {
-                pausedByZeroVolume = true
-                player.pause()
-            } else if (mediaVolume > 0 && pausedByZeroVolume) {
-                pausedByZeroVolume = false
-                player.play()
+            if (mediaVolume == 0) {
+                if (player.isPlaying) {
+                    pausedByZeroVolume = true
+                    player.pause()
+                }
+                if (dlnaPlaybackActive && !dlnaPausedByZeroVolume) {
+                    dlnaSelectedRenderer?.let { renderer ->
+                        dlnaPausedByZeroVolume = true
+                        coroutineScope.launch {
+                            runCatching { DlnaDiscovery.pause(renderer) }
+                                .onFailure { dlnaStatus = "توقف خودکار DLNA ناموفق بود: ${it.message}" }
+                        }
+                    }
+                }
+            } else {
+                if (pausedByZeroVolume) {
+                    pausedByZeroVolume = false
+                    player.play()
+                }
+                if (dlnaPausedByZeroVolume) {
+                    dlnaPausedByZeroVolume = false
+                    if (dlnaPlaybackActive) {
+                        dlnaSelectedRenderer?.let { renderer ->
+                            coroutineScope.launch {
+                                runCatching { DlnaDiscovery.play(renderer) }
+                                    .onFailure { dlnaStatus = "ادامهٔ خودکار DLNA ناموفق بود: ${it.message}" }
+                            }
+                        }
+                    }
+                }
             }
             delay(200)
         }
@@ -587,6 +613,13 @@ private fun SadrPlayer() {
                     FilledIconButton(
                         onClick = {
                             pausedByZeroVolume = false
+                            dlnaPausedByZeroVolume = false
+                            if (dlnaPlaybackActive) {
+                                dlnaSelectedRenderer?.let { renderer ->
+                                    coroutineScope.launch { runCatching { DlnaDiscovery.stop(renderer) } }
+                                }
+                                dlnaPlaybackActive = false
+                            }
                             player.stop()
                             player.seekTo(0)
                             positionMs = 0L
@@ -804,6 +837,8 @@ private fun SadrPlayer() {
                                         DlnaDiscovery.setAvTransportUri(renderer, mediaUrl, metadata)
                                         DlnaDiscovery.play(renderer)
                                     }.onSuccess {
+                                        dlnaPlaybackActive = true
+                                        dlnaPausedByZeroVolume = false
                                         dlnaStatus = "درخواست پخش به ${renderer.friendlyName} ارسال شد"
                                     }.onFailure { error ->
                                         dlnaStatus = "خطای پخش DLNA: ${error.message}"
