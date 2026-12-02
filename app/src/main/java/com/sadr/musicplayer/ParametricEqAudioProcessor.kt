@@ -22,7 +22,8 @@ data class EqBandSettings(
 class ParametricEqAudioProcessor : AudioProcessor {
     private data class Coefficients(
         val b0: Double, val b1: Double, val b2: Double,
-        val a1: Double, val a2: Double
+        val a1: Double, val a2: Double,
+        val active: Boolean
     )
 
     private var inputFormat = AudioProcessor.AudioFormat.NOT_SET
@@ -211,6 +212,13 @@ class ParametricEqAudioProcessor : AudioProcessor {
                     oldX2[band][channel] = x2[band][channel]
                     oldY1[band][channel] = y1[band][channel]
                     oldY2[band][channel] = y2[band][channel]
+                    if (latestCoefficients[band].active != activeCoefficients[band].active) {
+                        // A band entering or leaving bypass starts with clean state.
+                        x1[band][channel] = 0.0
+                        x2[band][channel] = 0.0
+                        y1[band][channel] = 0.0
+                        y2[band][channel] = 0.0
+                    }
                 }
             }
             transitionOldCoefficients = activeCoefficients
@@ -381,6 +389,7 @@ class ParametricEqAudioProcessor : AudioProcessor {
         var value = input
         for (band in 0 until minOf(bands, filterCoefficients.size)) {
             val c = filterCoefficients[band]
+            if (!c.active) continue
             val out = c.b0 * value + c.b1 * stateX1[band][channel] +
                 c.b2 * stateX2[band][channel] - c.a1 * stateY1[band][channel] -
                 c.a2 * stateY2[band][channel]
@@ -409,7 +418,8 @@ class ParametricEqAudioProcessor : AudioProcessor {
                 b1 = (-2.0 * cosOmega) / a0,
                 b2 = (1.0 - alpha * a) / a0,
                 a1 = (-2.0 * cosOmega) / a0,
-                a2 = (1.0 - alpha / a) / a0
+                a2 = (1.0 - alpha / a) / a0,
+                active = kotlin.math.abs(band.gainDb) >= 0.0001f
             )
         }.toTypedArray()
     }
