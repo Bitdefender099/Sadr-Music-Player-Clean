@@ -215,6 +215,6 @@ Never mark hardware-dependent playback, audio quality, codec negotiation, or rec
 - [x] Reuse the stereo float conversion scratch buffer on the Media3 audio thread.
 - [x] Pass the active frame count to the resampler so unused scratch capacity is ignored.
 - [x] CI passed for direct-byte FIR output (run 86) and exact-sized FIR output allocation (run 87).
-- [ ] Verify CI for wide sample-rate ratio tests and reusable scratch-buffer regression test.
+- [x] Verify CI for wide sample-rate ratio tests (run 88) and reusable scratch-buffer regression test (run 91).
 - [ ] Profile allocations, CPU and garbage collection on a real Android device.
 - [ ] Verify DLNA playback and long-run stability with Sony BDV-E880.
