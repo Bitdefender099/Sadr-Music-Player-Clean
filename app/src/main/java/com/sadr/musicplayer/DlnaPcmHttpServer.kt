@@ -41,8 +41,8 @@ class DlnaPcmHttpServer(
             worker = thread(name = "Nova-DLNA-PCM", isDaemon = true) {
                 while (running.get()) {
                     try {
-                        socket.accept().use { client -> serve(client, format) }
-                        break
+                        val completed = socket.accept().use { client -> serve(client, format) }
+                        if (completed) break
                     } catch (_: SocketException) {
                         break
                     } catch (_: Exception) {
@@ -67,18 +67,18 @@ class DlnaPcmHttpServer(
         error("فرمت خروجی پردازندهٔ صوتی هنوز آماده نیست؛ ابتدا یک آهنگ را پخش و آماده کنید")
     }
 
-    private fun serve(client: Socket, format: DlnaPcmTapAudioProcessor.PcmFormat) {
+    private fun serve(client: Socket, format: DlnaPcmTapAudioProcessor.PcmFormat): Boolean {
         client.soTimeout = 15000
         val input = BufferedInputStream(client.getInputStream())
-        val request = input.readLineAscii() ?: return
+        val request = input.readLineAscii() ?: return false
         val parts = request.trim().split(Regex("\\s+"))
         if (parts.size < 2 || (parts[0] != "GET" && parts[0] != "HEAD")) {
             writeError(client, 405, "Method Not Allowed")
-            return
+            return false
         }
         if (parts[1] != requestPath) {
             writeError(client, 404, "Not Found")
-            return
+            return false
         }
         var headerBytes = 0
         while (true) {
@@ -86,7 +86,7 @@ class DlnaPcmHttpServer(
             headerBytes += line.length
             if (headerBytes > 16384) {
                 writeError(client, 431, "Request Header Fields Too Large")
-                return
+                return false
             }
             if (line.isEmpty()) break
         }
@@ -99,7 +99,7 @@ class DlnaPcmHttpServer(
         val output = client.getOutputStream()
         output.write(headers.toByteArray(Charsets.US_ASCII))
         output.flush()
-        if (parts[0] == "HEAD") return
+        if (parts[0] == "HEAD") return false
 
         output.write(wavHeader(format.sampleRate, format.channelCount))
         output.flush()
@@ -113,6 +113,7 @@ class DlnaPcmHttpServer(
             output.write(packet)
         }
         output.flush()
+        return true
     }
 
     private fun wavHeader(sampleRate: Int, channels: Int): ByteArray {
