@@ -1135,6 +1135,7 @@ private fun SadrPlayer() {
                             val updateEqFrequency: (Float) -> Unit = { frequency ->
                                 val safeFrequency = frequency.coerceIn(20f, 20000f)
                                 eqSettings = eqSettings.copy(frequencyHz = safeFrequency)
+                                selectedEqPreset = "custom"
                                 dsp.setBand(selectedEqBand, safeFrequency, eqSettings.gainDb, eqSettings.q)
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1165,6 +1166,7 @@ private fun SadrPlayer() {
                                 enabled = eqEnabled,
                                 onValueChange = { value ->
                                     eqSettings = eqSettings.copy(gainDb = value)
+                                    selectedEqPreset = "custom"
                                     dsp.setBand(selectedEqBand, eqSettings.frequencyHz, value, eqSettings.q)
                                 }
                             )
@@ -1181,6 +1183,7 @@ private fun SadrPlayer() {
                                 enabled = eqEnabled,
                                 onValueChange = { value ->
                                     eqSettings = eqSettings.copy(q = value)
+                                    selectedEqPreset = "custom"
                                     dsp.setBand(selectedEqBand, eqSettings.frequencyHz, eqSettings.gainDb, value)
                                 }
                             )
@@ -1191,11 +1194,13 @@ private fun SadrPlayer() {
                                         dsp.setBand(i, band.frequencyHz, 0f, band.q)
                                     }
                                     eqSettings = dsp.bandSettings(selectedEqBand)
+                                    selectedEqPreset = "custom"
                                 }) { Text("صفر کردن بهره همه باندها") }
                                 OutlinedButton(onClick = {
                                     val band = dsp.bandSettings(selectedEqBand)
                                     dsp.setBand(selectedEqBand, band.frequencyHz, 0f, 1f)
                                     eqSettings = dsp.bandSettings(selectedEqBand)
+                                    selectedEqPreset = "custom"
                                 }) { Text("بازنشانی باند") }
                             }
                             Text(
