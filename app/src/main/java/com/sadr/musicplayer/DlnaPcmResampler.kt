@@ -2,45 +2,60 @@ package com.sadr.musicplayer
 
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlin.math.PI
 import kotlin.math.floor
+import kotlin.math.round
+import kotlin.math.sin
+import kotlin.math.cos
 
 /**
- * Stateful linear resampler for the network-only DLNA path.
+ * Stateful polyphase windowed-sinc resampler for the network-only DLNA path.
  *
  * Input is interleaved, normalized stereo float PCM. Output is always
- * little-endian signed 16-bit stereo at [OUTPUT_SAMPLE_RATE]. The fractional
- * source position and previous frame survive buffer boundaries, preventing
- * each decoder buffer from restarting interpolation at an arbitrary phase.
+ * little-endian signed 16-bit stereo at 48 kHz. A 32-tap low-pass FIR with
+ * 1024 fractional phases suppresses images and aliases during rate conversion.
+ * The local playback path is deliberately outside this class.
  */
 internal class DlnaPcmResampler {
     companion object {
         const val OUTPUT_SAMPLE_RATE = 48_000
         const val OUTPUT_CHANNELS = 2
+        private const val TAPS = 32
+        private const val HALF_TAPS = TAPS / 2
+        private const val PHASES = 1024
+        private const val RING_SIZE = 128
     }
 
-    private var previousLeft = 0f
-    private var previousRight = 0f
-    private var hasPreviousFrame = false
-    private var fractionalPosition = 0.0
-    private var previousInputRate = 0
+    private val ringLeft = FloatArray(RING_SIZE)
+    private val ringRight = FloatArray(RING_SIZE)
+    private var firstLeft = 0f
+    private var firstRight = 0f
+    private var lastLeft = 0f
+    private var lastRight = 0f
+    private var hasInput = false
     private var totalInputFrames = 0L
     private var totalOutputFrames = 0L
+    private var nextOutputFrame = 0L
+    private var previousInputRate = 0
+    private var coefficients: Array<FloatArray>? = null
+    private var step = 1.0
 
     fun reset() {
-        previousLeft = 0f
-        previousRight = 0f
-        hasPreviousFrame = false
-        fractionalPosition = 0.0
-        previousInputRate = 0
+        ringLeft.fill(0f)
+        ringRight.fill(0f)
+        firstLeft = 0f
+        firstRight = 0f
+        lastLeft = 0f
+        lastRight = 0f
+        hasInput = false
         totalInputFrames = 0L
         totalOutputFrames = 0L
+        nextOutputFrame = 0L
+        previousInputRate = 0
+        coefficients = null
+        step = 1.0
     }
 
-    /**
-     * @param stereoFrames interleaved L/R samples, one float per channel.
-     * @param inputSampleRate source PCM sample rate.
-     * @return zero or more output PCM16 frames, little-endian.
-     */
     fun process(stereoFrames: FloatArray, inputSampleRate: Int): ByteArray {
         require(inputSampleRate > 0) { "Input sample rate must be positive" }
         require(stereoFrames.size % OUTPUT_CHANNELS == 0) {
@@ -49,88 +64,139 @@ internal class DlnaPcmResampler {
         val frameCount = stereoFrames.size / OUTPUT_CHANNELS
         if (frameCount == 0) return ByteArray(0)
 
-        if (previousInputRate != 0 && previousInputRate != inputSampleRate) {
-            // A source-rate transition starts a new interpolation segment.
-            hasPreviousFrame = false
-            fractionalPosition = 0.0
-            totalInputFrames = 0L
-            totalOutputFrames = 0L
-        }
-        previousInputRate = inputSampleRate
-        totalInputFrames += frameCount.toLong()
-
-        val firstChunk = !hasPreviousFrame
-        if (firstChunk) {
-            previousLeft = finiteSample(stereoFrames[0])
-            previousRight = finiteSample(stereoFrames[1])
-            hasPreviousFrame = true
-            if (frameCount == 1) return ByteArray(0)
-            fractionalPosition = 0.0
+        if (previousInputRate != 0 && previousInputRate != inputSampleRate) reset()
+        if (previousInputRate != inputSampleRate) {
+            previousInputRate = inputSampleRate
+            step = inputSampleRate.toDouble() / OUTPUT_SAMPLE_RATE
+            coefficients = buildCoefficients(inputSampleRate)
         }
 
-        // The virtual input sequence is [previous frame] + all new frames.
-        // On the first chunk, its first frame initializes the previous sample,
-        // so only the remaining frames form new intervals.
-        val inputFrameOffset = if (firstChunk) 1 else 0
-        val intervalCount = frameCount - inputFrameOffset
-        if (intervalCount <= 0) return ByteArray(0)
+        val outputCapacityFrames = (frameCount.toDouble() / step).toInt() + TAPS * 2 + 8
+        val output = ByteBuffer.allocate(outputCapacityFrames * 4).order(ByteOrder.LITTLE_ENDIAN)
 
-        val step = inputSampleRate.toDouble() / OUTPUT_SAMPLE_RATE.toDouble()
-        val estimatedFrames = (intervalCount / step).toInt() + 2
-        val output = ByteBuffer.allocate(estimatedFrames * 4).order(ByteOrder.LITTLE_ENDIAN)
+        var frame = 0
+        while (frame < frameCount) {
+            val left = finiteSample(stereoFrames[frame * 2])
+            val right = finiteSample(stereoFrames[frame * 2 + 1])
+            val absoluteIndex = totalInputFrames
+            if (!hasInput) {
+                firstLeft = left
+                firstRight = right
+                hasInput = true
+            }
+            lastLeft = left
+            lastRight = right
+            val slot = (absoluteIndex % RING_SIZE).toInt()
+            ringLeft[slot] = left
+            ringRight[slot] = right
+            totalInputFrames++
 
-        while (fractionalPosition < intervalCount.toDouble()) {
-            val leftIndex = floor(fractionalPosition).toInt()
-            val fraction = (fractionalPosition - leftIndex).toFloat()
-            val leftA = frameLeft(leftIndex, stereoFrames, inputFrameOffset)
-            val rightA = frameRight(leftIndex, stereoFrames, inputFrameOffset)
-            val leftB = frameLeft(leftIndex + 1, stereoFrames, inputFrameOffset)
-            val rightB = frameRight(leftIndex + 1, stereoFrames, inputFrameOffset)
-
-            val left = leftA + (leftB - leftA) * fraction
-            val right = rightA + (rightB - rightA) * fraction
-            output.putShort(toPcm16(left))
-            output.putShort(toPcm16(right))
-            fractionalPosition += step
+            while (canProduceWithoutPadding()) {
+                writeOutput(output, paddedAtEnd = false)
+            }
+            frame++
         }
 
-        fractionalPosition -= intervalCount.toDouble()
-        previousLeft = finiteSample(stereoFrames[stereoFrames.size - 2])
-        previousRight = finiteSample(stereoFrames[stereoFrames.size - 1])
         totalOutputFrames += (output.position() / 4).toLong()
-
-        return ByteArray(output.position()).also { bytes ->
+        return ByteArray(output.position()).also {
             output.flip()
-            output.get(bytes)
+            output.get(it)
         }
     }
 
     /**
-     * Completes the finite stream by padding the final held sample to the
-     * conventional rounded output frame count.
+     * Flushes the FIR's delayed output using edge extension at the end of the
+     * finite signal, producing exactly round(inputFrames * outputRate / inputRate)
+     * output frames. Edge extension avoids an artificial zero tail.
      */
     fun finish(): ByteArray {
-        if (!hasPreviousFrame || previousInputRate <= 0) return ByteArray(0)
-        val targetFrames = kotlin.math.round(
+        if (!hasInput || previousInputRate <= 0) return ByteArray(0)
+        val targetFrames = round(
             totalInputFrames.toDouble() * OUTPUT_SAMPLE_RATE / previousInputRate
         ).toLong()
         val remaining = (targetFrames - totalOutputFrames).coerceAtLeast(0L)
         if (remaining == 0L) return ByteArray(0)
+
         val safeCount = remaining.coerceAtMost(Int.MAX_VALUE.toLong() / 4).toInt()
         val output = ByteBuffer.allocate(safeCount * 4).order(ByteOrder.LITTLE_ENDIAN)
         repeat(safeCount) {
-            output.putShort(toPcm16(previousLeft))
-            output.putShort(toPcm16(previousRight))
+            writeOutput(output, paddedAtEnd = true)
         }
         totalOutputFrames += safeCount.toLong()
         return output.array()
     }
 
-    private fun frameLeft(index: Int, input: FloatArray, offset: Int): Float =
-        if (index == 0) previousLeft else finiteSample(input[(index - 1 + offset) * 2])
+    private fun canProduceWithoutPadding(): Boolean {
+        if (!hasInput) return false
+        val sourcePosition = nextOutputFrame * step
+        val center = floor(sourcePosition).toLong()
+        return center + HALF_TAPS < totalInputFrames
+    }
 
-    private fun frameRight(index: Int, input: FloatArray, offset: Int): Float =
-        if (index == 0) previousRight else finiteSample(input[(index - 1 + offset) * 2 + 1])
+    private fun writeOutput(output: ByteBuffer, paddedAtEnd: Boolean) {
+        val sourcePosition = nextOutputFrame * step
+        val center = floor(sourcePosition).toLong()
+        val fraction = sourcePosition - center
+        val phase = (fraction * PHASES).toInt().coerceIn(0, PHASES - 1)
+        val phaseCoefficients = coefficients!![phase]
+        var left = 0.0
+        var right = 0.0
+
+        for (tap in 0 until TAPS) {
+            val sourceIndex = center + tap - HALF_TAPS + 1
+            val sampleLeft: Float
+            val sampleRight: Float
+            when {
+                sourceIndex < 0L -> {
+                    sampleLeft = firstLeft
+                    sampleRight = firstRight
+                }
+                sourceIndex >= totalInputFrames -> {
+                    if (!paddedAtEnd) error("FIR attempted to read unavailable future input")
+                    sampleLeft = lastLeft
+                    sampleRight = lastRight
+                }
+                else -> {
+                    val slot = (sourceIndex % RING_SIZE).toInt()
+                    sampleLeft = ringLeft[slot]
+                    sampleRight = ringRight[slot]
+                }
+            }
+            val coefficient = phaseCoefficients[tap].toDouble()
+            left += sampleLeft * coefficient
+            right += sampleRight * coefficient
+        }
+
+        output.putShort(toPcm16(left.toFloat()))
+        output.putShort(toPcm16(right.toFloat()))
+        nextOutputFrame++
+    }
+
+    private fun buildCoefficients(inputRate: Int): Array<FloatArray> {
+        val cutoff = minOf(1.0, OUTPUT_SAMPLE_RATE.toDouble() / inputRate) * 0.94
+        return Array(PHASES) { phase ->
+            val fraction = phase.toDouble() / PHASES
+            val values = FloatArray(TAPS)
+            var sum = 0.0
+            for (tap in 0 until TAPS) {
+                val offset = tap - HALF_TAPS + 1
+                val distance = offset - fraction
+                val normalized = distance / HALF_TAPS
+                val window = if (kotlin.math.abs(normalized) >= 1.0) 0.0
+                    else 0.5 + 0.5 * cos(PI * normalized)
+                val x = 2.0 * cutoff * distance
+                val sinc = if (kotlin.math.abs(x) < 1e-12) 1.0
+                    else sin(PI * x) / (PI * x)
+                val coefficient = 2.0 * cutoff * sinc * window
+                values[tap] = coefficient.toFloat()
+                sum += coefficient
+            }
+            if (sum != 0.0) {
+                for (tap in values.indices) values[tap] = (values[tap] / sum).toFloat()
+            }
+            values
+        }
+    }
 
     private fun finiteSample(value: Float): Float =
         if (value.isFinite()) value.coerceIn(-1f, 1f) else 0f
