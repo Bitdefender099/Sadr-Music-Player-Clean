@@ -2,12 +2,14 @@ package com.sadr.musicplayer
 
 import androidx.media3.common.C
 import androidx.media3.common.audio.AudioProcessor
+import androidx.media3.common.util.UnstableApi
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+@OptIn(UnstableApi::class)
 class ParametricEqAudioProcessorTest {
 
     private fun configuredProcessor(): ParametricEqAudioProcessor {
@@ -43,7 +45,7 @@ class ParametricEqAudioProcessorTest {
 
         assertEquals(
             listOf(1_000.toShort(), (-1_000).toShort(), 2_000.toShort(), (-2_000).toShort()),
-            readSamples(processor.output)
+            readSamples(processor.getOutput())
         )
     }
 
