@@ -164,8 +164,9 @@ private fun SadrPlayer() {
         }
     }
 
-    DisposableEffect(Unit) {
-        onDispose { dlnaHttpServer?.close() }
+    DisposableEffect(dlnaHttpServer) {
+        val serverToClose = dlnaHttpServer
+        onDispose { serverToClose?.close() }
     }
 
     LaunchedEffect(player, isPlaying) {
@@ -560,10 +561,10 @@ private fun SadrPlayer() {
                                         dlnaRenderers = found
                                         dlnaSelectedRenderer = null
                                         dlnaStatus = if (found.isEmpty()) "گیرنده DLNA پیدا نشد"
-                                        else "\${found.size} گیرنده پیدا شد"
+                                        else "${found.size} گیرنده پیدا شد"
                                     }
                                     .onFailure { error ->
-                                        dlnaStatus = "خطای جست‌وجو: \${error.message}"
+                                        dlnaStatus = "خطای جست‌وجو: ${error.message}"
                                     }
                                 dlnaSearching = false
                             }
