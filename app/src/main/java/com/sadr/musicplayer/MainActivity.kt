@@ -1104,7 +1104,7 @@ private fun SadrPlayer(
                                             }
                                             castMediaServer = server
                                             val metadata = com.google.android.gms.cast.MediaMetadata(
-                                                com.google.android.gms.cast.MediaMetadata.MEDIA_TYPE_MUSIC
+                                                com.google.android.gms.cast.MediaMetadata.MEDIA_TYPE_MUSIC_TRACK
                                             ).apply {
                                                 putString(
                                                     com.google.android.gms.cast.MediaMetadata.KEY_TITLE,
