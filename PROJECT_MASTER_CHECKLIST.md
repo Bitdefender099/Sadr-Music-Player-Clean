@@ -159,3 +159,11 @@ Never mark hardware-dependent playback, audio quality, codec negotiation, or rec
 5. Chromecast route discovery/picker and Wi-Fi Direct peer discovery are now in code but not compiled or device-tested; Cast media transfer and Wi-Fi Direct audio transport remain unimplemented.
 6. Bluetooth metadata is preliminary; active codec/negotiated format reporting is not complete.
 7. No final release APK; do not build until blockers are resolved and the project is near release.
+
+
+## DSP robustness follow-up (2026-12-02)
+- [x] Guard preamp, compressor, limiter and EQ band updates against NaN/Infinity values.
+- [x] Replace non-finite float decoder samples with silence before they enter the EQ/dynamics state.
+- [x] Add JVM regression tests for invalid dynamics settings, EQ band values and bulk gain updates.
+- [ ] Verify CI result for commits `f3e24615319000efa5d8dc4915d64410d0df3237` and `711d9d1a5fa1f108b10b749723875123e27b5c37`.
+- [ ] Add end-to-end DSP signal tests for frequency response, clipping, channel isolation, parameter transitions and long-run stability.
