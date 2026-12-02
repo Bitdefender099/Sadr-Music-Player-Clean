@@ -23,6 +23,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -54,6 +55,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -174,6 +178,13 @@ private fun SadrPlayer() {
         mutableStateOf(languagePreferences.getString("language", "en") ?: "en")
     }
     var languageMenuExpanded by remember { mutableStateOf(false) }
+    val onlineFeaturePreferences = remember(context) {
+        context.getSharedPreferences("nova_ai_online_features", Context.MODE_PRIVATE)
+    }
+    var onlineAlbumArtEnabled by remember {
+        mutableStateOf(onlineFeaturePreferences.getBoolean("online_album_art", false))
+    }
+    var albumArtBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
     fun tx(persian: String): String {
         if (uiLanguage == "fa") return persian
         val direct = when (uiLanguage) {
@@ -317,6 +328,20 @@ private fun SadrPlayer() {
         if (selectedIndex < 0) selectedName = tx("هنوز آهنگی انتخاب نشده")
         if (dlnaRenderers.isEmpty() && !dlnaSearching) {
             dlnaStatus = tx("گیرنده‌ای جست‌وجو نشده")
+        }
+    }
+
+    LaunchedEffect(selectedIndex, songs, onlineAlbumArtEnabled) {
+        val track = songs.getOrNull(selectedIndex)
+        albumArtBitmap = null
+        if (track != null) {
+            albumArtBitmap = AlbumArtRepository.load(
+                context = context,
+                mediaUri = track.uri,
+                album = track.album,
+                artist = track.artist,
+                allowOnlineLookup = onlineAlbumArtEnabled
+            )?.asImageBitmap()
         }
     }
 
@@ -595,6 +620,24 @@ private fun SadrPlayer() {
                                 languageMenuExpanded = false
                             }
                         )
+                        DropdownMenuItem(
+                            text = {
+                                Column {
+                                    Text(tx("Online album artwork") + ": " + tx(if (onlineAlbumArtEnabled) "On" else "Off"))
+                                    Text(
+                                        tx("Embedded covers are always preferred. Online lookup is optional."),
+                                        color = Color(0xFF9BA4BA),
+                                        fontSize = 10.sp
+                                    )
+                                }
+                            },
+                            onClick = {
+                                onlineAlbumArtEnabled = !onlineAlbumArtEnabled
+                                onlineFeaturePreferences.edit()
+                                    .putBoolean("online_album_art", onlineAlbumArtEnabled)
+                                    .apply()
+                            }
+                        )
                     }
                 }
 
@@ -615,18 +658,27 @@ private fun SadrPlayer() {
                         ),
                     contentAlignment = Alignment.Center
                 ) {
-                    Box(
-                        Modifier
-                            .size(145.dp)
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = .07f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            "♫",
-                            color = Color.White,
-                            fontSize = 90.sp
+                    if (albumArtBitmap != null) {
+                        Image(
+                            bitmap = albumArtBitmap!!,
+                            contentDescription = selectedName,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
                         )
+                    } else {
+                        Box(
+                            Modifier
+                                .size(145.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = .07f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                "♫",
+                                color = Color.White,
+                                fontSize = 90.sp
+                            )
+                        }
                     }
                 }
 
