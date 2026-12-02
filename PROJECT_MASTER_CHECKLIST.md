@@ -230,3 +230,18 @@ Never mark hardware-dependent playback, audio quality, codec negotiation, or rec
 - [~] Add 64-active-band stereo and DSP-disabled PCM pass-through tests.
 - [ ] Verify compilation and all new JVM tests on CI; latest GitHub Actions run visible at this update is still run 144 on an earlier commit. No current-commit test result is available.
 - [ ] Measure allocations, CPU, garbage collection and latency on Galaxy S20 FE; verify audible output and long-run stability on Sony BDV-E880.
+
+
+## Consolidated hardening batch (2026-12-02)
+
+- [~] Validate EQ preset curves at construction: at least two anchors, finite positive frequencies, finite gains, and strictly increasing anchor frequencies.
+- [~] Make preset lookup return neutral gain for NaN/Infinity input instead of allowing non-finite values into interpolation.
+- [~] Add built-in preset catalog tests for unique IDs, ordered anchors, finite bounded curves and invalid-curve rejection.
+- [~] Expand offline artist normalization tests for punctuation, whitespace and Arabic/Persian Yeh variants.
+- [~] Expand FIR tests for out-of-range input saturation, non-finite input silence, empty-chunk continuity and frame-count bounds.
+- [~] Apply the same Wi-Fi/Ethernet-first, VPN/cellular-tunnel-excluding interface selection policy to both live PCM streaming and local-file DLNA serving.
+- [~] Harden local-file HTTP parsing: require a valid HTTP/1.0 or HTTP/1.1 request line, enforce aggregate header limits including CRLF, and reject incomplete headers.
+- [~] Extract single-byte-range parsing into a pure internal function and add tests for closed, open-ended, suffix, clamped and invalid ranges.
+- [~] Guard LocalMediaHttpServer start/close against the old accept thread racing an immediate restart; wait for worker exit and refuse restart while it remains alive.
+- [ ] Verify current main compilation and full JVM test suite in GitHub Actions. Latest changes are committed but no CI result is confirmed yet.
+- [ ] Exercise local-file HTTP handoff, restart behavior and byte-range requests against the Sony BDV-E880 or another real DLNA renderer.
