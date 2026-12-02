@@ -2,6 +2,7 @@
 package com.sadr.musicplayer
 
 import android.content.ContentResolver
+import android.content.ComponentName
 import android.content.Intent
 import android.database.Cursor
 import android.content.Context
@@ -67,6 +68,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
@@ -128,7 +130,13 @@ class MainActivity : ComponentActivity() {
         val future = androidx.media3.session.MediaController.Builder(this, token).buildAsync()
         controllerFuture = future
         future.addListener({
-            runCatching { future.get() }.onSuccess { mediaController = it }
+            runCatching { future.get() }.onSuccess { resolved ->
+                if (controllerFuture === future && !isFinishing && !isDestroyed) {
+                    mediaController = resolved
+                } else {
+                    androidx.media3.session.MediaController.releaseFuture(future)
+                }
+            }
         }, { command -> runOnUiThread(command) })
     }
 
@@ -632,7 +640,18 @@ private fun SadrPlayer(
                         selectedName = foundSongs[0].title?.takeIf(String::isNotBlank)
                             ?: foundSongs[0].name
                         player.setMediaItems(
-                            foundSongs.map { MediaItem.fromUri(it.uri) }
+                            foundSongs.map { track ->
+                                MediaItem.Builder()
+                                    .setUri(track.uri)
+                                    .setMediaMetadata(
+                                        MediaMetadata.Builder()
+                                            .setTitle(track.title?.takeIf(String::isNotBlank) ?: track.name)
+                                            .setArtist(track.artist)
+                                            .setAlbumTitle(track.album)
+                                            .build()
+                                    )
+                                    .build()
+                            }
                         )
                         player.prepare()
                         player.play()
@@ -1662,7 +1681,10 @@ private fun SadrPlayer(
                                     modifier = Modifier.fillMaxWidth()
                                 ) { Text(languageSetupText("english")) }
                                 OutlinedButton(
-                                    onClick = { showCustomLanguageChoice = true },
+                                    onClick = {
+                                        showFirstRunLanguageChoice = false
+                                        showCustomLanguageChoice = true
+                                    },
                                     modifier = Modifier.fillMaxWidth()
                                 ) { Text(languageSetupText("custom")) }
                             }
@@ -1672,7 +1694,7 @@ private fun SadrPlayer(
                 }
                 if (showCustomLanguageChoice) {
                     AlertDialog(
-                        onDismissRequest = { showCustomLanguageChoice = false },
+                        onDismissRequest = { saveLanguageChoice("system") },
                         title = { Text(languageSetupText("custom")) },
                         text = {
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1690,7 +1712,7 @@ private fun SadrPlayer(
                             }
                         },
                         confirmButton = {
-                            TextButton(onClick = { showCustomLanguageChoice = false }) {
+                            TextButton(onClick = { saveLanguageChoice("system") }) {
                                 Text(languageSetupText("later"))
                             }
                         }
