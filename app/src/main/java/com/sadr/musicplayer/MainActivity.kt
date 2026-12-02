@@ -1331,10 +1331,24 @@ private fun scanAudioFolder(
                         .substringAfterLast(".", "")
                         .lowercase()
 
+                    // Broad audio-library discovery list. Finding a file here does not
+                    // guarantee that the current device/decoder can decode it; playback
+                    // capability must be checked by the Media3/decoder pipeline.
                     val audioExtensions = setOf(
-                        "mp3", "flac", "wav", "m4a",
-                        "aac", "ogg", "opus", "wma",
-                        "aiff", "aif", "ape", "alac"
+                        // Common lossy and lossless formats
+                        "mp3", "flac", "wav", "wave", "m4a", "m4b", "m4p",
+                        "aac", "adts", "ogg", "oga", "opus", "wma", "asf",
+                        "aiff", "aif", "aifc", "ape", "alac", "wv", "wavpack",
+                        "tta", "tak", "mpc", "mpp", "mp+", "shn",
+                        // High-resolution and DSD containers
+                        "dsf", "dff", "dsd",
+                        // Broadcast, surround, and legacy audio
+                        "ac3", "eac3", "ec3", "dts", "dtshd", "thd",
+                        "truehd", "amr", "awb", "3ga", "3gp", "au", "snd",
+                        "caf", "mka", "mkv", "webm",
+                        // Uncompressed/raw and sequenced music formats
+                        "pcm", "raw", "mid", "midi", "xmf", "mxmf",
+                        "rtttl", "rtx", "ota", "imy"
                     )
 
                     if (
