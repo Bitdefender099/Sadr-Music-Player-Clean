@@ -254,3 +254,14 @@
 5. تغییر Resampler: [commit 9e314d54fd2d90088fc905e26bb66cec37505262](https://github.com/Bitdefender099/Sadr-Music-Player-Clean/commit/9e314d54fd2d90088fc905e26bb66cec37505262). اتصال به PCM Tap: [commit 4292d97e5cc9e89a254a9e549731d24d3cf4b351](https://github.com/Bitdefender099/Sadr-Music-Player-Clean/commit/4292d97e5cc9e89a254a9e549731d24d3cf4b351). تست‌ها: [commit 10c38be7ec04bbd8c41e603e46178609ec71f66f](https://github.com/Bitdefender099/Sadr-Music-Player-Clean/commit/10c38be7ec04bbd8c41e603e46178609ec71f66f) و [commit c8157eccc136adf4459d25bb89dff42507ddedcd](https://github.com/Bitdefender099/Sadr-Music-Player-Clean/commit/c8157eccc136adf4459d25bb89dff42507ddedcd).
 6. اجرای CI برای این چهار commit هنوز در GitHub Actions گزارش نشده است. بنابراین تغییرات در کد ثبت شده‌اند اما کامپایل و تست خودکارشان تأیید نشده است. پخش واقعی روی Sony BDV-E880 نیز همچنان نیازمند آزمایش است.
 7. این اصلاح مشکل تخلیهٔ انتهای جریان را هدف می‌گیرد و کیفیت فیلتر Resampling را ارتقا نمی‌دهد؛ درون‌یابی خطی و نبود فیلتر ضد Alias همچنان از محدودیت‌های شناخته‌شده‌اند.
+
+## بخش دوازدهم: ایمن‌سازی چرخهٔ عمر Resampler در مسیر DLNA
+
+در بازبینی کد مشخص شد که تغییر وضعیت DLNA از رابط کاربری می‌توانست مستقیماً `resampler.reset()` را در حالی فراخوانی کند که نخ صوتی در حال اجرای `process()` بود. این نوع دسترسی هم‌زمان به state داخلی Resampler قابل اتکا نیست.
+
+1. یک پرچم اتمیک برای درخواست Reset اضافه شد. تغییر وضعیت پخش، پاک‌سازی جریان و چرخهٔ `flush/reset` فقط درخواست Reset را ثبت می‌کنند و دیگر state داخلی Resampler را از نخ دیگر تغییر نمی‌دهند.
+2. نخ صوتی درخواست را درست پیش از فراخوانی بعدی `process()` یا `finish()` اعمال می‌کند. برای این مسیر قفل مسدودکننده اضافه نشده تا نخ صوتی منتظر عملیات رابط کاربری یا شبکه نماند.
+3. تست بازگشت به پخش DLNA اضافه شد: پس از خاموش و روشن کردن جریان، اولین بستهٔ جریان جدید باید از نمونهٔ اول جدید آغاز شود، نه از state باقی‌ماندهٔ آهنگ قبلی.
+4. کد اصلی: [commit 19bcf1ed2a90a5cfe286d3789739b28ff34a5c8a](https://github.com/Bitdefender099/Sadr-Music-Player-Clean/commit/19bcf1ed2a90a5cfe286d3789739b28ff34a5c8a). تست: [commit 01dd7c25653a3c4ca4d6c97415f3014ffb447a1f](https://github.com/Bitdefender099/Sadr-Music-Player-Clean/commit/01dd7c25653a3c4ca4d6c97415f3014ffb447a1f). مستندات چک‌لیست و خط لولهٔ صوتی نیز به‌روزرسانی شدند.
+5. برای commit کد و تست، GitHub Actions هیچ اجرای push برنگرداند. بنابراین این تغییرات در مخزن ثبت شده‌اند، اما کامپایل و اجرای تست هنوز تأیید نشده است.
+6. این اصلاح فقط ایمنی دسترسی هم‌زمان به Resampler را بهتر می‌کند. کیفیت تبدیل نرخ نمونه‌برداری همچنان به دلیل استفاده از درون‌یابی خطی، نهایی نیست و باید با فیلتر band-limited و آزمون alias rejection جایگزین شود.
