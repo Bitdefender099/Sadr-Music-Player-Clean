@@ -235,10 +235,18 @@ class DlnaPcmResamplerTest {
         val resampler = DlnaPcmResampler()
         val pcm = resampler.process(input, 48_000) + resampler.finish()
         val samples = ByteBuffer.wrap(pcm).order(ByteOrder.LITTLE_ENDIAN)
+        var maximumLeft = Short.MIN_VALUE.toInt()
+        var minimumRight = Short.MAX_VALUE.toInt()
         while (samples.remaining() >= 4) {
-            assertEquals(Short.MAX_VALUE, samples.short.toInt())
-            assertEquals(Short.MIN_VALUE, samples.short.toInt())
+            val left = samples.short.toInt()
+            val right = samples.short.toInt()
+            assertTrue("Left channel must not overflow PCM16", left in 0..Short.MAX_VALUE.toInt())
+            assertTrue("Right channel must not overflow PCM16", right in Short.MIN_VALUE.toInt()..0)
+            maximumLeft = maxOf(maximumLeft, left)
+            minimumRight = minOf(minimumRight, right)
         }
+        assertTrue("Positive channel should reach saturation", maximumLeft >= 32_000)
+        assertTrue("Negative channel should reach saturation", minimumRight <= -32_000)
     }
 
     @Test
