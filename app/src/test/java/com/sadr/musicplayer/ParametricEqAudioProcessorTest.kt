@@ -41,8 +41,13 @@ class ParametricEqAudioProcessorTest {
 
         processor.queueInput(pcm(1_000, -1_000, 2_000, -2_000))
         val firstOutput = processor.getOutput()
-        readSamples(firstOutput)
+        val firstSamples = readSamples(firstOutput)
+        firstOutput.position(firstOutput.limit())
 
+        assertEquals(
+            listOf(1_000.toShort(), (-1_000).toShort(), 2_000.toShort(), (-2_000).toShort()),
+            firstSamples
+        )
         processor.queueInput(pcm(500, -500, 1_500, -1_500))
         val secondOutput = processor.getOutput()
 
