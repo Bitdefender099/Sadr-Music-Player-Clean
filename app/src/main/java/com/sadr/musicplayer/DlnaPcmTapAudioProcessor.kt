@@ -52,10 +52,8 @@ class DlnaPcmTapAudioProcessor(
         ) {
             throw AudioProcessor.UnhandledAudioFormatException(inputAudioFormat)
         }
-        require(inputAudioFormat.sampleRate in 4000..768000)
-        require(inputAudioFormat.channelCount in 1..8) {
-            "Unsupported channel count for PCM streaming"
-        }
+        require(inputAudioFormat.sampleRate > 0)
+        require(inputAudioFormat.channelCount > 0)
         inputFormat = inputAudioFormat
         outputFormat = inputAudioFormat
         format = PcmFormat(inputAudioFormat.sampleRate, inputAudioFormat.channelCount)
