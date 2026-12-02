@@ -62,6 +62,23 @@ class ParametricEqAudioProcessorTest {
     }
 
     @Test
+    fun flushDropsReusableOutputBufferFromPreviousPlaybackSegment() {
+        val processor = configuredProcessor()
+
+        processor.queueInput(pcm(1_000, -1_000))
+        val firstOutput = processor.getOutput()
+        readSamples(firstOutput)
+        firstOutput.position(firstOutput.limit())
+
+        processor.flush()
+        processor.queueInput(pcm(500, -500))
+        val secondOutput = processor.getOutput()
+
+        assertTrue("A new playback segment must not retain the old direct buffer", firstOutput !== secondOutput)
+        assertEquals(listOf(500.toShort(), (-500).toShort()), readSamples(secondOutput))
+    }
+
+    @Test
     fun doesNotOverwriteOutputBufferThatHasNotBeenConsumed() {
         val processor = configuredProcessor()
 
@@ -82,7 +99,8 @@ class ParametricEqAudioProcessorTest {
         processor.setBandGains(List(64) { 0.1f })
 
         fun processTone(startFrame: Int): List<Short> {
-            val frames = 512
+            // Complete the 20 ms transition before changing the next curve.
+            val frames = 2_048
             val input = ByteBuffer.allocateDirect(frames * 2 * 2)
                 .order(ByteOrder.nativeOrder())
             repeat(frames) { offset ->
@@ -98,8 +116,8 @@ class ParametricEqAudioProcessorTest {
         }
 
         val processed = processTone(0)
-        assertEquals(1_024, processed.size)
-        for (frame in 0 until 512) {
+        assertEquals(4_096, processed.size)
+        for (frame in 0 until 2_048) {
             assertEquals(
                 "All active filters must preserve identical stereo channels",
                 processed[frame * 2],
@@ -109,7 +127,7 @@ class ParametricEqAudioProcessorTest {
 
         processor.setBandGains(List(64) { 0f })
         val flat = processTone(512)
-        assertEquals(1_024, flat.size)
+        assertEquals(4_096, flat.size)
         assertTrue(flat.all { it.toInt() in -32_768..32_767 })
     }
 
