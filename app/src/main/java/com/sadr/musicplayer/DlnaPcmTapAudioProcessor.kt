@@ -42,6 +42,9 @@ class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor {
     private var inputFormat = AudioProcessor.AudioFormat.NOT_SET
     private var outputFormat = AudioProcessor.AudioFormat.NOT_SET
     private var outputBuffer: ByteBuffer = AudioProcessor.EMPTY_BUFFER
+    // Reused on the Media3 audio-processing thread. The resampler consumes this
+    // synchronously, so no per-callback FloatArray allocation is required.
+    private var stereoScratch = FloatArray(0)
     @Volatile private var ended = false
     @Volatile private var streamEnded = false
 
@@ -135,7 +138,12 @@ class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor {
 
         source.limit(source.position() + alignedBytes)
         val frameCount = alignedBytes / frameBytes
-        val stereo = FloatArray(frameCount * 2)
+        val requiredSamples = frameCount * 2
+        if (stereoScratch.size < requiredSamples) {
+            val grownSize = maxOf(requiredSamples, (stereoScratch.size * 2).coerceAtLeast(256))
+            stereoScratch = FloatArray(grownSize)
+        }
+        val stereo = stereoScratch
         var frame = 0
         while (frame < frameCount) {
             val left: Float
@@ -160,7 +168,7 @@ class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor {
         }
 
         applyPendingResamplerReset()
-        val pcm16 = resampler.process(stereo, inputFormat.sampleRate)
+        val pcm16 = resampler.process(stereo, inputFormat.sampleRate, frameCount)
         // Tiny decoder buffers may not yet produce a complete resampled frame.
         // offer() is non-blocking: never wait for the DLNA socket consumer here.
         if (pcm16.isNotEmpty() && !closed.get() && streamingEnabled && !packets.offer(pcm16)) {
@@ -210,6 +218,7 @@ class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor {
         outputFormat = AudioProcessor.AudioFormat.NOT_SET
         format = null
         streamFormat = null
+        stereoScratch = FloatArray(0)
     }
 
     fun close() {
