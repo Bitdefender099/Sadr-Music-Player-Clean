@@ -22,7 +22,7 @@ class DlnaPcmResamplerTest {
         val resampler = DlnaPcmResampler()
         val pcm = resampler.process(signal(4_410), 44_100)
 
-        assertEquals(4_799, pcm.size / 4)
+        assertEquals(4_783, pcm.size / 4)
         assertEquals(0, pcm.size % 4)
     }
 
@@ -105,6 +105,62 @@ class DlnaPcmResamplerTest {
         while (a.remaining() >= 2) {
             assertTrue(kotlin.math.abs(a.short.toInt() - b.short.toInt()) <= 1)
         }
+    }
+
+    private fun sine(frameCount: Int, sampleRate: Int, frequency: Double): FloatArray {
+        val samples = FloatArray(frameCount * 2)
+        for (frame in 0 until frameCount) {
+            val value = kotlin.math.sin(2.0 * Math.PI * frequency * frame / sampleRate).toFloat() * 0.5f
+            samples[frame * 2] = value
+            samples[frame * 2 + 1] = value
+        }
+        return samples
+    }
+
+    private fun rms(pcm: ByteArray, skipFrames: Int = 0): Double {
+        val buffer = ByteBuffer.wrap(pcm).order(ByteOrder.LITTLE_ENDIAN)
+        var sum = 0.0
+        var count = 0
+        var frame = 0
+        while (buffer.remaining() >= 4) {
+            val left = buffer.short.toDouble() / 32768.0
+            buffer.short
+            if (frame >= skipFrames) {
+                sum += left * left
+                count++
+            }
+            frame++
+        }
+        return if (count == 0) 0.0 else kotlin.math.sqrt(sum / count)
+    }
+
+    @Test
+    fun polyphaseFilterPreservesPassbandTone() {
+        val rate = 96_000
+        val input = sine(rate / 2, rate, 1_000.0)
+        val resampler = DlnaPcmResampler()
+        val pcm = resampler.process(input, rate) + resampler.finish()
+        assertTrue("1 kHz passband tone should remain audible", rms(pcm, 100) > 0.25)
+    }
+
+    @Test
+    fun polyphaseFilterRejectsToneAboveOutputNyquistDuringDownsampling() {
+        val rate = 96_000
+        val input = sine(rate / 2, rate, 30_000.0)
+        val resampler = DlnaPcmResampler()
+        val pcm = resampler.process(input, rate) + resampler.finish()
+        assertTrue("30 kHz input should be strongly attenuated before 48 kHz output", rms(pcm, 100) < 0.025)
+    }
+
+    @Test
+    fun polyphaseFilterSupports192kHzInputAndExactFinalFrameCount() {
+        val rate = 192_000
+        val inputFrames = rate / 10
+        val resampler = DlnaPcmResampler()
+        val body = resampler.process(sine(inputFrames, rate, 1_000.0), rate)
+        val tail = resampler.finish()
+        assertEquals(4_800, (body.size + tail.size) / 4)
+        assertTrue(rms(body + tail, 100) > 0.25)
     }
 
     @Test
