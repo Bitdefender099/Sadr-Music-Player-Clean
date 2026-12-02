@@ -326,7 +326,7 @@ private fun SadrPlayer() {
             ) {
 
                 Text(
-                    "نوایار AI",
+                    "NavaYar AI",
                     color = Violet,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
@@ -334,7 +334,7 @@ private fun SadrPlayer() {
                 )
 
                 Text(
-                    "موزیک‌پلیر هوشمند • DLNA",
+                    "AI Music Player • DLNA",
                     color = Color.White,
                     fontSize = 28.sp,
                     fontWeight = FontWeight.Bold
@@ -381,7 +381,7 @@ private fun SadrPlayer() {
                 )
 
                 Text(
-                    if (songs.isEmpty()) "NAVA YAR AI • DLNA"
+                    if (songs.isEmpty()) "NAVAYAR AI • DLNA"
                     else "${songs.size} آهنگ در کتابخانه",
                     color = Color(0xFF9BA4BA),
                     fontSize = 11.sp,
