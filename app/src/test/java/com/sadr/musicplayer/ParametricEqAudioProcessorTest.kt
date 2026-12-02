@@ -56,7 +56,7 @@ class ParametricEqAudioProcessorTest {
 
         processor.queueInput(input)
 
-        val output = readSamples(processor.output)
+        val output = readSamples(processor.getOutput())
         assertEquals(4, output.size)
         output.zip(listOf(1_000, -1_000, 2_000, -2_000)).forEach { (actual, expected) ->
             assertTrue(kotlin.math.abs(actual.toInt() - expected) <= 1)
@@ -71,7 +71,7 @@ class ParametricEqAudioProcessorTest {
 
         processor.queueInput(input)
 
-        val output = readSamples(processor.output)
+        val output = readSamples(processor.getOutput())
         assertEquals(4, output.size)
         assertTrue(output[0].toInt() in 7_800..8_200)
         assertTrue(output[1].toInt() in -8_200..-7_800)
