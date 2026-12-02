@@ -5,6 +5,7 @@ import android.content.ContentResolver
 import android.content.Intent
 import android.database.Cursor
 import android.content.Context
+import android.media.AudioManager
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Bundle
@@ -181,6 +182,9 @@ private fun SadrPlayer() {
         }
     }
     val player = remember { ExoPlayer.Builder(context, renderersFactory).build() }
+    val audioManager = remember(context) {
+        context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    }
 
     val likesPreferences = remember(context) {
         context.getSharedPreferences("nova_ai_likes", Context.MODE_PRIVATE)
@@ -192,6 +196,7 @@ private fun SadrPlayer() {
     var selectedIndex by remember { mutableIntStateOf(-1) }
     var selectedName by remember { mutableStateOf("هنوز آهنگی انتخاب نشده") }
     var isPlaying by remember { mutableStateOf(false) }
+    var pausedByZeroVolume by remember { mutableStateOf(false) }
     var isReady by remember { mutableStateOf(false) }
     var durationMs by remember { mutableLongStateOf(0L) }
     var positionMs by remember { mutableLongStateOf(0L) }
@@ -263,6 +268,23 @@ private fun SadrPlayer() {
         onDispose { serverToClose?.close() }
     }
 
+    // Pause at zero media volume and resume only if this monitor caused the pause.
+    LaunchedEffect(player, audioManager) {
+        while (true) {
+            val mediaVolume = runCatching {
+                audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+            }.getOrDefault(1)
+            if (mediaVolume == 0 && player.isPlaying) {
+                pausedByZeroVolume = true
+                player.pause()
+            } else if (mediaVolume > 0 && pausedByZeroVolume) {
+                pausedByZeroVolume = false
+                player.play()
+            }
+            delay(200)
+        }
+    }
+
     LaunchedEffect(player, isPlaying) {
         while (true) {
             if (isPlaying && !isSeeking) {
@@ -292,6 +314,7 @@ private fun SadrPlayer() {
                     if (foundSongs.isEmpty()) {
                         errorMessage = "هیچ فایل صوتی در این پوشه پیدا نشد"
                     } else {
+                        pausedByZeroVolume = false
                         songs = foundSongs
                         selectedArtist = null
                         selectedIndex = 0
@@ -503,6 +526,8 @@ private fun SadrPlayer() {
 
                     FilledIconButton(
                         onClick = {
+                            // Explicit user action cancels automatic mute-resume.
+                            pausedByZeroVolume = false
                             if (player.isPlaying) player.pause()
                             else player.play()
                         },
@@ -561,6 +586,7 @@ private fun SadrPlayer() {
                     Spacer(Modifier.width(10.dp))
                     FilledIconButton(
                         onClick = {
+                            pausedByZeroVolume = false
                             player.stop()
                             player.seekTo(0)
                             positionMs = 0L
