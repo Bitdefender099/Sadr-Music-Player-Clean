@@ -1,9 +1,9 @@
 package com.sadr.musicplayer
 
 import android.content.Context
-import android.content.Intent
-import android.os.Binder
-import android.os.IBinder
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
@@ -56,23 +56,14 @@ class NovaPlaybackService : MediaSessionService() {
             setHandleAudioBecomingNoisy(true)
         }
         mediaSession = MediaSession.Builder(this, player).build()
-        instance = this
+        _serviceState.value = this
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession =
         mediaSession
 
-    /** Local in-process access for DSP controls; MediaController remains the playback API. */
-    inner class LocalBinder : Binder() {
-        fun getService(): NovaPlaybackService = this@NovaPlaybackService
-    }
-
-    override fun onBind(intent: Intent): IBinder? {
-        return if (intent.action == ACTION_LOCAL_BIND) LocalBinder() else super.onBind(intent)
-    }
-
     override fun onDestroy() {
-        instance = null
+        if (_serviceState.value === this) _serviceState.value = null
         dlnaPcmTap.streamingEnabled = false
         dlnaPcmTap.close()
         mediaSession.release()
@@ -81,6 +72,7 @@ class NovaPlaybackService : MediaSessionService() {
     }
 
     companion object {
-        const val ACTION_LOCAL_BIND = "com.sadr.musicplayer.action.LOCAL_BIND"
+        private val _serviceState = MutableStateFlow<NovaPlaybackService?>(null)
+        val serviceState: StateFlow<NovaPlaybackService?> = _serviceState.asStateFlow()
     }
 }
