@@ -1864,11 +1864,12 @@ private fun canonicalArtistName(
         .replace(Regex("\\s+"), " ")
     val tagKey = cleaned.lowercase()
         .replace(Regex("[\\p{Punct}\\s]+"), "")
-    val fileKey = fileName.substringBeforeLast('.')
+    val fileTokens = fileName.substringBeforeLast('.')
         .lowercase()
         .replace('ي', 'ی')
         .replace('ك', 'ک')
-        .replace(Regex("[\\p{Punct}\\s]+"), "")
+        .split(Regex("[^\\p{L}\\p{N}]+"))
+        .filter { it.isNotBlank() }
 
     // Offline alias recognition can recover these common artist spellings
     // from the filename even when the embedded artist tag is incorrect.
@@ -1876,11 +1877,11 @@ private fun canonicalArtistName(
     val hayedehAliases = listOf("hayedeh", "haydeh", "haideh", "هایده")
     val ebiAliases = listOf("ebi", "abie", "ابی")
     return when {
-        (moeinAliases.any { tagKey == it } || moeinAliases.any { fileKey.contains(it) }) ->
+        (moeinAliases.any { tagKey == it } || moeinAliases.any { it in fileTokens }) ->
             if (language == "fa") "معین" else "Moein"
-        (hayedehAliases.any { tagKey == it } || hayedehAliases.any { fileKey.contains(it) }) ->
+        (hayedehAliases.any { tagKey == it } || hayedehAliases.any { it in fileTokens }) ->
             if (language == "fa") "هایده" else "Hayedeh"
-        (ebiAliases.any { tagKey == it } || ebiAliases.any { fileKey.contains(it) }) ->
+        (ebiAliases.any { tagKey == it } || ebiAliases.any { it in fileTokens }) ->
             if (language == "fa") "ابی" else "Ebi"
         cleaned.isNotBlank() -> cleaned
         else -> unknownArtistLabel
