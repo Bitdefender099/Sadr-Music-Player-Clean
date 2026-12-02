@@ -80,6 +80,37 @@ class DlnaPcmTapAudioProcessorTest {
     }
 
     @Test
+    fun discardingQueuedPacketsAtSeekResetsFirHistoryForNewPosition() {
+        val tap = configuredTap()
+
+        fun input(value: Short) = ByteBuffer.allocateDirect(64 * 4)
+            .order(ByteOrder.nativeOrder())
+            .apply { repeat(64) { putShort(value).putShort(value) } }
+            .apply { flip() }
+
+        tap.queueInput(input(1_000))
+        tap.getOutput()
+        assertNotNull(tap.takePacket(0))
+
+        tap.discardQueuedPackets()
+        tap.queueInput(input(7_000))
+        tap.getOutput()
+
+        val packet = tap.takePacket(0)
+        assertNotNull(packet)
+        val pcm = ByteBuffer.wrap(packet!!).order(ByteOrder.LITTLE_ENDIAN)
+        repeat(12) {
+            assertEquals(
+                "No samples from before the seek may remain in FIR history",
+                7_000.toShort(),
+                pcm.short
+            )
+            assertEquals(7_000.toShort(), pcm.short)
+        }
+        assertTrue("The discarded pre-seek queue must remain empty", tap.takePacket(0) == null)
+    }
+
+    @Test
     fun localAudioPassesThroughWhenDlnaTapIsDisabled() {
         val tap = configuredTap()
         tap.streamingEnabled = false
