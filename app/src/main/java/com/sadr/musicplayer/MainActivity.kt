@@ -5,6 +5,7 @@ import android.content.ContentResolver
 import android.content.Intent
 import android.database.Cursor
 import android.content.Context
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Bundle
 import android.provider.DocumentsContract
@@ -67,7 +68,10 @@ private val Mint = Color(0xFF69D8D0)
 
 private data class AudioTrack(
     val name: String,
-    val uri: Uri
+    val uri: Uri,
+    val artist: String? = null,
+    val album: String? = null,
+    val title: String? = null
 )
 
 class MainActivity : ComponentActivity() {
@@ -112,6 +116,7 @@ private fun SadrPlayer() {
     var repeatMode by remember { mutableIntStateOf(Player.REPEAT_MODE_OFF) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var searchQuery by remember { mutableStateOf("") }
+    var selectedArtist by remember { mutableStateOf<String?>(null) }
     var showEqualizer by remember { mutableStateOf(false) }
     var selectedEqBand by remember { mutableIntStateOf(0) }
     var eqSettings by remember { mutableStateOf(dsp.bandSettings(0)) }
@@ -197,7 +202,7 @@ private fun SadrPlayer() {
                     Intent.FLAG_GRANT_READ_URI_PERMISSION
                 )
 
-                val foundSongs = scanAudioFolder(resolver, folderUri)
+                val foundSongs = scanAudioFolder(context, resolver, folderUri)
 
                 if (foundSongs.isEmpty()) {
                     errorMessage = "هیچ فایل صوتی در این پوشه پیدا نشد"
@@ -485,17 +490,43 @@ private fun SadrPlayer() {
                             .padding(top = 5.dp)
                     )
 
+                    val artistGroups = songs.groupBy {
+                        it.artist?.takeIf { artist -> artist.isNotBlank() } ?: "هنرمند نامشخص"
+                    }.toSortedMap()
+
+                    Text("هنرمندان", color = Mint, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        FilterChip(
+                            selected = selectedArtist == null,
+                            onClick = { selectedArtist = null },
+                            label = { Text("همه") }
+                        )
+                        artistGroups.forEach { (artist, tracks) ->
+                            FilterChip(
+                                selected = selectedArtist == artist,
+                                onClick = { selectedArtist = if (selectedArtist == artist) null else artist },
+                                label = { Text(artist + " (" + tracks.size + ")") }
+                            )
+                        }
+                    }
+
                     OutlinedTextField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
-                        placeholder = { Text("جست‌وجوی نام آهنگ") },
+                        placeholder = { Text("جست‌وجوی آهنگ، خواننده یا آلبوم") },
                         label = { Text("جست‌وجو در کتابخانه") }
                     )
 
                     val visibleSongs = songs.withIndex().filter {
-                        it.value.name.contains(searchQuery, ignoreCase = true)
+                        (selectedArtist == null || it.value.artist == selectedArtist) &&
+                            (it.value.name.contains(searchQuery, ignoreCase = true) ||
+                             it.value.artist.orEmpty().contains(searchQuery, ignoreCase = true) ||
+                             it.value.album.orEmpty().contains(searchQuery, ignoreCase = true))
                     }
 
                     LazyColumn(
@@ -535,7 +566,7 @@ private fun SadrPlayer() {
                                 Spacer(Modifier.width(12.dp))
 
                                 Text(
-                                    song.name,
+                                    song.title?.takeIf { it.isNotBlank() } ?: song.name,
                                     color = Color.White,
                                     fontSize = 13.sp,
                                     maxLines = 1,
@@ -775,6 +806,7 @@ private fun SadrPlayer() {
 }
 
 private fun scanAudioFolder(
+    context: Context,
     resolver: ContentResolver,
     treeUri: Uri
 ): List<AudioTrack> {
@@ -847,10 +879,14 @@ private fun scanAudioFolder(
                                 id
                             )
 
+                        val tags = readAudioTags(context, fileUri)
                         result.add(
                             AudioTrack(
                                 name = name,
-                                uri = fileUri
+                                uri = fileUri,
+                                artist = tags.artist,
+                                album = tags.album,
+                                title = tags.title
                             )
                         )
                     }
@@ -862,6 +898,29 @@ private fun scanAudioFolder(
     scan(DocumentsContract.getTreeDocumentId(treeUri))
 
     return result.sortedBy { it.name.lowercase() }
+}
+
+private data class AudioTags(
+    val title: String?,
+    val artist: String?,
+    val album: String?
+)
+
+private fun readAudioTags(context: Context, uri: Uri): AudioTags {
+    val retriever = MediaMetadataRetriever()
+    return try {
+        retriever.setDataSource(context, uri)
+        AudioTags(
+            title = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE),
+            artist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)
+                ?: retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST),
+            album = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM)
+        )
+    } catch (_: Exception) {
+        AudioTags(null, null, null)
+    } finally {
+        runCatching { retriever.release() }
+    }
 }
 
 private fun queryDisplayName(
