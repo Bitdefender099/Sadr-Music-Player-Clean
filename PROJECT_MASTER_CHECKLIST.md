@@ -152,7 +152,7 @@ Never mark hardware-dependent playback, audio quality, codec negotiation, or rec
 - [ ] Record Android version, app commit, device firmware, route, format and test result for every test.
 
 ## Current known release blockers
-1. The last previously verified CI result applies to an earlier commit, not the latest DLNA resampler/lifecycle changes. GitHub Actions returned no push workflow runs for the latest lifecycle-fix and test commits; current compilation and JVM test status is unverified.
+1. The current main commit `f0483e5c9ceda57179a4798d08e34349f4cdad67` passed Kotlin compilation and JVM unit tests in GitHub Actions run [46955542219](https://github.com/Bitdefender099/Sadr-Music-Player-Clean/actions/runs/46955542219). New follow-up changes must still pass their own CI before being marked verified.
 2. Activity observes MediaSessionService lifecycle through a StateFlow registry and releases MediaController on stop. A DisposableEffect now closes an active DLNA server, disables/clears the PCM tap and restores local volume if the screen is disposed. CI passes; process recreation and real-device lifecycle still need testing.
 3. No verified proof that DSP is audible over Sony DLNA.
 4. DLNA queue-overflow and post-overflow local-PCM regression tests pass in CI. Screen disposal also cleans up the HTTP server and restores local volume. Socket-level timeout and physical Sony disconnect/reconnect tests remain pending.
@@ -278,3 +278,10 @@ Never mark hardware-dependent playback, audio quality, codec negotiation, or rec
 - [~] Reject interleaved stereo buffers with an incomplete final frame instead of silently ignoring the trailing channel sample.
 - [~] Add FIR tests for incomplete stereo-frame rejection and normalized PCM16 clipping.
 - [ ] Confirm the latest test additions pass together on the current main HEAD; no check run has yet been reported for the newest commit.
+
+
+## DLNA PCM HTTP request hardening (2026-12-02)
+- [~] Require exact HTTP/1.0 or HTTP/1.1 request-line structure with single-space separators for the live PCM endpoint.
+- [~] Reject malformed request lines, ambiguous whitespace, non-ASCII/control characters and non-CRLF line endings.
+- [~] Add unit tests for GET/HEAD parsing, malformed requests and unsupported methods.
+- [ ] Verify CI for commit `f0483e5c9ceda57179a4798d08e34349f4cdad67` (run [46955542219](https://github.com/Bitdefender099/Sadr-Music-Player-Clean/actions/runs/46955542219)).
