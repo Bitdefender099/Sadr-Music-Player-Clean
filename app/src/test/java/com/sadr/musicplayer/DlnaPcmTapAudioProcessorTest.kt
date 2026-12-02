@@ -247,7 +247,10 @@ class DlnaPcmTapAudioProcessorTest {
         tap.queueEndOfStream()
 
         val packets = ArrayList<ByteArray>()
-        while (true) packets += tap.takePacket(0) ?: break
+        while (true) {
+            val packet = tap.takePacket(0) ?: break
+            packets.add(packet)
+        }
         val actual = ByteArray(packets.sumOf { it.size })
         var offset = 0
         for (packet in packets) {
