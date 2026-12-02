@@ -195,6 +195,62 @@ class ParametricEqAudioProcessorTest {
     }
 
     @Test
+    fun rapidEqChangesAreQueuedUntilCurrentCrossfadeFinishes() {
+        val processor = configuredProcessor()
+        val frameCount = 256
+
+        fun sineBlock(startFrame: Int): ByteBuffer {
+            val input = ByteBuffer.allocateDirect(frameCount * 2 * 2)
+                .order(ByteOrder.nativeOrder())
+            repeat(frameCount) { offset ->
+                val phase = 2.0 * Math.PI * 1_000.0 * (startFrame + offset) / 48_000.0
+                val sample = (kotlin.math.sin(phase) * 6_000.0).toInt().toShort()
+                input.putShort(sample)
+                input.putShort(sample)
+            }
+            input.flip()
+            return input
+        }
+
+        fun processBlock(startFrame: Int): List<Short> {
+            processor.queueInput(sineBlock(startFrame))
+            return readSamples(processor.getOutput())
+        }
+
+        val first = processBlock(0)
+        processor.setBand(index = 32, frequencyHz = 1_000f, gainDb = 9f, q = 1f)
+        val second = processBlock(frameCount)
+
+        // The first 20 ms transition is still active after this 5.3 ms block.
+        processor.setBand(index = 33, frequencyHz = 2_000f, gainDb = -6f, q = 0.8f)
+        val third = processBlock(frameCount * 2)
+        val fourth = processBlock(frameCount * 3)
+        val fifth = processBlock(frameCount * 4)
+
+        assertEquals(frameCount * 2, first.size)
+        assertEquals(frameCount * 2, second.size)
+        assertEquals(frameCount * 2, third.size)
+        assertEquals(frameCount * 2, fourth.size)
+        assertEquals(frameCount * 2, fifth.size)
+
+        val boundaryPairs = listOf(
+            first.last() to second.first(),
+            second.last() to third.first(),
+            third.last() to fourth.first(),
+            fourth.last() to fifth.first()
+        )
+        boundaryPairs.forEachIndexed { index, (before, after) ->
+            assertTrue(
+                "Rapid EQ updates must not cause a block-boundary discontinuity at $index",
+                kotlin.math.abs(after.toInt() - before.toInt()) < 2_500
+            )
+        }
+        assertTrue((second + third + fourth + fifth).all {
+            kotlin.math.abs(it.toInt()) <= 32_767
+        })
+    }
+
+    @Test
     fun compressorReducesSamplesAboveThreshold() {
         val processor = configuredProcessor().apply {
             limiterEnabled = false
