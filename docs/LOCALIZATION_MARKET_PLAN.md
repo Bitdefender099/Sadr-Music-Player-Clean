@@ -63,7 +63,7 @@ This gives Nova AI coverage comparable to the language set publicly listed by Ne
 
 ## Important current-code observation
 
-The current Compose screen contains many hard-coded Persian strings (and some hard-coded English branding). The existing `strings.xml` only contains `app_name` and `app_tagline`. Therefore, true multi-language support requires a UI-wide resource migration before adding language packs. Creating translated XML files alone would not switch the current interface.
+The current Compose screen uses Kotlin translation dictionaries for English, Persian, Russian and Arabic rather than Android string resources. This provides in-app language switching today, but it is not yet the scalable Android localization architecture described above. A UI-wide migration to resource bundles and Android per-app locale APIs remains a release-quality improvement.
 
 ## Public references
 
@@ -90,3 +90,10 @@ The next localization engineering step is to migrate the dictionaries to Android
 ## Optional album artwork lookup
 
 Nova AI now displays embedded artwork from the selected audio file. If the user explicitly enables **Online album artwork**, and only when no embedded cover is available, the app may query MusicBrainz and Cover Art Archive. Results are cached locally. The setting is off by default; disabling it prevents future online lookup. Track audio is never uploaded for this artwork lookup.
+
+
+## Optional artist identity matching
+
+The first offline pass now normalizes the common Moein, Hayedeh and Ebi aliases from either the embedded artist tag or the filename. For the selected track only, the user may separately enable online matching. When enabled, Nova AI sends the track title (or filename if no title tag exists) to MusicBrainz and caches a returned artist name per track URI. The toggle is off by default. Audio files and audio samples are never uploaded.
+
+This is metadata-based matching, not acoustic fingerprint recognition. Full offline fingerprinting and confidence-scored identity resolution remain future work.
