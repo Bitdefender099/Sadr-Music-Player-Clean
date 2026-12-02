@@ -1,6 +1,9 @@
 package com.sadr.musicplayer
 
 import android.content.Context
+import android.content.Intent
+import android.os.Binder
+import android.os.IBinder
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
@@ -59,6 +62,15 @@ class NovaPlaybackService : MediaSessionService() {
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession =
         mediaSession
 
+    /** Local in-process access for DSP controls; MediaController remains the playback API. */
+    inner class LocalBinder : Binder() {
+        fun getService(): NovaPlaybackService = this@NovaPlaybackService
+    }
+
+    override fun onBind(intent: Intent): IBinder? {
+        return if (intent.action == ACTION_LOCAL_BIND) LocalBinder() else super.onBind(intent)
+    }
+
     override fun onDestroy() {
         instance = null
         dlnaPcmTap.streamingEnabled = false
@@ -69,8 +81,6 @@ class NovaPlaybackService : MediaSessionService() {
     }
 
     companion object {
-        @Volatile
-        var instance: NovaPlaybackService? = null
-            private set
+        const val ACTION_LOCAL_BIND = "com.sadr.musicplayer.action.LOCAL_BIND"
     }
 }
