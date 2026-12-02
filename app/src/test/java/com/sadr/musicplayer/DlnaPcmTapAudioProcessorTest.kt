@@ -139,6 +139,27 @@ class DlnaPcmTapAudioProcessorTest {
 
 
     @Test
+    fun endOfStreamQueuesTheFinalResampledPcmFrame() {
+        val tap = configuredTap()
+        val input = ByteBuffer.allocateDirect(8).order(ByteOrder.nativeOrder())
+            .putShort(1_000).putShort((-1_000).toShort())
+            .putShort(2_000).putShort((-2_000).toShort())
+            .apply { flip() }
+
+        tap.queueInput(input)
+        val body = tap.takePacket(0)
+        assertNotNull(body)
+        assertEquals(4, body!!.size)
+
+        tap.queueEndOfStream()
+        val tail = tap.takePacket(0)
+        assertNotNull(tail)
+        assertEquals(4, tail!!.size)
+        assertTrue(tap.isStreamEnded())
+        assertTrue(tap.isEnded())
+    }
+
+    @Test
     fun sourceSampleRateChangeKeepsFixedNetworkWavFormat() {
         val tap = configuredTap()
         tap.configure(AudioProcessor.AudioFormat(44_100, 2, C.ENCODING_PCM_16BIT))
