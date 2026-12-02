@@ -67,6 +67,9 @@ class ParametricEqAudioProcessor : AudioProcessor {
     private var dynamicsEnvelope = DoubleArray(0)
     private var limiterEnvelope = DoubleArray(0)
     private var dynamicsSampleRate = 0
+    // Audio-thread-owned gain state. UI updates only change preampDbValue;
+    // the actual gain follows it smoothly over roughly 15 ms.
+    private var currentPreampGain = 1.0
 
     fun updatePreampDb(value: Float) {
         preampDb = value
@@ -151,6 +154,7 @@ class ParametricEqAudioProcessor : AudioProcessor {
         sampleRate = inputAudioFormat.sampleRate
         channelCount = inputAudioFormat.channelCount
         dynamicsSampleRate = sampleRate
+        currentPreampGain = 10.0.pow(preampDb.toDouble() / 20.0)
         dynamicsEnvelope = DoubleArray(channelCount)
         limiterEnvelope = DoubleArray(channelCount)
         x1 = Array(bandCount) { DoubleArray(channelCount) }
@@ -176,13 +180,16 @@ class ParametricEqAudioProcessor : AudioProcessor {
         }
         val output = ByteBuffer.allocateDirect(bytes).order(ByteOrder.nativeOrder())
         val filterSnapshot = coefficients
-        val inputGain = 10.0.pow(preampDb.toDouble() / 20.0)
+        val targetPreampGain = 10.0.pow(preampDb.toDouble() / 20.0)
+        val smoothing = exp(-1.0 / (sampleRate.coerceAtLeast(1) * 0.015))
+        val gainStep = 1.0 - smoothing
         val bands = minOf(filterSnapshot.size, bandCount)
         if (inputFormat.encoding == C.ENCODING_PCM_16BIT) {
             while (inputBuffer.remaining() >= 2) {
                 val sample = inputBuffer.short.toDouble() / 32768.0
                 val channel = ((output.position() / 2) % channelCount)
-                var value = sample * inputGain
+                currentPreampGain += (targetPreampGain - currentPreampGain) * gainStep
+                var value = sample * currentPreampGain
                 for (band in 0 until bands) {
                     val c = filterSnapshot[band]
                     val out = c.b0 * value + c.b1 * x1[band][channel] +
@@ -202,7 +209,8 @@ class ParametricEqAudioProcessor : AudioProcessor {
                 val rawSample = inputBuffer.float.toDouble()
                 val sample = if (rawSample.isFinite()) rawSample else 0.0
                 val channel = ((output.position() / 4) % channelCount)
-                var value = sample * inputGain
+                currentPreampGain += (targetPreampGain - currentPreampGain) * gainStep
+                var value = sample * currentPreampGain
                 for (band in 0 until bands) {
                     val c = filterSnapshot[band]
                     val out = c.b0 * value + c.b1 * x1[band][channel] +
@@ -236,6 +244,9 @@ class ParametricEqAudioProcessor : AudioProcessor {
     override fun flush() {
         outputBuffer = AudioProcessor.EMPTY_BUFFER
         ended = false
+        // Start each flushed playback segment at the selected gain. Live
+        // parameter changes after playback begins are smoothed in queueInput.
+        currentPreampGain = 10.0.pow(preampDb.toDouble() / 20.0)
         dynamicsEnvelope.fill(0.0)
         limiterEnvelope.fill(0.0)
         for (band in 0 until bandCount) {
