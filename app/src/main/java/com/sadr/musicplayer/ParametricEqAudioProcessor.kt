@@ -268,7 +268,26 @@ class ParametricEqAudioProcessor : AudioProcessor {
 
         var oldFilterSnapshot = transitionOldFilterBank
         val filterSnapshot = activeFilterBank
-        val targetPreampGain = 10.0.pow(preampDb.toDouble() / 20.0)
+        val targetPreampDb = preampDb
+        val canUseBitPerfectBypass =
+            filterSnapshot.activeIndices.isEmpty() &&
+                oldFilterSnapshot == null &&
+                targetPreampDb == 0f &&
+                kotlin.math.abs(currentPreampGain - 1.0) <= 1e-6 &&
+                !compressorEnabled &&
+                !limiterEnabled
+        if (canUseBitPerfectBypass) {
+            // With every DSP stage disabled, preserve the original PCM bytes.
+            // Clear dynamics history exactly as the normal inactive stages do.
+            currentPreampGain = 1.0
+            compressorEnvelope = 0.0
+            limiterEnvelope = 0.0
+            output.put(inputBuffer)
+            output.flip()
+            outputBuffer = output
+            return
+        }
+        val targetPreampGain = 10.0.pow(targetPreampDb.toDouble() / 20.0)
         // Snapshot controls and precompute transcendental values once per buffer.
         val compressorActive = compressorEnabled
         val compressorThreshold = 10.0.pow(compressorThresholdDb.toDouble() / 20.0)
