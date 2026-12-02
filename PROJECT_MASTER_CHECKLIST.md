@@ -207,3 +207,14 @@ Never mark hardware-dependent playback, audio quality, codec negotiation, or rec
 - [x] Adapt tap tests to FIR startup latency instead of assuming two-frame input immediately creates a network packet.
 - [x] Add/retain regression coverage for queue overflow, local playback continuity, stop/restart, EOS tail delivery and 44.1-to-48 kHz transitions.
 - [ ] Verify latest CI run for test correction commit `592e4cfda4e80fe706cc4f6e29b49a83ebd002ae`; prior run `0bbc707b3f97bb7f98be12e09754f6578103c82f` still failed only because the EOS test had not consumed the local Media3 output buffer.
+
+
+## DLNA audio-thread allocation reduction (2026-12-02)
+- [x] Write FIR output PCM16 directly into the returned byte array.
+- [x] Calculate exact FIR output capacity and assert the emitted byte count matches it.
+- [x] Reuse the stereo float conversion scratch buffer on the Media3 audio thread.
+- [x] Pass the active frame count to the resampler so unused scratch capacity is ignored.
+- [x] CI passed for direct-byte FIR output (run 86) and exact-sized FIR output allocation (run 87).
+- [ ] Verify CI for wide sample-rate ratio tests and reusable scratch-buffer regression test.
+- [ ] Profile allocations, CPU and garbage collection on a real Android device.
+- [ ] Verify DLNA playback and long-run stability with Sony BDV-E880.
