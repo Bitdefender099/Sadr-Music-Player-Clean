@@ -1078,18 +1078,33 @@ private fun SadrPlayer() {
                                             (currentDuration <= 0L || currentPosition < currentDuration)
                                         ) currentPosition else 0L
                                         // Live WAV length is finalized by decoder EOS, not estimated from track duration.
-                                        val server = DlnaPcmHttpServer(dlnaPcmTap) {
-                                            // Mark completion before posting UI work to avoid a short-track startup race.
-                                            streamCompleted.set(true)
-                                            coroutineScope.launch {
-                                                dlnaPcmTap.streamingEnabled = false
-                                                dlnaPcmTap.clearStream()
-                                                dlnaPlaybackActive = false
-                                                dlnaHttpServer = null
-                                                player.volume = volumeBeforeDlna
-                                                dlnaStatus = tx("پخش آهنگ در گیرنده به پایان رسید")
+                                        val server = DlnaPcmHttpServer(
+                                            tap = dlnaPcmTap,
+                                            onStreamCompleted = {
+                                                // Mark completion before posting UI work to avoid a short-track startup race.
+                                                streamCompleted.set(true)
+                                                coroutineScope.launch {
+                                                    dlnaPcmTap.streamingEnabled = false
+                                                    dlnaPcmTap.clearStream()
+                                                    dlnaPlaybackActive = false
+                                                    dlnaHttpServer = null
+                                                    player.volume = volumeBeforeDlna
+                                                    dlnaStatus = tx("پخش آهنگ در گیرنده به پایان رسید")
+                                                }
+                                            },
+                                            onStreamFailed = {
+                                                // A disconnected renderer must not leave the PCM producer blocked or the phone muted.
+                                                streamCompleted.set(true)
+                                                coroutineScope.launch {
+                                                    dlnaPcmTap.streamingEnabled = false
+                                                    dlnaPcmTap.clearStream()
+                                                    dlnaPlaybackActive = false
+                                                    dlnaHttpServer = null
+                                                    player.volume = volumeBeforeDlna
+                                                    dlnaStatus = tx("ارتباط گیرنده قطع شد؛ پخش محلی بازیابی شد")
+                                                }
                                             }
-                                        }
+                                        )
                                         val mediaUrl = withContext(Dispatchers.IO) { server.start() }
                                         dlnaHttpServer = server
                                         player.seekTo(selectedIndex, startPosition)
