@@ -23,6 +23,9 @@ class LocalMediaHttpRangeTest {
         listOf(
             "items=0-1",
             "bytes=abc-def",
+            "bytes=+1-2",
+            "bytes=1-+2",
+            "bytes=-+2",
             "bytes=10-5",
             "bytes=100-",
             "bytes=-0",
