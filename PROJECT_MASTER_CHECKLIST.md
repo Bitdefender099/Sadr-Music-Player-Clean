@@ -168,3 +168,15 @@ Never mark hardware-dependent playback, audio quality, codec negotiation, or rec
 - [x] Add JVM regression tests for invalid dynamics settings, EQ band values, bulk gain updates and direct property assignments.
 - [ ] Verify CI result for commits `f3e24615319000efa5d8dc4915d64410d0df3237`, `711d9d1a5fa1f108b10b749723875123e27b5c37`, `8520860326f21228a1409bbfacdca8a69afb1079` and `68d6f1765c7cd8c363b13e0a693daa8cfe169c39`.
 - [ ] Add end-to-end DSP signal tests for frequency response, clipping, channel isolation, parameter transitions and long-run stability.
+
+
+## DLNA network resampling follow-up (2026-12-02)
+- [x] Add a network-only stateful PCM resampler with fixed 48 kHz stereo PCM16 output.
+- [x] Preserve local PCM pass-through; do not alter local playback sample rate in the DLNA tap.
+- [x] Convert mono to dual-mono and reject multichannel input until an explicit downmix matrix is implemented.
+- [x] Add tests for 44.1 kHz conversion, decoder-buffer boundary continuity, reset and fixed WAV format.
+- [ ] Verify CI compilation and JVM tests for resampler commits `b9a249c017e880757d50e1a353acc8fb54eb8f4b`, `24b8ff86138c23b28377811a6e4871164c678150`, `ca0981befc78c260c51be2723fefa6856d72677e`, `abce563c8c49184e70c3f15e11712232328e7cd8`, `c9e4e3beae724ab1a9d6d371e63de4f818bd941e` and `9f535946425ae6a3e6519bb7e3e78a056d166287`.
+- [ ] Replace linear interpolation with a band-limited high-quality resampler and add frequency-response/alias-rejection tests.
+- [ ] Add end-of-stream final-frame draining and evaluate dither/noise shaping for 32-bit/float-to-16-bit conversion.
+- [ ] Measure allocations, CPU, startup latency and queue stability on Galaxy S20 FE.
+- [ ] Verify 16-bit/48 kHz stereo playback, DSP audibility and long-track stability on Sony BDV-E880.
