@@ -40,30 +40,46 @@ class ParametricEqAudioProcessor : AudioProcessor {
     @Volatile private var coefficients: Array<Coefficients> = emptyArray()
 
     @Volatile var enabled: Boolean = true
-    @Volatile var preampDb: Float = 0f
+
+    // Validate every public assignment, not only calls through update* methods.
+    @Volatile private var preampDbValue: Float = 0f
+    var preampDb: Float
+        get() = preampDbValue
+        set(value) { preampDbValue = (if (value.isFinite()) value else 0f).coerceIn(-18f, 6f) }
 
     // Optional dynamics stages run after the EQ.
     @Volatile var compressorEnabled: Boolean = false
-    @Volatile var compressorThresholdDb: Float = -18f
-    @Volatile var compressorRatio: Float = 2f
+    @Volatile private var compressorThresholdDbValue: Float = -18f
+    var compressorThresholdDb: Float
+        get() = compressorThresholdDbValue
+        set(value) { compressorThresholdDbValue = (if (value.isFinite()) value else -18f).coerceIn(-36f, 0f) }
+
+    @Volatile private var compressorRatioValue: Float = 2f
+    var compressorRatio: Float
+        get() = compressorRatioValue
+        set(value) { compressorRatioValue = (if (value.isFinite()) value else 2f).coerceIn(1f, 10f) }
+
     @Volatile var limiterEnabled: Boolean = true
-    @Volatile var limiterCeilingDb: Float = -1f
+    @Volatile private var limiterCeilingDbValue: Float = -1f
+    var limiterCeilingDb: Float
+        get() = limiterCeilingDbValue
+        set(value) { limiterCeilingDbValue = (if (value.isFinite()) value else -1f).coerceIn(-6f, 0f) }
     private var dynamicsEnvelope = DoubleArray(0)
     private var limiterEnvelope = DoubleArray(0)
     private var dynamicsSampleRate = 0
 
     fun updatePreampDb(value: Float) {
-        preampDb = (if (value.isFinite()) value else 0f).coerceIn(-18f, 6f)
+        preampDb = value
     }
 
     fun updateCompressor(thresholdDb: Float, ratio: Float, enabled: Boolean) {
-        compressorThresholdDb = (if (thresholdDb.isFinite()) thresholdDb else -18f).coerceIn(-36f, 0f)
-        compressorRatio = (if (ratio.isFinite()) ratio else 2f).coerceIn(1f, 10f)
+        compressorThresholdDb = thresholdDb
+        compressorRatio = ratio
         compressorEnabled = enabled
     }
 
     fun updateLimiter(ceilingDb: Float, enabled: Boolean) {
-        limiterCeilingDb = (if (ceilingDb.isFinite()) ceilingDb else -1f).coerceIn(-6f, 0f)
+        limiterCeilingDb = ceilingDb
         limiterEnabled = enabled
     }
 
