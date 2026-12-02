@@ -925,6 +925,8 @@ private fun SadrPlayer() {
                                         }
                                         dlnaHttpServer?.close()
                                         dlnaPcmTap.clearStream()
+                                        pausedByZeroVolume = false
+                                        dlnaPausedByZeroVolume = false
                                         dlnaPcmTap.streamingEnabled = true
                                         volumeBeforeDlna = player.volume
                                         player.volume = 0f
