@@ -77,11 +77,15 @@ The server handles HEAD capability probes separately from GET streaming. If the 
 
 - Local playback has an ExoPlayer DSP AudioProcessor path.
 - Processed DLNA is implemented in code using a PCM tap and live WAV HTTP server; it is **not yet physically verified** on the Sony BDV-E880.
-- The current tap preserves the decoder's sample rate. It does not yet guarantee conversion to 48 kHz, so high-rate source files may still be incompatible with the receiver.
+- The current tap preserves the decoder's sample rate. It does not yet guarantee conversion to 48 kHz, so high-rate source files may still be incompatible with the receiver. The tap now locks the PCM sample rate/channel count for each live WAV response; if Media3 reconfigures it mid-stream to a different format, the remote stream is failed and local PCM continues, because changing the WAV format under an already-sent header would corrupt the stream.
 - Live WAV sentinel handling, HTTP connection-close behavior, HEAD probing and disconnect cleanup need real-device validation.
-- DLNA seek/restart behavior, mid-track DSP changes, background playback, and network interruption recovery require further acceptance testing.
+- DLNA seek/restart behavior, same-format track transitions, mid-track DSP changes, background playback, and network interruption recovery require further acceptance testing. A sample-rate or channel-count change during a live response currently triggers safe remote-stream failure and local-audio recovery; it does not yet perform an automatic stop-and-restart with a new WAV header.
 - The Compose screen performs defensive cleanup on disposal: it disables the PCM tap, clears queued packets, closes its HTTP server, and restores local volume. This covers Activity recreation/removal while the playback service remains alive; abrupt process death can still prevent a receiver-side SOAP Stop.
 - The UI now exposes dedicated DLNA Pause/Resume controls mapped to AVTransport Pause/Play. The Stop control immediately disables the tap, clears the queue, closes the server and restores local volume, then sends AVTransport Stop best-effort so an unresponsive renderer cannot delay local audio recovery.
 - An Activity-side overflow monitor checks the tap independently of the HTTP worker. This covers the case where a slow renderer blocks the socket writer and prevents that worker from promptly observing queue overflow. On overflow, the UI stops the remote session best-effort and restores local playback. This is software-level recovery logic, not proof of receiver/network recovery on hardware.
 - A successful UPnP Play response is not evidence that the receiver rendered the expected processed audio.
 
+
+## Live WAV format-change guard (2026-12-02)
+
+The PCM tap snapshots the active sample rate and channel count when DLNA streaming is enabled. If the decoder later calls `configure()` with a different sample rate or channel count while that WAV response is active, the tap marks the remote stream failed, clears queued packets, and disables network tapping. It still passes the new PCM through to Android's local audio sink. This is intentionally conservative: a WAV response cannot safely change its format after its header has been sent. A JVM regression test verifies the failure flag and continued local PCM output. Automatic DLNA stop-and-restart at the new track/seek position remains future work; no hardware compatibility is claimed.
