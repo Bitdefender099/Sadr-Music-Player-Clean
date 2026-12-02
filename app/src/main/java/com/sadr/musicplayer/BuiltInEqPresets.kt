@@ -1,0 +1,92 @@
+package com.sadr.musicplayer
+
+/**
+ * Built-in equalizer starting points. Curves are intentionally conservative:
+ * they are starting suggestions, not universal corrections for every headphone.
+ */
+data class EqPreset(
+    val id: String,
+    val title: String,
+    val description: String,
+    val anchorsDb: List<Pair<Float, Float>>
+) {
+    fun gainAt(frequencyHz: Float): Float {
+        val f = frequencyHz.coerceAtLeast(20f)
+        if (f <= anchorsDb.first().first) return anchorsDb.first().second
+        if (f >= anchorsDb.last().first) return anchorsDb.last().second
+        val upper = anchorsDb.indexOfFirst { it.first >= f }.coerceAtLeast(1)
+        val (f0, g0) = anchorsDb[upper - 1]
+        val (f1, g1) = anchorsDb[upper]
+        val t = (kotlin.math.ln(f) - kotlin.math.ln(f0)) /
+            (kotlin.math.ln(f1) - kotlin.math.ln(f0))
+        return (g0 + (g1 - g0) * t).coerceIn(-6f, 6f)
+    }
+}
+
+object BuiltInEqPresets {
+    private fun curve(vararg points: Pair<Float, Float>) = points.toList()
+
+    val all: List<EqPreset> = listOf(
+        EqPreset("flat", "Flat / Neutral", "بدون تقویت یا تضعیف عمدی؛ مناسب برای شروع و مقایسه", curve(
+            20f to 0f, 60f to 0f, 120f to 0f, 250f to 0f, 500f to 0f,
+            1000f to 0f, 2500f to 0f, 5000f to 0f, 10000f to 0f, 20000f to 0f
+        )),
+        EqPreset("rock", "Rock", "کمی انرژی بیشتر در ضرب‌آهنگ و وضوح گیتار؛ با صدای ضبط‌شده هم فرق می‌کند", curve(
+            20f to 1.5f, 60f to 2f, 120f to 1.5f, 250f to 0f, 500f to -0.5f,
+            1000f to 0f, 2500f to 1f, 5000f to 1.5f, 10000f to 1f, 20000f to 0f
+        )),
+        EqPreset("pop", "Pop", "کمی برجستگی در بیس و وضوح وکال برای صدای پاپ", curve(
+            20f to 1f, 60f to 1.5f, 120f to 1f, 250f to 0f, 500f to 0f,
+            1000f to 0.5f, 2500f to 1f, 5000f to 1f, 10000f to 0.5f, 20000f to 0f
+        )),
+        EqPreset("jazz", "Jazz", "تغییر ملایم برای حفظ جزئیات سازها و گرمای صدا", curve(
+            20f to 1f, 60f to 1f, 120f to 0.5f, 250f to 0f, 500f to 0.5f,
+            1000f to 0.5f, 2500f to 0.5f, 5000f to 1f, 10000f to 1f, 20000f to 0.5f
+        )),
+        EqPreset("classical", "Classical", "متعادل و کم‌دستکاری؛ برای شنیدن طبیعی‌تر ارکستر و سازها", curve(
+            20f to 0.5f, 60f to 0.5f, 120f to 0f, 250f to 0f, 500f to 0f,
+            1000f to 0f, 2500f to 0.5f, 5000f to 0.5f, 10000f to 1f, 20000f to 0.5f
+        )),
+        EqPreset("hip_hop", "Hip-Hop", "بیس پررنگ‌تر؛ اگر صدا گل‌آلود شد مقدار بیس را کمتر کن", curve(
+            20f to 2f, 60f to 2.5f, 120f to 2f, 250f to 0.5f, 500f to -0.5f,
+            1000f to 0f, 2500f to 0.5f, 5000f to 0.5f, 10000f to 0f, 20000f to 0f
+        )),
+        EqPreset("electronic", "Electronic / EDM", "ضرب بیس و درخشش بالا کمی برجسته‌تر می‌شود", curve(
+            20f to 2f, 60f to 2f, 120f to 1f, 250f to -0.5f, 500f to -0.5f,
+            1000f to 0f, 2500f to 0.5f, 5000f to 1f, 10000f to 1.5f, 20000f to 1f
+        )),
+        EqPreset("acoustic", "Acoustic", "تأکید ملایم بر وضوح سیم‌ها و جزئیات سازهای آکوستیک", curve(
+            20f to 0f, 60f to 0f, 120f to 0f, 250f to 0f, 500f to 0.5f,
+            1000f to 0.5f, 2500f to 1f, 5000f to 1f, 10000f to 0.5f, 20000f to 0f
+        )),
+        EqPreset("vocal", "Vocal / Podcast", "کمی کاهش بمِ اضافی و برجستگی ملایم محدوده گفتار", curve(
+            20f to -1f, 60f to -1f, 120f to -0.5f, 250f to -0.5f, 500f to 0f,
+            1000f to 0.5f, 2500f to 1.5f, 5000f to 1f, 10000f to 0.5f, 20000f to 0f
+        )),
+        EqPreset("bass_boost", "Bass Boost", "افزایش کنترل‌شده بیس؛ ممکن است در بعضی هدفون‌ها جزئیات صدا را بپوشاند", curve(
+            20f to 2f, 60f to 3f, 120f to 2.5f, 250f to 1f, 500f to 0f,
+            1000f to 0f, 2500f to 0f, 5000f to 0f, 10000f to 0f, 20000f to 0f
+        )),
+        EqPreset("treble_clarity", "Treble Clarity", "کمی وضوح بیشتر در صداهای زیر؛ در صورت تیزی یا خستگی گوش استفاده نکن", curve(
+            20f to 0f, 60f to 0f, 120f to 0f, 250f to 0f, 500f to 0f,
+            1000f to 0f, 2500f to 0.5f, 5000f to 1f, 10000f to 1.5f, 20000f to 1f
+        )),
+        EqPreset("soft", "Lounge / Soft", "کاهش ملایم صداهای تیز برای شنیدن آرام‌تر", curve(
+            20f to 0.5f, 60f to 0.5f, 120f to 0f, 250f to 0f, 500f to 0f,
+            1000f to 0f, 2500f to -0.5f, 5000f to -1f, 10000f to -1f, 20000f to -1f
+        ))
+    )
+
+    fun find(id: String): EqPreset? = all.firstOrNull { it.id == id }
+
+    /**
+     * Applies only EQ gains. It intentionally does not alter routing, codecs,
+     * sample rate, crossfade, or other playback settings.
+     */
+    fun apply(preset: EqPreset, processor: ParametricEqAudioProcessor) {
+        val gains = (0 until processor.bandCount).map { index ->
+            preset.gainAt(processor.bandSettings(index).frequencyHz)
+        }
+        processor.setBandGains(gains)
+    }
+}
