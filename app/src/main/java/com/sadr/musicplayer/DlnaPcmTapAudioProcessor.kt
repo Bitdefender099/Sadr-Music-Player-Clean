@@ -28,7 +28,7 @@ class DlnaPcmTapAudioProcessor(
     private var inputFormat = AudioProcessor.AudioFormat.NOT_SET
     private var outputFormat = AudioProcessor.AudioFormat.NOT_SET
     private var outputBuffer: ByteBuffer = AudioProcessor.EMPTY_BUFFER
-    private var ended = false
+    @Volatile private var ended = false
 
     fun currentFormat(): PcmFormat? = format
 
@@ -42,7 +42,6 @@ class DlnaPcmTapAudioProcessor(
 
     fun finishStream() {
         ended = true
-        packets.offer(END_MARKER)
     }
 
     fun isStreamEnded(): Boolean = ended && packets.isEmpty()
@@ -119,15 +118,6 @@ class DlnaPcmTapAudioProcessor(
 
     override fun queueEndOfStream() {
         ended = true
-        if (streamingEnabled) {
-            try {
-                while (!closed.get() && streamingEnabled &&
-                    !packets.offer(END_MARKER, 250, TimeUnit.MILLISECONDS)
-                ) { /* wait for the network reader to make room */ }
-            } catch (interrupted: InterruptedException) {
-                Thread.currentThread().interrupt()
-            }
-        }
     }
 
     override fun getOutput(): ByteBuffer {
@@ -156,7 +146,4 @@ class DlnaPcmTapAudioProcessor(
         packets.clear()
     }
 
-    companion object {
-        internal val END_MARKER = ByteArray(0)
-    }
 }
