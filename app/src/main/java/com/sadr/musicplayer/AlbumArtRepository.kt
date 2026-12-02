@@ -92,23 +92,36 @@ internal object AlbumArtRepository {
         }
     }
 
+    suspend fun lookupArtist(trackTitle: String?, fileName: String): String? =
+        withContext(Dispatchers.IO) {
+            val title = trackTitle?.trim()?.takeIf { it.isNotBlank() }
+                ?: fileName.substringBeforeLast('.').trim()
+            if (title.isBlank()) return@withContext null
+            findRecordingArtist(title)
+        }
+
+    private fun findRecordingArtist(title: String): String? {
+        if (!waitForMusicBrainzSlot()) return null
+        val query = "recording:\"" + escapeMusicBrainz(title) + "\""
+        val endpoint = "https://musicbrainz.org/ws/2/recording/?query=" +
+            Uri.encode(query) + "&fmt=json&limit=1"
+        val json = httpGet(endpoint, "application/json") ?: return null
+        return runCatching {
+            val recordings = JSONObject(String(json, Charsets.UTF_8)).optJSONArray("recordings")
+            val credit = recordings?.optJSONObject(0)?.optJSONArray("artist-credit")
+            (0 until (credit?.length() ?: 0)).firstNotNullOfOrNull { index ->
+                credit?.optJSONObject(index)?.optString("name")?.takeIf { it.isNotBlank() }
+            }
+        }.getOrNull()
+    }
+
     private fun findReleaseId(album: String, artist: String): String? {
+        if (!waitForMusicBrainzSlot()) return null
         val query = buildString {
             append("release:\"").append(escapeMusicBrainz(album)).append("\"")
             if (artist.isNotBlank()) {
                 append(" AND artist:\"").append(escapeMusicBrainz(artist)).append("\"")
             }
-        }
-        // MusicBrainz asks clients to keep requests at or below one per second.
-        try {
-            synchronized(this) {
-                val waitMs = 1_100L - (System.currentTimeMillis() - lastMusicBrainzRequestAt)
-                if (waitMs > 0L) Thread.sleep(waitMs)
-                lastMusicBrainzRequestAt = System.currentTimeMillis()
-            }
-        } catch (_: InterruptedException) {
-            Thread.currentThread().interrupt()
-            return null
         }
         val endpoint = "https://musicbrainz.org/ws/2/release/?query=" +
             Uri.encode(query) + "&fmt=json&limit=1"
@@ -117,6 +130,20 @@ internal object AlbumArtRepository {
             val releases = JSONObject(String(json, Charsets.UTF_8)).optJSONArray("releases")
             releases?.optJSONObject(0)?.optString("id")?.takeIf { it.isNotBlank() }
         }.getOrNull()
+    }
+
+    private fun waitForMusicBrainzSlot(): Boolean {
+        return try {
+            synchronized(this) {
+                val waitMs = 1_100L - (System.currentTimeMillis() - lastMusicBrainzRequestAt)
+                if (waitMs > 0L) Thread.sleep(waitMs)
+                lastMusicBrainzRequestAt = System.currentTimeMillis()
+            }
+            true
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            false
+        }
     }
 
     private fun downloadCover(releaseId: String): ByteArray? {
