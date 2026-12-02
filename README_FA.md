@@ -1,4 +1,7 @@
 # Nova AI
+
+**گزارش کامل خواسته‌ها و وضعیت پروژه:** [فهرست تاریخچه و نیازمندی‌ها](PROJECT_FULL_HISTORY_AND_STATUS_FA.md) | [چک‌لیست اجرایی](PROJECT_MASTER_CHECKLIST.md)
+
 **Smart Music & DLNA Player**
 
 ## وضعیت توسعه
