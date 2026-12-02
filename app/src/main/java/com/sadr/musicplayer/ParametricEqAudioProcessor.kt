@@ -53,27 +53,29 @@ class ParametricEqAudioProcessor : AudioProcessor {
     private var dynamicsSampleRate = 0
 
     fun updatePreampDb(value: Float) {
-        preampDb = value.coerceIn(-18f, 6f)
+        preampDb = (if (value.isFinite()) value else 0f).coerceIn(-18f, 6f)
     }
 
     fun updateCompressor(thresholdDb: Float, ratio: Float, enabled: Boolean) {
-        compressorThresholdDb = thresholdDb.coerceIn(-36f, 0f)
-        compressorRatio = ratio.coerceIn(1f, 10f)
+        compressorThresholdDb = (if (thresholdDb.isFinite()) thresholdDb else -18f).coerceIn(-36f, 0f)
+        compressorRatio = (if (ratio.isFinite()) ratio else 2f).coerceIn(1f, 10f)
         compressorEnabled = enabled
     }
 
     fun updateLimiter(ceilingDb: Float, enabled: Boolean) {
-        limiterCeilingDb = ceilingDb.coerceIn(-6f, 0f)
+        limiterCeilingDb = (if (ceilingDb.isFinite()) ceilingDb else -1f).coerceIn(-6f, 0f)
         limiterEnabled = enabled
     }
 
     private fun processDynamics(input: Double, channel: Int): Double {
-        val absInput = kotlin.math.abs(input)
+        // Never allow a malformed decoder sample to poison filter/envelope state.
+        val safeInput = if (input.isFinite()) input else 0.0
+        val absInput = kotlin.math.abs(safeInput)
         val rate = dynamicsSampleRate.coerceAtLeast(8000)
         val release = exp(-1.0 / (rate * 0.080))
         val compEnv = maxOf(absInput, dynamicsEnvelope[channel] * release)
         dynamicsEnvelope[channel] = compEnv
-        var value = input
+        var value = safeInput
         if (compressorEnabled && compEnv > 0.0) {
             val threshold = 10.0.pow(compressorThresholdDb.toDouble() / 20.0)
             if (compEnv > threshold) {
@@ -88,7 +90,7 @@ class ParametricEqAudioProcessor : AudioProcessor {
             limiterEnvelope[channel] = peak
             if (peak > ceiling && peak > 0.0) value *= ceiling / peak
         }
-        return value
+        return if (value.isFinite()) value else 0.0
     }
     val bandCount: Int get() = settings.size
 
@@ -99,7 +101,9 @@ class ParametricEqAudioProcessor : AudioProcessor {
     fun setBandGains(gainsDb: List<Float>) {
         require(gainsDb.size == settings.size) { "Expected ${settings.size} EQ gains" }
         settings = Array(settings.size) { index ->
-            settings[index].copy(gainDb = gainsDb[index].coerceIn(-12f, 12f))
+            settings[index].copy(
+                gainDb = (if (gainsDb[index].isFinite()) gainsDb[index] else 0f).coerceIn(-12f, 12f)
+            )
         }
         rebuildCoefficients()
     }
@@ -109,10 +113,12 @@ class ParametricEqAudioProcessor : AudioProcessor {
         require(index in settings.indices)
         val nyquistLimit = if (sampleRate > 0) sampleRate * 0.49f else 20000f
         val updated = settings.copyOf()
+        val previous = settings[index]
         updated[index] = EqBandSettings(
-            frequencyHz = frequencyHz.coerceIn(20f, nyquistLimit.coerceAtLeast(20f)),
-            gainDb = gainDb.coerceIn(-12f, 12f),
-            q = q.coerceIn(0.1f, 10f)
+            frequencyHz = (if (frequencyHz.isFinite()) frequencyHz else previous.frequencyHz)
+                .coerceIn(20f, nyquistLimit.coerceAtLeast(20f)),
+            gainDb = (if (gainDb.isFinite()) gainDb else 0f).coerceIn(-12f, 12f),
+            q = (if (q.isFinite()) q else previous.q).coerceIn(0.1f, 10f)
         )
         settings = updated
         rebuildCoefficients()
@@ -177,7 +183,8 @@ class ParametricEqAudioProcessor : AudioProcessor {
             }
         } else {
             while (inputBuffer.remaining() >= 4) {
-                val sample = inputBuffer.float.toDouble()
+                val rawSample = inputBuffer.float.toDouble()
+                val sample = if (rawSample.isFinite()) rawSample else 0.0
                 val channel = ((output.position() / 4) % channelCount)
                 var value = sample * inputGain
                 for (band in 0 until bands) {
