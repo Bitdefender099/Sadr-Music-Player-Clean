@@ -45,6 +45,7 @@ class LocalMediaHttpRangeTest {
         assertEquals("application/octet-stream", sanitizeMediaMimeType("audio/mpeg\\r\\nX-Evil: yes"))
         assertEquals("application/octet-stream", sanitizeMediaMimeType("audio/mpeg; charset=utf-8"))
         assertEquals("application/octet-stream", sanitizeMediaMimeType("audio/\\u0000mpeg"))
+        assertEquals("application/octet-stream", sanitizeMediaMimeType("a".repeat(128) + "/mpeg"))
     }
 
 }
