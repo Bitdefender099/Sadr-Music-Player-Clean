@@ -967,6 +967,8 @@ private fun SadrPlayer(
                     }
                 }
 
+                WifiDirectDiscoveryPanel(uiLanguage)
+
                 Box(
                     Modifier
                         .fillMaxWidth()
@@ -2263,4 +2265,131 @@ private fun sliderToFrequency(value: Float): Float {
 private fun formatFrequency(frequencyHz: Float): String {
     return if (frequencyHz >= 1000f) String.format("%.2f kHz", frequencyHz / 1000f)
     else String.format("%.0f Hz", frequencyHz)
+}
+
+
+@Composable
+private fun WifiDirectDiscoveryPanel(uiLanguage: String) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val manager = remember(context) {
+        context.getSystemService(Context.WIFI_P2P_SERVICE) as? android.net.wifi.p2p.WifiP2pManager
+    }
+    val channel = remember(manager) {
+        manager?.initialize(context, context.mainLooper, null)
+    }
+    var peers by remember { mutableStateOf<List<String>>(emptyList()) }
+    var status by remember { mutableStateOf("") }
+    val permission = if (android.os.Build.VERSION.SDK_INT >= 33) {
+        android.Manifest.permission.NEARBY_WIFI_DEVICES
+    } else {
+        android.Manifest.permission.ACCESS_FINE_LOCATION
+    }
+
+    DisposableEffect(manager, channel) {
+        if (manager == null || channel == null) {
+            onDispose { }
+        } else {
+            val receiver = object : android.content.BroadcastReceiver() {
+                override fun onReceive(receiverContext: Context, intent: android.content.Intent) {
+                    if (intent.action == android.net.wifi.p2p.WifiP2pManager.WIFI_P2P_PEERS_CHANGED_ACTION) {
+                        runCatching {
+                            manager.requestPeers(channel) { list ->
+                                peers = list.deviceList.map { device ->
+                                    val state = when (device.status) {
+                                        android.net.wifi.p2p.WifiP2pDevice.AVAILABLE -> "Available"
+                                        android.net.wifi.p2p.WifiP2pDevice.INVITED -> "Invited"
+                                        android.net.wifi.p2p.WifiP2pDevice.CONNECTED -> "Connected"
+                                        android.net.wifi.p2p.WifiP2pDevice.FAILED -> "Failed"
+                                        else -> "Unavailable"
+                                    }
+                                    "${device.deviceName.ifBlank { device.deviceAddress }} • $state"
+                                }
+                                if (peers.isEmpty()) {
+                                    status = if (uiLanguage == "fa") "دستگاهی پیدا نشد" else "No Wi-Fi Direct peers found"
+                                }
+                            }
+                        }.onFailure {
+                            status = it.message ?: "Unable to read Wi-Fi Direct peers"
+                        }
+                    }
+                }
+            }
+            val filter = android.content.IntentFilter(
+                android.net.wifi.p2p.WifiP2pManager.WIFI_P2P_PEERS_CHANGED_ACTION
+            )
+            if (android.os.Build.VERSION.SDK_INT >= 33) {
+                context.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
+            } else {
+                @Suppress("DEPRECATION")
+                context.registerReceiver(receiver, filter)
+            }
+            onDispose {
+                runCatching { context.unregisterReceiver(receiver) }
+            }
+        }
+    }
+
+    val startDiscovery: () -> Unit = {
+        if (manager == null || channel == null) {
+            status = if (uiLanguage == "fa") "این گوشی از Wi-Fi Direct پشتیبانی نمی‌کند" else "Wi-Fi Direct is unavailable on this phone"
+        } else {
+            runCatching {
+                manager.discoverPeers(channel, object : android.net.wifi.p2p.WifiP2pManager.ActionListener {
+                    override fun onSuccess() {
+                        status = if (uiLanguage == "fa") "جست‌وجوی دستگاه‌های Wi-Fi Direct آغاز شد" else "Wi-Fi Direct discovery started"
+                    }
+
+                    override fun onFailure(reason: Int) {
+                        status = (if (uiLanguage == "fa") "شروع جست‌وجو ناموفق بود، کد: " else "Discovery failed, code: ") + reason
+                    }
+                })
+            }.onFailure {
+                status = it.message ?: "Wi-Fi Direct discovery failed"
+            }
+        }
+    }
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) startDiscovery()
+        else status = if (uiLanguage == "fa") "مجوز دستگاه‌های نزدیک داده نشد" else "Nearby devices permission denied"
+    }
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        OutlinedButton(onClick = {
+            if (context.checkSelfPermission(permission) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                startDiscovery()
+            } else {
+                permissionLauncher.launch(permission)
+            }
+        }) {
+            Text(
+                when (uiLanguage) {
+                    "fa" -> "جست‌وجوی Wi-Fi Direct"
+                    "ru" -> "Поиск Wi-Fi Direct"
+                    "ar" -> "البحث عن Wi-Fi Direct"
+                    else -> "Scan Wi-Fi Direct"
+                }
+            )
+        }
+        if (status.isNotBlank()) {
+            Text(status, color = Color(0xFFB9C1D3), fontSize = 11.sp)
+        }
+        peers.forEach { peer ->
+            Text(peer, color = Color.White, fontSize = 12.sp)
+        }
+        Text(
+            when (uiLanguage) {
+                "fa" -> "Wi-Fi Direct فقط دستگاه‌های همتا را پیدا می‌کند؛ برای پخش صدا، دستگاه مقصد باید پروتکل دریافت سازگار داشته باشد."
+                "ru" -> "Wi-Fi Direct находит устройства; для передачи звука приёмнику нужен совместимый аудиопротокол."
+                "ar" -> "يعثر Wi-Fi Direct على الأجهزة فقط؛ يحتاج تشغيل الصوت إلى بروتوكول استقبال متوافق."
+                else -> "Wi-Fi Direct discovers peers only. Audio playback still requires a compatible receiver protocol."
+            },
+            color = Color(0xFF8F9AAF),
+            fontSize = 10.sp
+        )
+    }
 }
