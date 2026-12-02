@@ -245,3 +245,18 @@ Never mark hardware-dependent playback, audio quality, codec negotiation, or rec
 - [~] Guard LocalMediaHttpServer start/close against the old accept thread racing an immediate restart; wait for worker exit and refuse restart while it remains alive.
 - [ ] Verify current main compilation and full JVM test suite in GitHub Actions. Latest changes are committed but no CI result is confirmed yet.
 - [ ] Exercise local-file HTTP handoff, restart behavior and byte-range requests against the Sony BDV-E880 or another real DLNA renderer.
+
+
+## Playback, discovery and capability-reporting hardening (2026-12-02)
+
+- [~] Align SSDP discovery interface selection with the LAN-first policy used by DLNA HTTP servers; exclude VPN and cellular tunnel interfaces and prefer Wi-Fi/Ethernet.
+- [~] Validate SSDP renderer description URLs as HTTP(S), require a host, reject embedded credentials, and cap the number of discovered locations.
+- [~] Bound renderer description and SOAP XML response reads to 1 MiB and disable automatic HTTP redirects during device-description/control requests.
+- [~] Remove the synthetic audio-route capability score. The UI now distinguishes Android-reported format metadata from an active negotiated format or measured acoustic quality.
+- [~] Add tests for safe SSDP URL validation and honest audio-route evidence wording.
+- [~] Make MediaSessionService teardown release the DLNA tap, media session and ExoPlayer independently so one cleanup failure does not block the rest.
+- [~] On Media3 playback/decoder error during DLNA, invalidate the remote session, close the stream, restore local volume immediately and send best-effort SOAP Stop.
+- [ ] Verify current main compilation and full JVM test suite in GitHub Actions; current HEAD has not yet been confirmed by a completed run.
+- [ ] Verify Cast media handoff and DSP behavior on actual Chromecast hardware; current Cast SDK integration provides route selection/session setup only.
+- [ ] Verify Bluetooth negotiated codec reporting on supported physical devices; no codec is inferred from device brand/model.
+- [ ] Verify local-file and processed-PCM DLNA playback, pause/resume/seek/track transitions and long-run reconnect behavior on Sony BDV-E880.
