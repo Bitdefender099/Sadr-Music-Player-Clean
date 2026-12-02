@@ -125,7 +125,7 @@ class DlnaPcmHttpServer(
             "Content-Type: audio/wav\r\n" +
             "Connection: close\r\n" +
             "transferMode.dlna.org: Streaming\r\n" +
-            "contentFeatures.dlna.org: DLNA.ORG_OP=00;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000\r\n\r\n"
+            "contentFeatures.dlna.org: DLNA.ORG_OP=00;DLNA.ORG_CI=1;DLNA.ORG_FLAGS=01700000000000000000000000000000\r\n\r\n"
         output.write(headers.toByteArray(Charsets.US_ASCII))
         output.flush()
         output.write(wavHeader(format.sampleRate, format.channelCount, -1L))
