@@ -163,7 +163,8 @@ Never mark hardware-dependent playback, audio quality, codec negotiation, or rec
 
 ## DSP robustness follow-up (2026-12-02)
 - [x] Guard preamp, compressor, limiter and EQ band updates against NaN/Infinity values.
+- [x] Sanitize direct assignments to public preamp/compressor/limiter properties, not only update-method calls.
 - [x] Replace non-finite float decoder samples with silence before they enter the EQ/dynamics state.
-- [x] Add JVM regression tests for invalid dynamics settings, EQ band values and bulk gain updates.
-- [ ] Verify CI result for commits `f3e24615319000efa5d8dc4915d64410d0df3237` and `711d9d1a5fa1f108b10b749723875123e27b5c37`.
+- [x] Add JVM regression tests for invalid dynamics settings, EQ band values, bulk gain updates and direct property assignments.
+- [ ] Verify CI result for commits `f3e24615319000efa5d8dc4915d64410d0df3237`, `711d9d1a5fa1f108b10b749723875123e27b5c37`, `8520860326f21228a1409bbfacdca8a69afb1079` and `68d6f1765c7cd8c363b13e0a693daa8cfe169c39`.
 - [ ] Add end-to-end DSP signal tests for frequency response, clipping, channel isolation, parameter transitions and long-run stability.
