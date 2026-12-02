@@ -39,7 +39,7 @@ internal class DlnaPcmResampler {
     // Keep the most recently built phase table across stream resets. A new
     // playback session commonly uses the same decoder rate, so rebuilding
     // 32 x 1024 FIR coefficients on the audio thread is unnecessary.
-    private var coefficients: Array<FloatArray>? = null
+    private var coefficients: FloatArray? = null
     private var coefficientSampleRate = 0
     private var step = 1.0
 
@@ -178,7 +178,8 @@ internal class DlnaPcmResampler {
         val center = floor(sourcePosition).toLong()
         val fraction = sourcePosition - center
         val phase = (fraction * PHASES).toInt().coerceIn(0, PHASES - 1)
-        val phaseCoefficients = coefficients!![phase]
+        val phaseOffset = phase * TAPS
+        val phaseCoefficients = coefficients!!
         var left = 0.0
         var right = 0.0
 
@@ -202,7 +203,7 @@ internal class DlnaPcmResampler {
                     sampleRight = ringRight[slot]
                 }
             }
-            val coefficient = phaseCoefficients[tap].toDouble()
+            val coefficient = phaseCoefficients[phaseOffset + tap].toDouble()
             left += sampleLeft * coefficient
             right += sampleRight * coefficient
         }
@@ -216,12 +217,15 @@ internal class DlnaPcmResampler {
         nextOutputFrame++
     }
 
-    private fun buildCoefficients(inputRate: Int): Array<FloatArray> {
+    private fun buildCoefficients(inputRate: Int): FloatArray {
+        // A flat table avoids 1,024 small arrays and improves coefficient locality
+        // in the per-output-frame FIR loop.
+        val table = FloatArray(PHASES * TAPS)
         // Nyquist is 0.5 cycles/input-sample. Scale it by the output/input ratio.
         val cutoff = minOf(1.0, OUTPUT_SAMPLE_RATE.toDouble() / inputRate) * 0.5 * 0.94
-        return Array(PHASES) { phase ->
+        for (phase in 0 until PHASES) {
             val fraction = phase.toDouble() / PHASES
-            val values = FloatArray(TAPS)
+            val phaseOffset = phase * TAPS
             var sum = 0.0
             for (tap in 0 until TAPS) {
                 val offset = tap - HALF_TAPS + 1
@@ -233,14 +237,17 @@ internal class DlnaPcmResampler {
                 val sinc = if (kotlin.math.abs(x) < 1e-12) 1.0
                     else sin(PI * x) / (PI * x)
                 val coefficient = 2.0 * cutoff * sinc * window
-                values[tap] = coefficient.toFloat()
+                table[phaseOffset + tap] = coefficient.toFloat()
                 sum += coefficient
             }
             if (sum != 0.0) {
-                for (tap in values.indices) values[tap] = (values[tap] / sum).toFloat()
+                for (tap in 0 until TAPS) {
+                    val index = phaseOffset + tap
+                    table[index] = (table[index] / sum).toFloat()
+                }
             }
-            values
         }
+        return table
     }
 
     private fun finiteSample(value: Float): Float =
