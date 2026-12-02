@@ -116,6 +116,10 @@ class DlnaPcmHttpServer(
                     headersTerminated = true
                     break
                 }
+                if (!isValidDlnaRequestHeader(line)) {
+                    writeError(client, 400, "Malformed Request Header")
+                    return StreamResult.CONTINUE
+                }
             }
         } catch (_: HttpLineTooLongException) {
             writeError(client, 431, "Request Header Fields Too Large")
@@ -285,6 +289,20 @@ private fun BufferedInputStream.readLineAscii(maxBytes: Int): String? {
         bytes.add(value.toByte())
     }
     return String(bytes.toByteArray(), Charsets.US_ASCII)
+}
+
+
+/** Reject obsolete folded headers and malformed field names before serving media. */
+internal fun isValidDlnaRequestHeader(line: String): Boolean {
+    if (line.isEmpty() || line.first() == ' ' || line.first() == '\t') return false
+    val colon = line.indexOf(':')
+    if (colon <= 0) return false
+    val name = line.substring(0, colon)
+    return name.all { character ->
+        val code = character.code
+        code in 65..90 || code in 97..122 || code in 48..57 ||
+            character in "!#$%&'*+-.^_|~" || code == 96
+    }
 }
 
 /** Strict HTTP/1.x request-line parser for the single-resource DLNA PCM endpoint. */
