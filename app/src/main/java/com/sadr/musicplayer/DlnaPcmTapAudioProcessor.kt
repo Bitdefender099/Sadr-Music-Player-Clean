@@ -68,6 +68,7 @@ class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor {
      */
     fun discardQueuedPackets() {
         packets.clear()
+        streamEnded = false
         // A seek or track boundary must not let pre-boundary FIR history colour
         // the first samples produced from the new playback position.
         resamplerResetRequested.set(true)
