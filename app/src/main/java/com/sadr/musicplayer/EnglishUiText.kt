@@ -119,5 +119,5 @@ internal val englishUiText: Map<String, String> = mapOf(
     "خاموش" to "Off",
     "همیشه تصویر جلد داخل فایل در اولویت است؛ جست‌وجوی آنلاین اختیاری است." to "Embedded covers are always preferred. Online lookup is optional.",
     "شناسایی آنلاین هنرمند" to "Online artist matching",
-    "فقط عنوان آهنگ برای تطبیق به MusicBrainz ارسال می‌شود." to "Only the track title is sent to MusicBrainz for a possible artist match."
+    "عنوان آهنگ یا نام فایل فقط برای تطبیق به MusicBrainz ارسال می‌شود." to "Only the track title or file name is sent to MusicBrainz for a possible artist match."
 )
