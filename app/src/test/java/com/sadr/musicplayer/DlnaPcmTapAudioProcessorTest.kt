@@ -62,6 +62,32 @@ class DlnaPcmTapAudioProcessorTest {
     }
 
     @Test
+    fun restartingDlnaStreamResetsResamplerOnNextAudioBuffer() {
+        val tap = configuredTap()
+
+        fun input(first: Short, second: Short) = ByteBuffer.allocateDirect(8)
+            .order(ByteOrder.nativeOrder())
+            .putShort(first).putShort(first)
+            .putShort(second).putShort(second)
+            .apply { flip() }
+
+        tap.queueInput(input(1_000, 2_000))
+        val firstPacket = ByteBuffer.wrap(tap.takePacket(0)!!).order(ByteOrder.LITTLE_ENDIAN)
+        assertEquals(1_000.toShort(), firstPacket.short)
+        assertEquals(1_000.toShort(), firstPacket.short)
+
+        // Simulate UI/lifecycle control toggling the network stream off and on.
+        // The resampler must reset when the audio thread next processes a buffer.
+        tap.streamingEnabled = false
+        tap.streamingEnabled = true
+        tap.queueInput(input(7_000, 8_000))
+
+        val restartedPacket = ByteBuffer.wrap(tap.takePacket(0)!!).order(ByteOrder.LITTLE_ENDIAN)
+        assertEquals(7_000.toShort(), restartedPacket.short)
+        assertEquals(7_000.toShort(), restartedPacket.short)
+    }
+
+    @Test
     fun localAudioPassesThroughWhenDlnaTapIsDisabled() {
         val tap = configuredTap()
         tap.streamingEnabled = false
