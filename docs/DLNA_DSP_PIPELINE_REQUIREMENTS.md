@@ -134,3 +134,14 @@ The resampler tracks input and output frame counts per source-rate segment. When
 - This is allocation reduction, not yet a measured CPU or garbage-collection benchmark. Device profiling and Sony playback validation remain outstanding.
 
 - Follow-up CI verification completed: run 88 passed the 10-rate exact-output-allocation regression test, and run 91 passed the reusable stereo scratch-buffer regression test along with the project unit suite. See [run 88](https://github.com/Bitdefender099/Sadr-Music-Player-Clean/actions/runs/46933830292) and [run 91](https://github.com/Bitdefender099/Sadr-Music-Player-Clean/actions/runs/46933872821).
+
+
+## Batched audio-engine hardening (2026-12-02)
+
+The current network-only resampler is a 32-tap, 1024-phase windowed-sinc FIR that emits fixed 48 kHz stereo PCM16 little-endian. Its coefficient table is now a single contiguous array rather than 1,024 separate phase arrays. The PCM tap converts large decoder callbacks in bounded 2,048-frame chunks using a reusable stereo scratch array. A regression test compares chunked output with a single-pass FIR reference and another verifies that the local playback copy is byte-for-byte identical for a 100,000-frame decoder buffer.
+
+Seeking and same-format track changes clear queued remote packets and now also request an audio-thread FIR reset. This prevents old pre-seek filter history from affecting the first samples after the seek. The request is atomic; the resampler itself remains confined to the Media3 audio-processing thread.
+
+The shared DSP processor also reuses its direct output buffer only after the previous output has been consumed. If the previous output is still pending, it allocates a separate buffer rather than overwriting memory owned by the downstream sink. Flush releases the reusable-buffer reference. A zero-processing path copies PCM bytes unchanged when all DSP stages are inactive. New tests cover buffer lifecycle, all 64 active EQ bands, stereo symmetry, and disabled-DSP PCM preservation.
+
+These changes are committed, but the latest GitHub Actions run visible at the time of this update remains run 144 on an earlier commit. The new source and tests are therefore **not yet CI-verified**. No performance benchmark or Sony BDV-E880 hardware validation is claimed.
