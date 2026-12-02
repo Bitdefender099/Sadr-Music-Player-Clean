@@ -424,6 +424,9 @@ private fun SadrPlayer(
     var dlnaRemotePaused by remember { mutableStateOf(false) }
     var dlnaPausedByZeroVolume by remember { mutableStateOf(false) }
     var dlnaSearching by remember { mutableStateOf(false) }
+    // Each remote playback attempt owns a generation. Late callbacks from an older
+    // HTTP session must never tear down a newer session or restore its volume.
+    var dlnaSessionGeneration by remember { mutableLongStateOf(0L) }
     val coroutineScope = rememberCoroutineScope()
     var dspSettingsLoaded by remember { mutableStateOf(false) }
 
@@ -603,6 +606,7 @@ private fun SadrPlayer(
         while (dlnaStreaming || dlnaPlaybackActive) {
             if (dlnaPcmTap.hasOverflowed()) {
                 val renderer = dlnaSelectedRenderer
+                dlnaSessionGeneration++
                 dlnaPlaybackActive = false
                 dlnaRemotePaused = false
                 dlnaStreaming = false
@@ -1265,6 +1269,7 @@ private fun SadrPlayer(
                             pausedByZeroVolume = false
                             dlnaPausedByZeroVolume = false
                             if (dlnaPlaybackActive) {
+                                dlnaSessionGeneration++
                                 dlnaSelectedRenderer?.let { renderer ->
                                     coroutineScope.launch { runCatching { DlnaDiscovery.stop(renderer) } }
                                 }
@@ -1485,6 +1490,7 @@ private fun SadrPlayer(
                             val track = songs.getOrNull(selectedIndex)
                             if (renderer != null && track != null) {
                                 dlnaStreaming = true
+                                val sessionId = ++dlnaSessionGeneration
                                 coroutineScope.launch {
                                     val streamCompleted = java.util.concurrent.atomic.AtomicBoolean(false)
                                     runCatching {
@@ -1525,6 +1531,7 @@ private fun SadrPlayer(
                                                 // Mark completion before posting UI work to avoid a short-track startup race.
                                                 streamCompleted.set(true)
                                                 coroutineScope.launch {
+                                                    if (dlnaSessionGeneration != sessionId) return@launch
                                                     dlnaPcmTap.streamingEnabled = false
                                                     dlnaPcmTap.clearStream()
                                                     dlnaPlaybackActive = false
@@ -1537,6 +1544,7 @@ private fun SadrPlayer(
                                                 // A disconnected renderer must not leave the PCM producer blocked or the phone muted.
                                                 streamCompleted.set(true)
                                                 coroutineScope.launch {
+                                                    if (dlnaSessionGeneration != sessionId) return@launch
                                                     dlnaPcmTap.streamingEnabled = false
                                                     dlnaPcmTap.clearStream()
                                                     dlnaPlaybackActive = false
@@ -1547,27 +1555,31 @@ private fun SadrPlayer(
                                             }
                                         )
                                         val mediaUrl = withContext(Dispatchers.IO) { server.start() }
+                                        check(dlnaSessionGeneration == sessionId) { "DLNA session cancelled" }
                                         dlnaHttpServer = server
                                         player.seekTo(selectedIndex, startPosition)
                                         player.play()
                                         delay(700)
+                                        check(dlnaSessionGeneration == sessionId) { "DLNA session cancelled" }
                                         val title = track.name.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
                                         val metadata = """<DIDL-Lite xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/"><item id="0" parentID="0" restricted="1"><dc:title>$title</dc:title><upnp:class>object.item.audioItem.musicTrack</upnp:class><res protocolInfo="http-get:*:$wavMime:*">$mediaUrl</res></item></DIDL-Lite>"""
                                         DlnaDiscovery.setAvTransportUri(renderer, mediaUrl, metadata)
                                         DlnaDiscovery.play(renderer)
                                     }.onSuccess {
-                                        if (!streamCompleted.get()) {
+                                        if (!streamCompleted.get() && dlnaSessionGeneration == sessionId) {
                                             dlnaPlaybackActive = true
                                             dlnaPausedByZeroVolume = false
                                             dlnaStatus = tx("صدای پردازش‌شده برای ${renderer.friendlyName} ارسال شد. سازگاری WAV زنده باید روی گیرنده بررسی شود.")
                                         }
                                     }.onFailure { error ->
-                                        dlnaPcmTap.streamingEnabled = false
-                                        dlnaPcmTap.clearStream()
-                                        dlnaHttpServer?.close()
-                                        dlnaHttpServer = null
-                                        player.volume = volumeBeforeDlna
-                                        dlnaStatus = tx("خطای پخش پردازش‌شده DLNA: ${error.message}")
+                                        if (dlnaSessionGeneration == sessionId) {
+                                            dlnaPcmTap.streamingEnabled = false
+                                            dlnaPcmTap.clearStream()
+                                            dlnaHttpServer?.close()
+                                            dlnaHttpServer = null
+                                            player.volume = volumeBeforeDlna
+                                            dlnaStatus = tx("خطای پخش پردازش‌شده DLNA: ${error.message}")
+                                        }
                                     }
                                     dlnaStreaming = false
                                 }
@@ -1602,6 +1614,8 @@ private fun SadrPlayer(
                         OutlinedButton(
                             onClick = {
                                 val renderer = dlnaSelectedRenderer
+                                // Invalidate callbacks before restoring local audio.
+                                dlnaSessionGeneration++
                                 // Restore local audio immediately; SOAP Stop is best-effort.
                                 dlnaPlaybackActive = false
                                 dlnaRemotePaused = false
