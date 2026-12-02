@@ -299,8 +299,15 @@ private fun BufferedInputStream.readLineAscii(): String? {
     while (true) {
         val value = read()
         if (value < 0) return if (bytes.isEmpty()) null else String(bytes.toByteArray(), Charsets.US_ASCII)
+        if (value == 13) {
+            // A carriage return is valid only as the first half of CRLF.
+            if (read() != 10) return null
+            break
+        }
         if (value == 10) break
-        if (value != 13) bytes.add(value.toByte())
+        if (value < 32 && value != 9) return null
+        if (value > 126) return null
+        bytes.add(value.toByte())
         if (bytes.size > 8192) return null
     }
     return String(bytes.toByteArray(), Charsets.US_ASCII)
