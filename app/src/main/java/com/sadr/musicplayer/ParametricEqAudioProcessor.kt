@@ -190,6 +190,7 @@ class ParametricEqAudioProcessor : AudioProcessor {
             while (inputBuffer.remaining() >= 2) {
                 val sample = inputBuffer.short.toDouble() / 32768.0
                 val channel = ((output.position() / 2) % channelCount)
+                // One gain step per complete frame for both PCM16 and float.
                 if (channel == 0) currentPreampGain += (targetPreampGain - currentPreampGain) * gainStep
                 var value = sample * currentPreampGain
                 for (band in 0 until bands) {
