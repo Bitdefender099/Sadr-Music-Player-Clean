@@ -411,8 +411,9 @@ class ParametricEqAudioProcessorTest {
         val output = processor.getOutput().order(ByteOrder.nativeOrder())
         val left = output.float
         val right = output.float
-        assertTrue("Float limiter must cap the louder channel", left in 0.500f..0.501f)
-        assertTrue("Float limiter must apply the same gain to the quieter channel", right in 0.055f..0.056f)
+        // -6 dBFS is approximately 0.5011872336 linear amplitude.
+        assertTrue("Float limiter must cap the louder channel", left in 0.5010f..0.5014f)
+        assertTrue("Float limiter must apply the same gain to the quieter channel", right in 0.0556f..0.0559f)
         assertEquals(9.0f, left / right, 0.02f)
     }
 
