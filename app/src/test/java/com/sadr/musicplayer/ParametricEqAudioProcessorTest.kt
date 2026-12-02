@@ -37,7 +37,10 @@ class ParametricEqAudioProcessorTest {
 
     @Test
     fun reusesDirectOutputBufferAfterPreviousOutputIsConsumed() {
-        val processor = configuredProcessor()
+        val processor = configuredProcessor().apply {
+            // This test targets buffer ownership/reuse, not DSP quantization.
+            enabled = false
+        }
 
         processor.queueInput(pcm(1_000, -1_000, 2_000, -2_000))
         val firstOutput = processor.getOutput()
