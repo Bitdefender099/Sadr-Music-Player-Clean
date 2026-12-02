@@ -123,6 +123,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        if (controllerFuture != null) return
         val token = androidx.media3.session.SessionToken(
             this,
             ComponentName(this, NovaPlaybackService::class.java)
@@ -133,8 +134,6 @@ class MainActivity : ComponentActivity() {
             runCatching { future.get() }.onSuccess { resolved ->
                 if (controllerFuture === future && !isFinishing && !isDestroyed) {
                     mediaController = resolved
-                } else {
-                    androidx.media3.session.MediaController.releaseFuture(future)
                 }
             }
         }, { command -> runOnUiThread(command) })
