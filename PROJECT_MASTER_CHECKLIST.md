@@ -260,3 +260,11 @@ Never mark hardware-dependent playback, audio quality, codec negotiation, or rec
 - [ ] Verify Cast media handoff and DSP behavior on actual Chromecast hardware; current Cast SDK integration provides route selection/session setup only.
 - [ ] Verify Bluetooth negotiated codec reporting on supported physical devices; no codec is inferred from device brand/model.
 - [ ] Verify local-file and processed-PCM DLNA playback, pause/resume/seek/track transitions and long-run reconnect behavior on Sony BDV-E880.
+
+
+## CI findings and regression-test correction (2026-12-02)
+
+- GitHub Actions runs 148 and 150 failed in an existing output-buffer reuse test. The assertion compared exact PCM samples while the processor's DSP path was enabled, so the test mixed buffer ownership with sample quantization behavior.
+- The test now explicitly disables DSP for that case, isolating the intended buffer-reuse contract; the unread-buffer test remains responsible for checking that pending output is not overwritten.
+- This is a test correction, not evidence that the full suite passes. The corrected test and the latest discovery/service changes still require a completed CI run on the current HEAD.
+- The verification workflow now cancels obsolete runs for the same branch, avoiding a backlog of builds for earlier commits.
