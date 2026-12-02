@@ -71,8 +71,8 @@ class ParametricEqAudioProcessorTest {
 
         val output = readSamples(processor.output)
         assertEquals(4, output.size)
-        assertTrue(output[0] in 7_800..8_200)
-        assertTrue(output[1] in -8_200..-7_800)
+        assertTrue(output[0].toInt() in 7_800..8_200)
+        assertTrue(output[1].toInt() in -8_200..-7_800)
     }
 
     @Test
