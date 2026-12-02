@@ -176,7 +176,7 @@ Never mark hardware-dependent playback, audio quality, codec negotiation, or rec
 - [x] Convert mono to dual-mono and reject multichannel input until an explicit downmix matrix is implemented.
 - [x] Add tests for 44.1 kHz conversion, decoder-buffer boundary continuity, reset and fixed WAV format.
 - [ ] Verify CI compilation and JVM tests for resampler commits `b9a249c017e880757d50e1a353acc8fb54eb8f4b`, `24b8ff86138c23b28377811a6e4871164c678150`, `ca0981befc78c260c51be2723fefa6856d72677e`, `abce563c8c49184e70c3f15e11712232328e7cd8`, `c9e4e3beae724ab1a9d6d371e63de4f818bd941e` and `9f535946425ae6a3e6519bb7e3e78a056d166287`.
-- [ ] Replace linear interpolation with a band-limited high-quality resampler and add frequency-response/alias-rejection tests.
+- [x] Replace linear interpolation with a 32-tap, 1024-phase windowed-sinc FIR resampler; add passband and alias-rejection regression tests. CI and device performance/quality verification remain pending.
 - [~] Add end-of-stream final-frame draining; evaluate dither/noise shaping for 32-bit/float-to-16-bit conversion.
 - [ ] Measure allocations, CPU, startup latency and queue stability on Galaxy S20 FE.
 - [ ] Verify 16-bit/48 kHz stereo playback, DSP audibility and long-track stability on Sony BDV-E880.
@@ -188,3 +188,14 @@ Never mark hardware-dependent playback, audio quality, codec negotiation, or rec
 - [x] Add a regression test for stopping and restarting the DLNA stream and confirming that the new stream starts with its own first sample.
 - [ ] Verify CI compilation and JVM tests for lifecycle commit `19bcf1ed2a90a5cfe286d3789739b28ff34a5c8a` and test commit `01dd7c25653a3c4ca4d6c97415f3014ffb447a1f`.
 - [ ] Review stream finalization call sites and ensure all resampler operations remain serialized on the Media3 audio-processing thread.
+
+
+## Polyphase FIR resampler upgrade (2026-12-02)
+- [x] Replace linear interpolation with 32-tap, 1024-phase windowed-sinc polyphase FIR.
+- [x] Scale cutoff against input Nyquist and output/input ratio to suppress aliases during downsampling.
+- [x] Use a bounded 128-frame stereo history ring rather than retaining the entire track.
+- [x] Delay output until FIR future samples are available and flush the finite stream with edge extension.
+- [x] Add passband, 30 kHz alias-rejection, 192 kHz input, chunk-boundary and EOS frame-count tests.
+- [ ] Verify CI compilation and JVM tests for resampler implementation commit `323cbec50f92f276b5c4e7bbe53e8361f024dbf2`, test commit `d6966991e8c6da5d43265d1eaf5c6f5e5dbab4be` and cutoff correction commit `b467a13b880c44ab5ca0504454faa90b4482d156`.
+- [ ] Measure CPU, allocation rate, startup latency and long-track stability on Galaxy S20 FE.
+- [ ] Verify actual 48 kHz stereo output, audible DSP effect, and no artifacts on Sony BDV-E880.
