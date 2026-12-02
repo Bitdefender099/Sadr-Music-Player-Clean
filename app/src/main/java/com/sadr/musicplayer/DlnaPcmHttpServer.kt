@@ -14,9 +14,7 @@ import kotlin.concurrent.thread
 
 /**
  * Streams the already-processed PCM tap as a live WAV response.
- *
- * Live PCM length is not known in advance, so the WAV header uses the
- * streaming-size sentinel and HTTP uses connection-close framing.
+ * Queue overflow is a failed remote stream, never a reason to block local playback.
  */
 @OptIn(UnstableApi::class)
 class DlnaPcmHttpServer(
@@ -34,8 +32,7 @@ class DlnaPcmHttpServer(
     fun start(): String {
         check(running.compareAndSet(false, true)) { "PCM server is already running" }
         try {
-            val address = findLocalIpv4()
-                ?: error("آدرس IPv4 شبکهٔ Wi-Fi پیدا نشد")
+            val address = findLocalIpv4() ?: error("آدرس IPv4 شبکهٔ Wi-Fi پیدا نشد")
             val socket = ServerSocket().apply {
                 reuseAddress = true
                 bind(java.net.InetSocketAddress(InetAddress.getByName(address), 0), 4)
@@ -48,17 +45,10 @@ class DlnaPcmHttpServer(
                         val result = socket.accept().use { client ->
                             activeClient = client
                             servingGetRequest = false
-                            try {
-                                serve(client)
-                            } finally {
-                                activeClient = null
-                            }
+                            try { serve(client) } finally { activeClient = null }
                         }
                         when (result) {
-                            StreamResult.COMPLETED -> {
-                                onStreamCompleted()
-                                break
-                            }
+                            StreamResult.COMPLETED -> { onStreamCompleted(); break }
                             StreamResult.FAILED -> {
                                 if (running.get()) onStreamFailed()
                                 break
@@ -69,18 +59,15 @@ class DlnaPcmHttpServer(
                         if (running.get() && servingGetRequest) onStreamFailed()
                         break
                     } catch (_: Exception) {
-                        if (running.get() && servingGetRequest) {
-                            onStreamFailed()
-                            break
-                        }
-                        if (!running.get()) break
+                        if (running.get() && servingGetRequest) onStreamFailed()
+                        if (servingGetRequest || !running.get()) break
                     }
                 }
                 running.set(false)
                 runCatching { socket.close() }
                 serverSocket = null
             }
-            return "http://$address:${socket.localPort}$requestPath"
+            return "http://" + address + ":" + socket.localPort + requestPath
         } catch (failure: Exception) {
             close()
             throw failure
@@ -116,21 +103,23 @@ class DlnaPcmHttpServer(
 
         val output = client.getOutputStream()
         if (parts[0] == "HEAD") {
-            // HEAD is only a capability probe. Avoid returning stale track metadata.
-            val probeHeaders = "HTTP/1.1 200 OK\r\n" +
-                "Content-Type: audio/wav\r\n" +
-                "Connection: close\r\n\r\n"
+            val probeHeaders = "HTTP/1.1 200 OK\r\nContent-Type: audio/wav\r\nConnection: close\r\n\r\n"
             output.write(probeHeaders.toByteArray(Charsets.US_ASCII))
             output.flush()
             return StreamResult.CONTINUE
         }
 
-        // Wait for the first PCM packet after the player has been seeked.
-        // The processor's active format now belongs to the requested track,
-        // not a stale previously selected track.
         servingGetRequest = true
-        val firstPacket = tap.takePacket(10000L)
-        if (firstPacket == null) {
+        var firstPacket: ByteArray? = null
+        var attempts = 0
+        while (firstPacket == null && attempts < 40 && running.get()) {
+            if (tap.hasOverflowed()) return StreamResult.FAILED
+            if (tap.isStreamEnded()) break
+            firstPacket = tap.takePacket(250L)
+            attempts++
+        }
+        if (tap.hasOverflowed()) return StreamResult.FAILED
+        val packet = firstPacket ?: run {
             writeError(client, 503, "PCM Stream Not Ready")
             return StreamResult.FAILED
         }
@@ -138,8 +127,7 @@ class DlnaPcmHttpServer(
             writeError(client, 503, "PCM Format Not Ready")
             return StreamResult.FAILED
         }
-        // A live stream cannot know its exact PCM byte count in advance.
-        // Decoder trimming and seeking make duration-based Content-Length unsafe.
+
         val headers = "HTTP/1.1 200 OK\r\n" +
             "Content-Type: audio/wav\r\n" +
             "Connection: close\r\n" +
@@ -148,18 +136,23 @@ class DlnaPcmHttpServer(
         output.write(headers.toByteArray(Charsets.US_ASCII))
         output.flush()
         output.write(wavHeader(format.sampleRate, format.channelCount, -1L))
-        output.write(firstPacket)
+        output.write(packet)
+
         while (running.get()) {
-            val packet = tap.takePacket(1500L)
-            if (packet == null) {
-                if (tap.isStreamEnded()) break
-                continue
+            if (tap.hasOverflowed()) return StreamResult.FAILED
+            val nextPacket = tap.takePacket(250L)
+            if (nextPacket != null) {
+                output.write(nextPacket)
+            } else if (tap.hasOverflowed()) {
+                return StreamResult.FAILED
+            } else if (tap.isStreamEnded()) {
+                break
             }
-            output.write(packet)
         }
         output.flush()
-        return StreamResult.COMPLETED
+        return if (running.get()) StreamResult.COMPLETED else StreamResult.FAILED
     }
+
     private fun wavHeader(sampleRate: Int, channels: Int, pcmBytes: Long): ByteArray {
         val bytesPerSample = 2
         val blockAlign = channels * bytesPerSample
