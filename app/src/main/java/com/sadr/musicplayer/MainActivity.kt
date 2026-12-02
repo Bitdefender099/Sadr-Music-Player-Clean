@@ -211,6 +211,11 @@ private fun SadrPlayer() {
     var eqSettings by remember { mutableStateOf(dsp.bandSettings(0)) }
     var eqEnabled by remember { mutableStateOf(true) }
     var preampDb by remember { mutableFloatStateOf(0f) }
+    var compressorEnabled by remember { mutableStateOf(false) }
+    var compressorThresholdDb by remember { mutableFloatStateOf(-18f) }
+    var compressorRatio by remember { mutableFloatStateOf(2f) }
+    var limiterEnabled by remember { mutableStateOf(true) }
+    var limiterCeilingDb by remember { mutableFloatStateOf(-1f) }
     var selectedEqPreset by remember { mutableStateOf("flat") }
     var presetMenuExpanded by remember { mutableStateOf(false) }
     var smartMenuExpanded by remember { mutableStateOf(false) }
@@ -999,6 +1004,69 @@ private fun SadrPlayer() {
                                 }
                             )
                             Text("برای جلوگیری از کلیپ‌شدن هنگام تقویت باندها، Preamp را منفی کن.", color = Color(0xFF9BA4BA), fontSize = 10.sp)
+
+                            Divider(color = Color(0xFF343241))
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("کمپرسور (Compressor)", fontWeight = FontWeight.SemiBold)
+                                    Text("اختلاف بلندی بخش‌های آرام و بلند را کمتر می‌کند؛ برای موسیقی همیشه لازم نیست.", color = Color(0xFF9BA4BA), fontSize = 10.sp)
+                                }
+                                Switch(checked = compressorEnabled, onCheckedChange = {
+                                    compressorEnabled = it
+                                    dsp.updateCompressor(compressorThresholdDb, compressorRatio, it)
+                                })
+                            }
+                            DspParameterControl(
+                                title = "آستانه کمپرسور",
+                                value = compressorThresholdDb,
+                                valueRange = -36f..0f,
+                                unit = "dB",
+                                decimals = 1,
+                                enabled = eqEnabled && compressorEnabled,
+                                onValueChange = {
+                                    compressorThresholdDb = it
+                                    dsp.updateCompressor(it, compressorRatio, compressorEnabled)
+                                }
+                            )
+                            DspParameterControl(
+                                title = "نسبت فشرده‌سازی",
+                                value = compressorRatio,
+                                valueRange = 1f..10f,
+                                unit = ":1",
+                                decimals = 1,
+                                enabled = eqEnabled && compressorEnabled,
+                                onValueChange = {
+                                    compressorRatio = it
+                                    dsp.updateCompressor(compressorThresholdDb, it, compressorEnabled)
+                                }
+                            )
+                            Text("نسبت ۲:۱ یعنی هر ۲ دسی‌بل افزایش ورودی بالاتر از آستانه، تقریباً ۱ دسی‌بل افزایش خروجی می‌شود. فشرده‌سازی زیاد می‌تواند پویایی موسیقی را کم کند.", color = Color(0xFF9BA4BA), fontSize = 10.sp)
+
+                            Divider(color = Color(0xFF343241))
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("محدودکنندهٔ قله (Peak Limiter)", fontWeight = FontWeight.SemiBold)
+                                    Text("قله‌های نمونه را به سقف تعیین‌شده محدود می‌کند تا احتمال کلیپ دیجیتال کمتر شود.", color = Color(0xFF9BA4BA), fontSize = 10.sp)
+                                }
+                                Switch(checked = limiterEnabled, onCheckedChange = {
+                                    limiterEnabled = it
+                                    dsp.updateLimiter(limiterCeilingDb, it)
+                                })
+                            }
+                            DspParameterControl(
+                                title = "سقف خروجی",
+                                value = limiterCeilingDb,
+                                valueRange = -6f..0f,
+                                unit = "dBFS",
+                                decimals = 1,
+                                enabled = eqEnabled && limiterEnabled,
+                                onValueChange = {
+                                    limiterCeilingDb = it
+                                    dsp.updateLimiter(it, limiterEnabled)
+                                }
+                            )
+                            Text("این نسخه محدودکنندهٔ قلهٔ نمونه‌ای دارد، نه True-Peak با oversampling و look-ahead. برای خروجی کاملاً بیت‌پرفکت باید پردازش‌ها خاموش باشند.", color = Color(0xFFFFC77A), fontSize = 10.sp)
+
                             Text("انتخاب باند: " + (selectedEqBand + 1) + " از ۶۴", color = Mint, fontSize = 12.sp)
                             Slider(
                                 value = selectedEqBand.toFloat(),
