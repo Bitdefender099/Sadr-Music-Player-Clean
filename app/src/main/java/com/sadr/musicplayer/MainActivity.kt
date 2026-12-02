@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -53,6 +54,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.sp
@@ -795,7 +797,7 @@ private fun SadrPlayer() {
                 ) {
                     Icon(Icons.Default.GraphicEq, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
-                    Text(if (showEqualizer) "بستن اکولایزر" else "اکولایزر صوتی")
+                    Text(if (showEqualizer) "بستن پنل DSP" else "پنل DSP • پردازش صدا")
                 }
 
                 if (showEqualizer) {
@@ -813,8 +815,8 @@ private fun SadrPlayer() {
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Column {
-                                    Text("اکولایزر پارامتریک ۶۴ بانده", fontWeight = FontWeight.Bold)
-                                    Text("فیلترهای biquad با محاسبات داخلی Double", color = Color(0xFF9BA4BA), fontSize = 10.sp)
+                                    Text("DSP و اکولایزر پارامتریک ۶۴ بانده", fontWeight = FontWeight.Bold)
+                                    Text("کنترل مستقیم هر پارامتر، با اسلایدر و ورود عددی دقیق", color = Color(0xFF9BA4BA), fontSize = 10.sp)
                                 }
                                 Switch(
                                     checked = eqEnabled,
@@ -824,15 +826,17 @@ private fun SadrPlayer() {
                                     }
                                 )
                             }
-                            Text("Headroom / Preamp: " + String.format("%.1f dB", preampDb), color = Color.White, fontSize = 12.sp)
-                            Slider(
+                            DspParameterControl(
+                                title = "Preamp / Headroom",
                                 value = preampDb,
+                                valueRange = -18f..6f,
+                                unit = "dB",
+                                decimals = 1,
+                                enabled = eqEnabled,
                                 onValueChange = { value ->
                                     preampDb = value
                                     dsp.updatePreampDb(value)
-                                },
-                                valueRange = -18f..6f,
-                                enabled = eqEnabled
+                                }
                             )
                             Text("برای جلوگیری از کلیپ‌شدن هنگام تقویت باندها، Preamp را منفی کن.", color = Color(0xFF9BA4BA), fontSize = 10.sp)
                             Text("انتخاب باند: " + (selectedEqBand + 1) + " از ۶۴", color = Mint, fontSize = 12.sp)
@@ -845,44 +849,45 @@ private fun SadrPlayer() {
                                 valueRange = 0f..63f,
                                 steps = 62
                             )
-                            Text(
-                                "فرکانس مرکزی: " + formatFrequency(eqSettings.frequencyHz),
-                                color = Color.White,
-                                fontSize = 12.sp
-                            )
-                            Slider(
-                                value = frequencyToSlider(eqSettings.frequencyHz),
-                                onValueChange = { value ->
-                                    val frequency = sliderToFrequency(value)
-                                    eqSettings = eqSettings.copy(frequencyHz = frequency)
-                                    dsp.setBand(selectedEqBand, frequency, eqSettings.gainDb, eqSettings.q)
-                                },
-                                valueRange = 0f..1f,
-                                enabled = eqEnabled
-                            )
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("20 Hz", color = Color(0xFF9BA4BA), fontSize = 10.sp)
-                                Text("20 kHz", color = Color(0xFF9BA4BA), fontSize = 10.sp)
+                            val updateEqFrequency: (Float) -> Unit = { frequency ->
+                                val safeFrequency = frequency.coerceIn(20f, 20000f)
+                                eqSettings = eqSettings.copy(frequencyHz = safeFrequency)
+                                dsp.setBand(selectedEqBand, safeFrequency, eqSettings.gainDb, eqSettings.q)
                             }
-                            Text("بهره: " + String.format("%.1f dB", eqSettings.gainDb), color = Color.White, fontSize = 12.sp)
-                            Slider(
+                            DspParameterControl(
+                                title = "فرکانس مرکزی",
+                                value = eqSettings.frequencyHz,
+                                valueRange = 20f..20000f,
+                                unit = "Hz",
+                                decimals = 1,
+                                enabled = eqEnabled,
+                                sliderValue = frequencyToSlider(eqSettings.frequencyHz),
+                                onSliderValue = { normalized -> updateEqFrequency(sliderToFrequency(normalized)) },
+                                onValueChange = { updateEqFrequency(it) }
+                            )
+                            DspParameterControl(
+                                title = "Gain / بهره",
                                 value = eqSettings.gainDb,
+                                valueRange = -12f..12f,
+                                unit = "dB",
+                                decimals = 1,
+                                enabled = eqEnabled,
                                 onValueChange = { value ->
                                     eqSettings = eqSettings.copy(gainDb = value)
                                     dsp.setBand(selectedEqBand, eqSettings.frequencyHz, value, eqSettings.q)
-                                },
-                                valueRange = -12f..12f,
-                                enabled = eqEnabled
+                                }
                             )
-                            Text("پهنای باند Q: " + String.format("%.2f", eqSettings.q), color = Color.White, fontSize = 12.sp)
-                            Slider(
+                            DspParameterControl(
+                                title = "Q / پهنای باند",
                                 value = eqSettings.q,
+                                valueRange = 0.1f..10f,
+                                unit = "",
+                                decimals = 2,
+                                enabled = eqEnabled,
                                 onValueChange = { value ->
                                     eqSettings = eqSettings.copy(q = value)
                                     dsp.setBand(selectedEqBand, eqSettings.frequencyHz, eqSettings.gainDb, value)
-                                },
-                                valueRange = 0.1f..10f,
-                                enabled = eqEnabled
+                                }
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedButton(onClick = {
@@ -1001,6 +1006,89 @@ private fun HeartLikeButton(
                 onToggle()
             }
         )
+    }
+}
+
+
+@Composable
+private fun DspParameterControl(
+    title: String,
+    value: Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+    unit: String,
+    decimals: Int,
+    enabled: Boolean,
+    onValueChange: (Float) -> Unit,
+    sliderValue: Float = value,
+    onSliderValue: ((Float) -> Unit)? = null
+) {
+    var typedValue by remember { mutableStateOf(String.format(java.util.Locale.US, "%.${decimals}f", value)) }
+    LaunchedEffect(value) {
+        typedValue = String.format(java.util.Locale.US, "%.${decimals}f", value)
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color(0xFF090B12))
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(title, color = Color(0xFFE7E1F5), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = typedValue,
+                    onValueChange = { text ->
+                        typedValue = text
+                        text.toFloatOrNull()?.takeIf { it.isFinite() && it in valueRange }?.let(onValueChange)
+                    },
+                    modifier = Modifier.width(104.dp),
+                    enabled = enabled,
+                    singleLine = true,
+                    textStyle = androidx.compose.ui.text.TextStyle(
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    ),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Mint,
+                        unfocusedBorderColor = Color(0xFF454052),
+                        focusedContainerColor = Color(0xFF151521),
+                        unfocusedContainerColor = Color(0xFF151521),
+                        cursorColor = Mint
+                    )
+                )
+                if (unit.isNotBlank()) {
+                    Spacer(Modifier.width(6.dp))
+                    Text(unit, color = Color(0xFF9BA4BA), fontSize = 10.sp)
+                }
+            }
+        }
+        Slider(
+            value = if (onSliderValue == null) value.coerceIn(valueRange) else sliderValue.coerceIn(0f, 1f),
+            onValueChange = { raw ->
+                if (onSliderValue == null) onValueChange(raw) else onSliderValue(raw)
+            },
+            valueRange = if (onSliderValue == null) valueRange else 0f..1f,
+            enabled = enabled,
+            colors = SliderDefaults.colors(
+                thumbColor = Mint,
+                activeTrackColor = Violet,
+                inactiveTrackColor = Color(0xFF343241),
+                disabledThumbColor = Color(0xFF666273),
+                disabledActiveTrackColor = Color(0xFF514A63)
+            )
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(String.format(java.util.Locale.US, "%.${decimals}f", valueRange.start), color = Color(0xFF777F93), fontSize = 9.sp)
+            Text(String.format(java.util.Locale.US, "%.${decimals}f", valueRange.endInclusive), color = Color(0xFF777F93), fontSize = 9.sp)
+        }
     }
 }
 
