@@ -140,19 +140,12 @@ class DlnaPcmHttpServer(
         output.write(wavHeader(format.sampleRate, format.channelCount, expectedPcmBytes))
         output.flush()
         var remaining = expectedPcmBytes
-        val silence = ByteArray(8192)
         while (running.get() && (remaining < 0L || remaining > 0L)) {
             val packet = tap.takePacket(1500L)
             if (packet == null) {
-                if (tap.isStreamEnded()) {
-                    if (remaining > 0L) {
-                        val count = minOf(silence.size.toLong(), remaining).toInt()
-                        output.write(silence, 0, count)
-                        remaining -= count
-                        continue
-                    }
-                    break
-                }
+                // End the representation at the actual PCM end. Never fabricate
+                // trailing silence to satisfy an estimated Content-Length.
+                if (tap.isStreamEnded()) break
                 continue
             }
             if (packet.isEmpty()) break
