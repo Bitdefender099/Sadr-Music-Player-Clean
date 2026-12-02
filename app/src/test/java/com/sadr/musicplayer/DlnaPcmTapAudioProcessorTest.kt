@@ -303,8 +303,18 @@ class DlnaPcmTapAudioProcessorTest {
         val input = ByteBuffer.allocateDirect(frameCount * 4).order(ByteOrder.nativeOrder())
         repeat(frameCount) { input.putShort(1_200).putShort((-1_200).toShort()) }
         input.flip()
+        val expectedLocalPcm = input.duplicate()
 
         tap.queueInput(input)
+        val localOutput = tap.getOutput()
+        assertEquals("DLNA chunking must not change local PCM byte count", frameCount * 4, localOutput.remaining())
+        while (expectedLocalPcm.hasRemaining()) {
+            assertEquals(
+                "The local playback tap must preserve every original PCM byte",
+                expectedLocalPcm.get(),
+                localOutput.get()
+            )
+        }
         tap.queueEndOfStream()
 
         var totalBytes = 0
