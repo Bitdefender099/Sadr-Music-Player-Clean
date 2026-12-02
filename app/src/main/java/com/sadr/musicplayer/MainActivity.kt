@@ -921,7 +921,7 @@ private fun SadrPlayer() {
                     )
 
                     val artistGroups = songs.groupBy {
-                        canonicalArtistName(it.artist, tx("هنرمند نامشخص"))
+                        canonicalArtistName(it.artist, it.name, tx("هنرمند نامشخص"), uiLanguage)
                     }.toSortedMap()
 
                     Text(tx("هنرمندان"), color = Mint, fontSize = 13.sp, fontWeight = FontWeight.Bold)
@@ -953,7 +953,7 @@ private fun SadrPlayer() {
                     )
 
                     val visibleSongs = songs.withIndex().filter {
-                        (selectedArtist == null || canonicalArtistName(it.value.artist, tx("هنرمند نامشخص")) == selectedArtist) &&
+                        (selectedArtist == null || canonicalArtistName(it.value.artist, it.value.name, tx("هنرمند نامشخص"), uiLanguage) == selectedArtist) &&
                             (it.value.name.contains(searchQuery, ignoreCase = true) ||
                              it.value.artist.orEmpty().contains(searchQuery, ignoreCase = true) ||
                              it.value.album.orEmpty().contains(searchQuery, ignoreCase = true))
@@ -1807,20 +1807,39 @@ private fun scanAudioFolder(
     return result.sortedBy { it.name.lowercase() }
 }
 
-private fun canonicalArtistName(rawArtist: String?, unknownArtistLabel: String): String {
+private fun canonicalArtistName(
+    rawArtist: String?,
+    fileName: String,
+    unknownArtistLabel: String,
+    language: String
+): String {
     val cleaned = rawArtist.orEmpty()
         .trim()
         .replace('ي', 'ی')
         .replace('ك', 'ک')
         .replace(Regex("\\s+"), " ")
-    if (cleaned.isBlank()) return unknownArtistLabel
-
-    val key = cleaned.lowercase()
+    val tagKey = cleaned.lowercase()
         .replace(Regex("[\\p{Punct}\\s]+"), "")
-    return when (key) {
-        "moein", "moeen", "moin", "معين", "معین" -> "معین"
-        "hayedeh", "haydeh", "haideh", "هایده" -> "هایده"
-        else -> cleaned
+    val fileKey = fileName.substringBeforeLast('.')
+        .lowercase()
+        .replace('ي', 'ی')
+        .replace('ك', 'ک')
+        .replace(Regex("[\\p{Punct}\\s]+"), "")
+
+    // Offline alias recognition can recover these common artist spellings
+    // from the filename even when the embedded artist tag is incorrect.
+    val moeinAliases = listOf("moein", "moeen", "moin", "معين", "معین")
+    val hayedehAliases = listOf("hayedeh", "haydeh", "haideh", "هایده")
+    val ebiAliases = listOf("ebi", "abie", "ابی")
+    return when {
+        (moeinAliases.any { tagKey == it } || moeinAliases.any { fileKey.contains(it) }) ->
+            if (language == "fa") "معین" else "Moein"
+        (hayedehAliases.any { tagKey == it } || hayedehAliases.any { fileKey.contains(it) }) ->
+            if (language == "fa") "هایده" else "Hayedeh"
+        (ebiAliases.any { tagKey == it } || ebiAliases.any { fileKey.contains(it) }) ->
+            if (language == "fa") "ابی" else "Ebi"
+        cleaned.isNotBlank() -> cleaned
+        else -> unknownArtistLabel
     }
 }
 
