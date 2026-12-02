@@ -23,6 +23,8 @@ internal class DlnaPcmResampler {
     private var hasPreviousFrame = false
     private var fractionalPosition = 0.0
     private var previousInputRate = 0
+    private var totalInputFrames = 0L
+    private var totalOutputFrames = 0L
 
     fun reset() {
         previousLeft = 0f
@@ -30,6 +32,8 @@ internal class DlnaPcmResampler {
         hasPreviousFrame = false
         fractionalPosition = 0.0
         previousInputRate = 0
+        totalInputFrames = 0L
+        totalOutputFrames = 0L
     }
 
     /**
@@ -49,8 +53,11 @@ internal class DlnaPcmResampler {
             // A source-rate transition starts a new interpolation segment.
             hasPreviousFrame = false
             fractionalPosition = 0.0
+            totalInputFrames = 0L
+            totalOutputFrames = 0L
         }
         previousInputRate = inputSampleRate
+        totalInputFrames += frameCount.toLong()
 
         val firstChunk = !hasPreviousFrame
         if (firstChunk) {
@@ -90,11 +97,33 @@ internal class DlnaPcmResampler {
         fractionalPosition -= intervalCount.toDouble()
         previousLeft = finiteSample(stereoFrames[stereoFrames.size - 2])
         previousRight = finiteSample(stereoFrames[stereoFrames.size - 1])
+        totalOutputFrames += (output.position() / 4).toLong()
 
         return ByteArray(output.position()).also { bytes ->
             output.flip()
             output.get(bytes)
         }
+    }
+
+    /**
+     * Completes the finite stream by padding the final held sample to the
+     * conventional rounded output frame count.
+     */
+    fun finish(): ByteArray {
+        if (!hasPreviousFrame || previousInputRate <= 0) return ByteArray(0)
+        val targetFrames = kotlin.math.round(
+            totalInputFrames.toDouble() * OUTPUT_SAMPLE_RATE / previousInputRate
+        ).toLong()
+        val remaining = (targetFrames - totalOutputFrames).coerceAtLeast(0L)
+        if (remaining == 0L) return ByteArray(0)
+        val safeCount = remaining.coerceAtMost(Int.MAX_VALUE.toLong() / 4).toInt()
+        val output = ByteBuffer.allocate(safeCount * 4).order(ByteOrder.LITTLE_ENDIAN)
+        repeat(safeCount) {
+            output.putShort(toPcm16(previousLeft))
+            output.putShort(toPcm16(previousRight))
+        }
+        totalOutputFrames += safeCount.toLong()
+        return output.array()
     }
 
     private fun frameLeft(index: Int, input: FloatArray, offset: Int): Float =
