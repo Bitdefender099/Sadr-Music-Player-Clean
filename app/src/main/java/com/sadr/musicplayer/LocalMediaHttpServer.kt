@@ -152,7 +152,7 @@ class LocalMediaHttpServer(
         val length = resourceLength
         // If the provider cannot report a length, ignore Range and return
         // the full representation rather than rejecting an otherwise playable file.
-        val range = if (length >= 0L) parseRange(rangeHeader, length) else null
+        val range = if (length >= 0L) parseSingleByteRange(rangeHeader, length) else null
         if (rangeHeader != null && length >= 0L && range == null) {
             val out = client.getOutputStream()
             out.write(
@@ -207,28 +207,6 @@ class LocalMediaHttpServer(
         }
     }
 
-    private fun parseRange(header: String?, length: Long): LongRange? {
-        if (header == null || length <= 0L) return null
-        if (!header.startsWith("bytes=", ignoreCase = true)) return null
-        val value = header.substringAfter('=').trim()
-        if (value.contains(',')) return null
-        val parts = value.split('-', limit = 2)
-        if (parts.size != 2) return null
-
-        val first = parts[0].trim()
-        val last = parts[1].trim()
-        if (first.isEmpty()) {
-            val suffixLength = last.toLongOrNull() ?: return null
-            if (suffixLength <= 0L) return null
-            val start = (length - suffixLength).coerceAtLeast(0L)
-            return start..(length - 1L)
-        }
-
-        val start = first.toLongOrNull() ?: return null
-        val requestedEnd = if (last.isEmpty()) length - 1L else last.toLongOrNull() ?: return null
-        if (start < 0L || start >= length || requestedEnd < start) return null
-        return start..minOf(requestedEnd, length - 1L)
-    }
 
     private fun skipFully(stream: FileInputStream, byteCount: Long) {
         var remaining = byteCount.coerceAtLeast(0L)
@@ -301,4 +279,29 @@ private fun BufferedInputStream.readLineAscii(): String? {
         if (bytes.size > 8192) return null
     }
     return String(bytes.toByteArray(), Charsets.US_ASCII)
+}
+
+
+/** Parses one RFC-style byte range. Multiple ranges are intentionally unsupported. */
+internal fun parseSingleByteRange(header: String?, length: Long): LongRange? {
+    if (header == null || length <= 0L) return null
+    if (!header.startsWith("bytes=", ignoreCase = true)) return null
+    val value = header.substringAfter('=').trim()
+    if (value.contains(',')) return null
+    val parts = value.split('-', limit = 2)
+    if (parts.size != 2) return null
+
+    val first = parts[0].trim()
+    val last = parts[1].trim()
+    if (first.isEmpty()) {
+        val suffixLength = last.toLongOrNull() ?: return null
+        if (suffixLength <= 0L) return null
+        val start = (length - suffixLength).coerceAtLeast(0L)
+        return start..(length - 1L)
+    }
+
+    val start = first.toLongOrNull() ?: return null
+    val requestedEnd = if (last.isEmpty()) length - 1L else last.toLongOrNull() ?: return null
+    if (start < 0L || start >= length || requestedEnd < start) return null
+    return start..minOf(requestedEnd, length - 1L)
 }
