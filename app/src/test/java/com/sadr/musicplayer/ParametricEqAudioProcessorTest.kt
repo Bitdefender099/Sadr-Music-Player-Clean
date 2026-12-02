@@ -159,6 +159,42 @@ class ParametricEqAudioProcessorTest {
     }
 
     @Test
+    fun liveEqUpdateCrossfadesFromPreviousFilterStateWithoutBoundaryJump() {
+        val processor = configuredProcessor()
+        val frameCount = 256
+
+        fun sineBlock(startFrame: Int): ByteBuffer {
+            val input = ByteBuffer.allocateDirect(frameCount * 2 * 2)
+                .order(ByteOrder.nativeOrder())
+            repeat(frameCount) { offset ->
+                val phase = 2.0 * Math.PI * 1_000.0 * (startFrame + offset) / 48_000.0
+                val sample = (kotlin.math.sin(phase) * 8_000.0).toInt().toShort()
+                input.putShort(sample)
+                input.putShort(sample)
+            }
+            input.flip()
+            return input
+        }
+
+        processor.queueInput(sineBlock(0))
+        val beforeUpdate = readSamples(processor.getOutput())
+        assertEquals(frameCount * 2, beforeUpdate.size)
+
+        processor.setBand(index = 32, frequencyHz = 1_000f, gainDb = 12f, q = 1f)
+        processor.queueInput(sineBlock(frameCount))
+        val afterUpdate = readSamples(processor.getOutput())
+
+        assertEquals(frameCount * 2, afterUpdate.size)
+        val lastBefore = beforeUpdate.last().toInt()
+        val firstAfter = afterUpdate.first().toInt()
+        assertTrue(
+            "EQ coefficient changes should not create a large block-boundary jump",
+            kotlin.math.abs(firstAfter - lastBefore) < 2_000
+        )
+        assertTrue(afterUpdate.all { kotlin.math.abs(it.toInt()) <= 32_767 })
+    }
+
+    @Test
     fun compressorReducesSamplesAboveThreshold() {
         val processor = configuredProcessor().apply {
             limiterEnabled = false
