@@ -108,6 +108,33 @@ class ParametricEqAudioProcessorTest {
     }
 
     @Test
+    fun pcm16PreampRampUsesIdenticalGainForBothStereoChannels() {
+        val processor = configuredProcessor()
+        processor.updatePreampDb(6f)
+        val frameCount = 12_000
+        val input = ByteBuffer.allocateDirect(frameCount * 2 * 2)
+            .order(ByteOrder.nativeOrder())
+        repeat(frameCount) {
+            input.putShort(10_000)
+            input.putShort(20_000)
+        }
+        input.flip()
+
+        processor.queueInput(input)
+
+        val output = readSamples(processor.getOutput())
+        assertEquals(frameCount * 2, output.size)
+        for (frame in 0 until frameCount) {
+            val left = output[frame * 2].toInt()
+            val right = output[frame * 2 + 1].toInt()
+            assertTrue(
+                "PCM16 channels must share the same gain at frame $frame",
+                kotlin.math.abs(right - left * 2) <= 1
+            )
+        }
+    }
+
+    @Test
     fun floatPreampRampUsesIdenticalGainForBothStereoChannels() {
         val processor = ParametricEqAudioProcessor()
         processor.configure(AudioProcessor.AudioFormat(48_000, 2, C.ENCODING_PCM_FLOAT))
