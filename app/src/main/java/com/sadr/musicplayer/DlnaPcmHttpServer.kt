@@ -15,14 +15,13 @@ import kotlin.concurrent.thread
 /**
  * Streams the already-processed PCM tap as a live WAV response.
  *
- * When the selected track duration is known, the server advertises exact WAV
- * and HTTP lengths. Unknown-duration streams fall back to the 0xFFFFFFFF
- * streaming sentinel, whose renderer compatibility must be verified.
+ * Live PCM length is not known in advance, so the WAV header uses the
+ * streaming-size sentinel and HTTP uses connection-close framing.
  */
 @OptIn(UnstableApi::class)
 class DlnaPcmHttpServer(
     private val tap: DlnaPcmTapAudioProcessor,
-    private val expectedDurationMs: Long
+    private val onStreamCompleted: () -> Unit = {}
 ) : AutoCloseable {
     private val running = AtomicBoolean(false)
     @Volatile private var serverSocket: ServerSocket? = null
