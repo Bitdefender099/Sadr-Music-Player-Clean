@@ -332,6 +332,7 @@ private fun SadrPlayer() {
     // Restore the complete 64-band curve and DSP switches once, then persist
     // every subsequent edit locally so settings survive app restarts.
     LaunchedEffect(uiLanguage) {
+        selectedArtist = null
         if (selectedIndex < 0) selectedName = tx("هنوز آهنگی انتخاب نشده")
         if (dlnaRenderers.isEmpty() && !dlnaSearching) {
             dlnaStatus = tx("گیرنده‌ای جست‌وجو نشده")
