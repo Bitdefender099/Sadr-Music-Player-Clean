@@ -117,50 +117,28 @@ class DlnaPcmHttpServer(
             writeError(client, 503, "PCM Format Not Ready")
             return false
         }
-        val expectedPcmBytes = estimatePcmBytes(format)
-        val knownLengthHeader = if (expectedPcmBytes >= 0L) {
-            "Content-Length: ${44L + expectedPcmBytes}\r\n"
-        } else ""
+        // A live stream cannot know its exact PCM byte count in advance.
+        // Decoder trimming and seeking make duration-based Content-Length unsafe.
         val headers = "HTTP/1.1 200 OK\r\n" +
             "Content-Type: audio/wav\r\n" +
-            knownLengthHeader +
             "Connection: close\r\n" +
             "transferMode.dlna.org: Streaming\r\n" +
             "contentFeatures.dlna.org: DLNA.ORG_OP=00;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000\r\n\r\n"
         output.write(headers.toByteArray(Charsets.US_ASCII))
         output.flush()
-
-        output.write(wavHeader(format.sampleRate, format.channelCount, expectedPcmBytes))
-        var remaining = expectedPcmBytes
-        fun writePcm(packet: ByteArray) {
-            if (packet.isEmpty() || remaining == 0L) return
-            val count = if (remaining >= 0L) minOf(packet.size.toLong(), remaining).toInt() else packet.size
-            if (count > 0) {
-                output.write(packet, 0, count)
-                if (remaining >= 0L) remaining -= count
-            }
-        }
-        writePcm(firstPacket)
-        while (running.get() && (remaining < 0L || remaining > 0L)) {
+        output.write(wavHeader(format.sampleRate, format.channelCount, -1L))
+        output.write(firstPacket)
+        while (running.get()) {
             val packet = tap.takePacket(1500L)
             if (packet == null) {
-                // End at actual PCM completion; do not invent trailing silence.
                 if (tap.isStreamEnded()) break
                 continue
             }
-            writePcm(packet)
+            output.write(packet)
         }
         output.flush()
         return true
     }
-
-    private fun estimatePcmBytes(format: DlnaPcmTapAudioProcessor.PcmFormat): Long {
-        if (expectedDurationMs <= 0L) return -1L
-        val estimated = expectedDurationMs * format.sampleRate.toLong() *
-            format.channelCount.toLong() * 2L / 1000L
-        return estimated.takeIf { it > 0L && it <= 0xFFFFFFFFL - 36L } ?: -1L
-    }
-
     private fun wavHeader(sampleRate: Int, channels: Int, pcmBytes: Long): ByteArray {
         val bytesPerSample = 2
         val blockAlign = channels * bytesPerSample
