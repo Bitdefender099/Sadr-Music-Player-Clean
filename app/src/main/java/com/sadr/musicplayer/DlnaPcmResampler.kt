@@ -64,7 +64,18 @@ internal class DlnaPcmResampler {
         val frameCount = stereoFrames.size / OUTPUT_CHANNELS
         if (frameCount == 0) return ByteArray(0)
 
-        if (previousInputRate != 0 && previousInputRate != inputSampleRate) reset()
+        // A decoder format transition can happen without ending the WAV response.
+        // Flush the old filter segment before resetting its history and beginning
+        // the new rate segment, otherwise the previous segment's delayed FIR tail
+        // would be silently discarded.
+        val previousSegmentTail = if (
+            previousInputRate != 0 && previousInputRate != inputSampleRate
+        ) {
+            finish().also { reset() }
+        } else {
+            ByteArray(0)
+        }
+
         if (previousInputRate != inputSampleRate) {
             previousInputRate = inputSampleRate
             step = inputSampleRate.toDouble() / OUTPUT_SAMPLE_RATE
@@ -98,9 +109,14 @@ internal class DlnaPcmResampler {
         }
 
         totalOutputFrames += (output.position() / 4).toLong()
-        return ByteArray(output.position()).also {
+        val currentSegmentOutput = ByteArray(output.position()).also {
             output.flip()
             output.get(it)
+        }
+        if (previousSegmentTail.isEmpty()) return currentSegmentOutput
+        return ByteArray(previousSegmentTail.size + currentSegmentOutput.size).also {
+            previousSegmentTail.copyInto(it)
+            currentSegmentOutput.copyInto(it, previousSegmentTail.size)
         }
     }
 
