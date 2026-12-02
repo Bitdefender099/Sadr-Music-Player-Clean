@@ -67,14 +67,21 @@ class ParametricEqAudioProcessorTest {
     fun preampChangesOutputLevelWithoutChangingChannelCount() {
         val processor = configuredProcessor()
         processor.updatePreampDb(6f)
-        val input = pcm(4_000, -4_000, 2_000, -2_000)
+        val frameCount = 12_000
+        val input = ByteBuffer.allocateDirect(frameCount * 2 * 2)
+            .order(ByteOrder.nativeOrder())
+        repeat(frameCount) {
+            input.putShort(4_000)
+            input.putShort(-4_000)
+        }
+        input.flip()
 
         processor.queueInput(input)
 
         val output = readSamples(processor.getOutput())
-        assertEquals(4, output.size)
-        assertTrue(output[0].toInt() in 7_800..8_200)
-        assertTrue(output[1].toInt() in -8_200..-7_800)
+        assertEquals(frameCount * 2, output.size)
+        assertTrue(output[output.lastIndex - 1].toInt() in 7_800..8_200)
+        assertTrue(output.last().toInt() in -8_200..-7_800)
     }
 
     @Test
