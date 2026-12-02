@@ -72,10 +72,10 @@ Never mark hardware-dependent playback, audio quality, codec negotiation, or rec
 - [~] Experimental post-DSP PCM tap and local WAV-over-HTTP stream.
 - [ ] Validate processor order: decoder -> DSP -> PCM tap -> network stream.
 - [x] Replace blocking DLNA PCM queue writes with non-blocking offers; CI regression test passed, confirming local PCM remains available on overflow. Physical disconnect/reconnect tests remain pending.
-- [~] Non-blocking queue overflow fails remote DLNA without blocking local PCM; an Activity-side monitor now detects overflow even if the socket writer stalls and restores local audio. DLNA has explicit pause/resume controls; Stop restores local audio immediately and sends SOAP Stop best-effort. Screen disposal also disables the tap, clears packets, closes the HTTP server and restores local volume. Physical disconnect/reconnect and socket-stall tests remain.
+- [~] Non-blocking queue overflow fails remote DLNA without blocking local PCM; an Activity-side monitor detects overflow even if the socket writer stalls and restores local audio. A mid-stream PCM sample-rate/channel-count change now also fails the live WAV stream rather than silently continuing under an invalid WAV header; a JVM regression test verifies local PCM continues. DLNA has explicit pause/resume controls; Stop restores local audio immediately and sends SOAP Stop best-effort. Screen disposal also disables the tap, clears packets, closes the HTTP server and restores local volume. Physical disconnect/reconnect and socket-stall tests remain.
 - [ ] Add explicit negotiated/output format selection, beginning with 16-bit stereo 48 kHz for Sony BDV-E880 testing.
 - [ ] Implement high-quality resampling to selected DLNA output format before PCM tap.
-- [~] Pause/resume and Stop controls are wired to AVTransport SOAP actions; validate actual receiver behavior, WAV framing, short/long tracks, seeking and reconnect on hardware.
+- [~] Pause/resume and Stop controls are wired to AVTransport SOAP actions. Live WAV format changes are now detected and fail safely to local playback; same-format track transitions/seeks still need hardware validation, and format changes currently require stopping/restarting the DLNA session. Validate actual receiver behavior, WAV framing, short/long tracks, seeking and reconnect on hardware.
 - [ ] Verify DSP audibly affects Sony BDV-E880 output; keep warning until confirmed.
 - [ ] Test other DLNA renderers and publish per-device compatibility notes.
 
