@@ -346,6 +346,18 @@ class DlnaPcmResamplerTest {
     }
 
     @Test
+    fun floatToPcm16QuantizationRoundsToNearestIntegerSample() {
+        val input = FloatArray(64 * 2) { index -> if (index % 2 == 0) 0.1f else -0.1f }
+        val resampler = DlnaPcmResampler()
+        val output = resampler.process(input, 48_000)
+        val samples = ByteBuffer.wrap(output).order(ByteOrder.LITTLE_ENDIAN)
+
+        assertTrue("The FIR must have emitted test samples", samples.remaining() >= 4)
+        assertEquals(3_277, samples.short.toInt())
+        assertEquals(-3_277, samples.short.toInt())
+    }
+
+    @Test
     fun pcmOutputIsAlwaysLittleEndianStereoFrameAligned() {
         for (rate in listOf(44_100, 48_000, 96_000, 192_000)) {
             val resampler = DlnaPcmResampler()

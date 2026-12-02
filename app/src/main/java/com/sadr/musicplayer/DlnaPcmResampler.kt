@@ -6,6 +6,7 @@ import kotlin.math.round
 import kotlin.math.sin
 import kotlin.math.cos
 import kotlin.math.ceil
+import kotlin.math.roundToInt
 
 /**
  * Stateful polyphase windowed-sinc resampler for the network-only DLNA path.
@@ -258,6 +259,6 @@ internal class DlnaPcmResampler {
 
     private fun toPcm16(value: Float): Short {
         val safe = finiteSample(value).coerceIn(-1f, 0.9999695f)
-        return (safe * 32768f).toInt().toShort()
+        return (safe * 32768f).roundToInt().toShort()
     }
 }
