@@ -105,4 +105,32 @@ class DlnaPcmTapAudioProcessorTest {
         assertFalse(tap.isEnded())
     }
 
+    @Test
+    fun overflowDisablesRemoteTapAndSubsequentPcmStillPassesLocally() {
+        val tap = DlnaPcmTapAudioProcessor(queueCapacity = 1).apply {
+            configure(AudioProcessor.AudioFormat(48_000, 2, C.ENCODING_PCM_16BIT))
+            flush()
+            streamingEnabled = true
+        }
+        fun input(value: Short) = ByteBuffer.allocateDirect(4)
+            .order(ByteOrder.nativeOrder())
+            .putShort(value).putShort(value)
+            .apply { flip() }
+
+        tap.queueInput(input(1_000))
+        tap.getOutput()
+        tap.queueInput(input(2_000))
+        tap.getOutput()
+
+        assertTrue(tap.hasOverflowed())
+        assertFalse(tap.streamingEnabled)
+
+        tap.queueInput(input(3_000))
+        val local = tap.getOutput().order(ByteOrder.nativeOrder())
+        assertEquals(3_000.toShort(), local.short)
+        assertEquals(3_000.toShort(), local.short)
+        assertTrue("No further remote packets should be queued after overflow", tap.takePacket(0) == null)
+    }
+
+
 }
