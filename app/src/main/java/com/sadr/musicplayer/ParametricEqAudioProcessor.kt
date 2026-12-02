@@ -269,8 +269,19 @@ class ParametricEqAudioProcessor : AudioProcessor {
         var oldFilterSnapshot = transitionOldFilterBank
         val filterSnapshot = activeFilterBank
         val targetPreampDb = preampDb
+        // Bit-perfect float bypass is safe only when every source sample is
+        // finite. Otherwise NaN/Infinity would leak unchanged to the output.
+        val finiteFloatInput = inputFormat.encoding != C.ENCODING_PCM_FLOAT ||
+            inputBuffer.duplicate().order(inputBuffer.order()).let { samples ->
+                var finite = true
+                while (samples.remaining() >= Float.SIZE_BYTES && finite) {
+                    finite = samples.float.isFinite()
+                }
+                finite && !samples.hasRemaining()
+            }
         val canUseBitPerfectBypass =
-            filterSnapshot.activeIndices.isEmpty() &&
+            finiteFloatInput &&
+                filterSnapshot.activeIndices.isEmpty() &&
                 oldFilterSnapshot == null &&
                 targetPreampDb == 0f &&
                 kotlin.math.abs(currentPreampGain - 1.0) <= 1e-6 &&
