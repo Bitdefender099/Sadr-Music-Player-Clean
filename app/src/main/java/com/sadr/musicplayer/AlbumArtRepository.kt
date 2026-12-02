@@ -13,6 +13,7 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
+import java.util.Locale
 
 /**
  * Loads embedded artwork first. Online Cover Art Archive lookup is strictly opt-in.
@@ -20,6 +21,8 @@ import java.security.MessageDigest
  * repeatedly querying albums that have no available front cover.
  */
 internal object AlbumArtRepository {
+    @Volatile private var lastMusicBrainzRequestAt = 0L
+
     suspend fun load(
         context: Context,
         mediaUri: Uri,
@@ -96,6 +99,17 @@ internal object AlbumArtRepository {
                 append(" AND artist:\"").append(escapeMusicBrainz(artist)).append("\"")
             }
         }
+        // MusicBrainz asks clients to keep requests at or below one per second.
+        try {
+            synchronized(this) {
+                val waitMs = 1_100L - (System.currentTimeMillis() - lastMusicBrainzRequestAt)
+                if (waitMs > 0L) Thread.sleep(waitMs)
+                lastMusicBrainzRequestAt = System.currentTimeMillis()
+            }
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            return null
+        }
         val endpoint = "https://musicbrainz.org/ws/2/release/?query=" +
             Uri.encode(query) + "&fmt=json&limit=1"
         val json = httpGet(endpoint, "application/json") ?: return null
@@ -146,7 +160,7 @@ internal object AlbumArtRepository {
     }
 
     private fun cacheKey(album: String?, artist: String?): String {
-        val raw = "${artist.orEmpty().trim().lowercase()}|${album.orEmpty().trim().lowercase()}"
+        val raw = "${artist.orEmpty().trim().lowercase(Locale.ROOT)}|${album.orEmpty().trim().lowercase(Locale.ROOT)}"
         return MessageDigest.getInstance("SHA-256")
             .digest(raw.toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
