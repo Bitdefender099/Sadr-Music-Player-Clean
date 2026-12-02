@@ -72,3 +72,16 @@ The current Compose screen contains many hard-coded Persian strings (and some ha
 - Neutron Google Play listing and public download/review count: https://play.google.com/store/apps/details?id=com.neutroncode.mp
 - Neutron public language list: https://apps.apple.com/us/app/neutron-music-player/id766858884
 - Symfonium translation contribution guide: https://docs.symfonium.app/wiki/other/help-translating-symfonium/
+
+
+## Implementation update (2026-12-02)
+
+The current Compose build now defaults to English and offers English, Persian, Russian and Arabic in an in-app language selector. The selection is persisted independently of the Android system language. Persian and Arabic use RTL layout direction. The current translation dictionaries cover the static `tx(...)` interface strings, including the player, library, DLNA status, DSP guidance and EQ preset descriptions. Dynamic playback/search errors and item counts have language-specific formatting.
+
+This is an initial implementation, not the final localization architecture:
+- Strings currently live in Kotlin maps rather than Android `strings.xml` resource bundles.
+- Russian and Arabic are machine-drafted and require fluent human review.
+- The four-language selector is the only currently implemented locale set. Other languages in the market plan are not yet available.
+- Screenshot QA is still required for RTL alignment, mixed Latin technical terms, long translated labels and font coverage.
+
+The next localization engineering step is to migrate the dictionaries to Android resource bundles and use Android's per-app locale APIs where appropriate, while retaining the English-first default and in-app language choice.
