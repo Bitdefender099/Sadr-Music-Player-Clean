@@ -7,6 +7,8 @@ import android.content.Intent
 import android.database.Cursor
 import android.content.Context
 import android.media.AudioManager
+import android.media.AudioDeviceInfo
+import android.media.AudioFormat
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Bundle
@@ -394,6 +396,10 @@ private fun SadrPlayer(
     var searchQuery by remember { mutableStateOf("") }
     var selectedArtist by remember { mutableStateOf<String?>(null) }
     var showEqualizer by remember { mutableStateOf(false) }
+    var showBenchmarkDialog by remember { mutableStateOf(false) }
+    var benchmarkRoutes by remember { mutableStateOf(AudioDeviceBenchmark.inspect(context)) }
+    var benchmarkDlnaRenderers by remember { mutableStateOf<List<DlnaRenderer>>(emptyList()) }
+    var benchmarkScanningDlna by remember { mutableStateOf(false) }
     var selectedEqBand by remember { mutableIntStateOf(0) }
     var eqSettings by remember { mutableStateOf(dsp.bandSettings(0)) }
     var eqEnabled by remember { mutableStateOf(dspPreferences.getBoolean("eq_enabled", true)) }
@@ -669,6 +675,125 @@ private fun SadrPlayer(
             onSurface = Color.White
         )
     ) {
+        if (showBenchmarkDialog) {
+            val benchmarkTitle = when (uiLanguage) {
+                "fa" -> "بنچمارک دستگاه صوتی"
+                "ru" -> "Тест аудиоустройств"
+                "ar" -> "اختبار أجهزة الصوت"
+                else -> "Audio device benchmark"
+            }
+            AlertDialog(
+                onDismissRequest = { showBenchmarkDialog = false },
+                title = { Text(benchmarkTitle) },
+                text = {
+                    Column(
+                        Modifier.fillMaxWidth().heightIn(max = 460.dp).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            when (uiLanguage) {
+                                "fa" -> "اطلاعات مسیرهای خروجی که اندروید اعلام می‌کند:"
+                                "ru" -> "Сведения о выходах, сообщаемые Android:"
+                                "ar" -> "معلومات مخارج الصوت التي يعلنها Android:"
+                                else -> "Output route details reported by Android:"
+                            },
+                            color = Mint,
+                            fontWeight = FontWeight.Bold
+                        )
+                        if (benchmarkRoutes.isEmpty()) {
+                            Text(when (uiLanguage) {
+                                "fa" -> "دستگاه خروجی جداگانه‌ای شناسایی نشد."
+                                "ru" -> "Отдельные выходные устройства не обнаружены."
+                                "ar" -> "لم يتم العثور على أجهزة إخراج منفصلة."
+                                else -> "No separate output device detected."
+                            })
+                        }
+                        benchmarkRoutes.forEach { route ->
+                            Column(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                    .background(Color(0xFF171B29)).padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(route.name, color = Color.White, fontWeight = FontWeight.Bold)
+                                Text(route.type, color = Mint, fontSize = 12.sp)
+                                Text("Sample rates: " + (route.sampleRates.takeIf { it.isNotEmpty() }?.joinToString { "${it / 1000.0} kHz" } ?: "Not reported"), fontSize = 11.sp)
+                                Text("Formats: " + (route.encodings.takeIf { it.isNotEmpty() }?.joinToString() ?: "Not reported"), fontSize = 11.sp)
+                                Text("Channels: " + (route.channelCounts.takeIf { it.isNotEmpty() }?.joinToString() ?: "Not reported"), fontSize = 11.sp)
+                                Text(
+                                    "Capability index: " + (route.capabilityScore?.let { "$it/90" } ?: "Not enough data"),
+                                    color = Violet, fontWeight = FontWeight.SemiBold, fontSize = 12.sp
+                                )
+                                Text(route.scoreNote, color = Color(0xFF9BA4BA), fontSize = 10.sp)
+                            }
+                        }
+                        Divider(color = Color(0xFF34384A))
+                        Text(
+                            when (uiLanguage) {
+                                "fa" -> "گیرنده‌های شبکه (DLNA):"
+                                "ru" -> "Сетевые приёмники (DLNA):"
+                                "ar" -> "أجهزة الشبكة (DLNA):"
+                                else -> "Network renderers (DLNA):"
+                            },
+                            color = Mint, fontWeight = FontWeight.Bold
+                        )
+                        if (benchmarkScanningDlna) {
+                            CircularProgressIndicator()
+                        } else if (benchmarkDlnaRenderers.isEmpty()) {
+                            Text(when (uiLanguage) {
+                                "fa" -> "هنوز جست‌وجو نشده است."
+                                "ru" -> "Поиск ещё не выполнялся."
+                                "ar" -> "لم يبدأ البحث بعد."
+                                else -> "Not scanned yet."
+                            }, fontSize = 12.sp)
+                        }
+                        benchmarkDlnaRenderers.forEach { renderer ->
+                            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0xFF171B29)).padding(10.dp)) {
+                                Text(renderer.friendlyName, color = Color.White, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    renderer.sinkProtocols.joinToString("\n") { "${it.protocol} / ${it.contentFormat} / ${it.additionalInfo}" }
+                                        .ifBlank { "No sink protocol details reported" },
+                                    color = Color(0xFFB9C1D2), fontSize = 10.sp
+                                )
+                            }
+                        }
+                        Text(
+                            when (uiLanguage) {
+                                "fa" -> "محدودیت مهم: مدل چیپ، قدرت پردازنده، توان آمپلی‌فایر، کیفیت درایورها و کیفیت واقعی صدا از این اطلاعات قابل استخراج نیست. امتیاز بالا فقط شاخص قابلیت‌های فنی اعلام‌شده است، نه رتبه کیفیت صدا."
+                                "ru" -> "Ограничение: эти данные не раскрывают чип, мощность усилителя или реальное качество звука. Индекс отражает только заявленные возможности."
+                                "ar" -> "تنبيه: لا تكشف هذه البيانات عن الشريحة أو قدرة المضخم أو جودة الصوت الفعلية. المؤشر يعكس الإمكانات المعلنة فقط."
+                                else -> "Important: chip model, CPU power, amplifier power, driver quality and actual sound quality cannot be inferred here. The index reflects reported capabilities only."
+                            },
+                            color = Color(0xFFFFC979), fontSize = 11.sp
+                        )
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        benchmarkRoutes = AudioDeviceBenchmark.inspect(context)
+                    }) { Text(when (uiLanguage) { "fa" -> "به‌روزرسانی" "ru" -> "Обновить" "ar" -> "تحديث" else -> "Refresh" }) }
+                },
+                dismissButton = {
+                    Row {
+                        TextButton(
+                            enabled = !benchmarkScanningDlna,
+                            onClick = {
+                                coroutineScope.launch {
+                                    benchmarkScanningDlna = true
+                                    runCatching { DlnaDiscovery.discover(context) }
+                                        .onSuccess { benchmarkDlnaRenderers = it }
+                                    benchmarkScanningDlna = false
+                                }
+                            }
+                        ) { Text(when (uiLanguage) { "fa" -> "جستجوی DLNA" "ru" -> "Поиск DLNA" "ar" -> "بحث DLNA" else -> "Scan DLNA" }) }
+                        TextButton(onClick = { showBenchmarkDialog = false }) { Text(when (uiLanguage) { "fa" -> "بستن" "ru" -> "Закрыть" "ar" -> "إغلاق" else -> "Close" }) }
+                    }
+                },
+                containerColor = Panel,
+                titleContentColor = Color.White,
+                textContentColor = Color(0xFFE5E7EF)
+            )
+        }
+
         Box(
             Modifier
                 .fillMaxSize()
@@ -792,7 +917,17 @@ private fun SadrPlayer(
                         )
                     }
                 }
-
+                OutlinedButton(onClick = {
+                    benchmarkRoutes = AudioDeviceBenchmark.inspect(context)
+                    showBenchmarkDialog = true
+                }) {
+                    Text(when (uiLanguage) {
+                        "fa" -> "بنچمارک دستگاه صوتی"
+                        "ru" -> "Тест аудиоустройств"
+                        "ar" -> "اختبار أجهزة الصوت"
+                        else -> "Audio benchmark"
+                    })
+                }
 
                 Box(
                     Modifier
