@@ -315,7 +315,7 @@ internal data class LocalMediaHttpHeader(
 
 /** Parse a single HTTP header field, rejecting invalid names and control bytes. */
 internal fun parseLocalMediaHttpHeader(line: String): LocalMediaHttpHeader? {
-    if (line.any { it.code < 0x20 && it != '\\t' || it.code > 0x7e }) return null
+    if (line.any { it.code < 0x20 && it != '\t' || it.code > 0x7e }) return null
     val separator = line.indexOf(':')
     if (separator <= 0) return null
     val name = line.substring(0, separator)

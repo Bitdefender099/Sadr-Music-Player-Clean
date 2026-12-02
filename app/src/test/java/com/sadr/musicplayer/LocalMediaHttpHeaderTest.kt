@@ -24,10 +24,10 @@ class LocalMediaHttpHeaderTest {
             "",
             ": value",
             "Bad Header: value",
-            "Bad\\tHeader: value",
+            "Bad\tHeader: value",
             "Bad(Name): value",
             "Name",
-            "Name\\u0001: value",
+            "Name\u0001: value",
             "Náme: value"
         ).forEach { assertNull(it, parseLocalMediaHttpHeader(it)) }
     }
