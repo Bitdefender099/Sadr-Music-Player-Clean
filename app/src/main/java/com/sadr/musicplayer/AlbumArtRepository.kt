@@ -42,10 +42,11 @@ internal object AlbumArtRepository {
             return@withContext embedded.first
         }
 
-        if (!allowOnlineLookup) return@withContext null
+        // Reuse an already-cached cover offline; the preference controls new network requests.
         if (cachedFile.isFile) {
             BitmapFactory.decodeFile(cachedFile.absolutePath)?.let { return@withContext it }
         }
+        if (!allowOnlineLookup) return@withContext null
         if (noArtMarker.exists()) return@withContext null
 
         val albumName = album?.trim().orEmpty()
