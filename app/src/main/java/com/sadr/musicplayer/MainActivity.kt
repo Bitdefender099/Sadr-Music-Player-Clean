@@ -166,6 +166,7 @@ private fun SadrPlayer() {
     val context = androidx.compose.ui.platform.LocalContext.current
     val resolver = context.contentResolver
     val dsp = remember { ParametricEqAudioProcessor() }
+    val dlnaPcmTap = remember { DlnaPcmTapAudioProcessor() }
     val dspPreferences = remember(context) {
         context.getSharedPreferences("nova_ai_dsp_settings", Context.MODE_PRIVATE)
     }
@@ -179,7 +180,7 @@ private fun SadrPlayer() {
                 return DefaultAudioSink.Builder(context)
                     .setEnableFloatOutput(enableFloatOutput)
                     .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-                    .setAudioProcessors(arrayOf(dsp))
+                    .setAudioProcessors(arrayOf(dsp, dlnaPcmTap))
                     .build()
             }
         }
@@ -227,7 +228,8 @@ private fun SadrPlayer() {
     var dlnaStatus by remember { mutableStateOf("گیرنده‌ای جست‌وجو نشده") }
     var dlnaRenderers by remember { mutableStateOf<List<DlnaRenderer>>(emptyList()) }
     var dlnaSelectedRenderer by remember { mutableStateOf<DlnaRenderer?>(null) }
-    var dlnaHttpServer by remember { mutableStateOf<LocalMediaHttpServer?>(null) }
+    var dlnaHttpServer by remember { mutableStateOf<DlnaPcmHttpServer?>(null) }
+    var volumeBeforeDlna by remember { mutableFloatStateOf(1f) }
     var dlnaStreaming by remember { mutableStateOf(false) }
     var dlnaPlaybackActive by remember { mutableStateOf(false) }
     var dlnaPausedByZeroVolume by remember { mutableStateOf(false) }
@@ -326,6 +328,8 @@ private fun SadrPlayer() {
 
         onDispose {
             player.removeListener(listener)
+            dlnaPcmTap.streamingEnabled = false
+            dlnaPcmTap.close()
             player.release()
         }
     }
@@ -880,13 +884,13 @@ private fun SadrPlayer() {
 
                 if (dlnaSelectedRenderer != null) {
                     Text(
-                        "توجه: در نسخه فعلی، DLNA فایل اصلی را مستقیم به گیرنده می‌فرستد؛ EQ، کمپرسور و لیمیتر هنوز روی صدای ارسالی به سونی اعمال نمی‌شوند. مسیر پردازش و تبدیل صوت DLNA در حال توسعه است.",
-                        color = Color(0xFFFFC77A),
+                        "در این مسیر، سیگنال پس از عبور از اکولایزر، Preamp، کمپرسور و لیمیتر گرفته می‌شود و به‌صورت WAV زنده روی شبکه فرستاده می‌شود. برای جلوگیری از شنیدن صدای دوگانه، صدای محلی گوشی هنگام ارسال بی‌صدا می‌شود.",
+                        color = Color(0xFF9BE3CE),
                         fontSize = 11.sp,
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedButton(
-                        enabled = selectedIndex >= 0 && !dlnaStreaming,
+                        enabled = selectedIndex >= 0 && !dlnaStreaming && !dlnaPlaybackActive,
                         onClick = {
                             val renderer = dlnaSelectedRenderer
                             val track = songs.getOrNull(selectedIndex)
@@ -894,26 +898,42 @@ private fun SadrPlayer() {
                                 dlnaStreaming = true
                                 coroutineScope.launch {
                                     runCatching {
-                                        dlnaHttpServer?.close()
-                                        val server = LocalMediaHttpServer(resolver, track.uri)
-                                        val mediaUrl = server.start()
-                                        dlnaHttpServer = server
-                                        val mime = resolver.getType(track.uri) ?: "application/octet-stream"
+                                        val wavMime = "audio/wav"
                                         val supported = renderer.sinkProtocols.any {
                                             it.protocol.equals("http-get", true) &&
-                                                (it.contentFormat == "*" || it.contentFormat.equals(mime, true))
+                                                (it.contentFormat == "*" ||
+                                                    it.contentFormat.equals(wavMime, true) ||
+                                                    it.contentFormat.equals("audio/x-wav", true))
                                         }
-                                        check(supported) { "فرمت $mime در فهرست Sink گیرنده اعلام نشده است؛ پخش ایمن آغاز نشد." }
+                                        check(supported) {
+                                            "گیرنده در GetProtocolInfo پشتیبانی از audio/wav را اعلام نکرده است؛ پخش پردازش‌شده آغاز نشد."
+                                        }
+                                        dlnaHttpServer?.close()
+                                        dlnaPcmTap.clearStream()
+                                        dlnaPcmTap.streamingEnabled = true
+                                        volumeBeforeDlna = player.volume
+                                        player.volume = 0f
+                                        val server = DlnaPcmHttpServer(dlnaPcmTap)
+                                        val mediaUrl = withContext(Dispatchers.IO) { server.start() }
+                                        dlnaHttpServer = server
+                                        player.seekTo(selectedIndex, player.currentPosition.coerceAtLeast(0L))
+                                        player.play()
+                                        delay(700)
                                         val title = track.name.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-                                        val metadata = """<DIDL-Lite xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/"><item id="0" parentID="0" restricted="1"><dc:title>$title</dc:title><upnp:class>object.item.audioItem.musicTrack</upnp:class><res protocolInfo="http-get:*:$mime:*">$mediaUrl</res></item></DIDL-Lite>"""
+                                        val metadata = """<DIDL-Lite xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/"><item id="0" parentID="0" restricted="1"><dc:title>$title</dc:title><upnp:class>object.item.audioItem.musicTrack</upnp:class><res protocolInfo="http-get:*:$wavMime:*">$mediaUrl</res></item></DIDL-Lite>"""
                                         DlnaDiscovery.setAvTransportUri(renderer, mediaUrl, metadata)
                                         DlnaDiscovery.play(renderer)
                                     }.onSuccess {
                                         dlnaPlaybackActive = true
                                         dlnaPausedByZeroVolume = false
-                                        dlnaStatus = "درخواست پخش به ${renderer.friendlyName} ارسال شد"
+                                        dlnaStatus = "صدای پردازش‌شده برای ${renderer.friendlyName} ارسال شد. سازگاری WAV زنده باید روی گیرنده بررسی شود."
                                     }.onFailure { error ->
-                                        dlnaStatus = "خطای پخش DLNA: ${error.message}"
+                                        dlnaPcmTap.streamingEnabled = false
+                                        dlnaPcmTap.clearStream()
+                                        dlnaHttpServer?.close()
+                                        dlnaHttpServer = null
+                                        player.volume = volumeBeforeDlna
+                                        dlnaStatus = "خطای پخش پردازش‌شده DLNA: ${error.message}"
                                     }
                                     dlnaStreaming = false
                                 }
@@ -921,7 +941,25 @@ private fun SadrPlayer() {
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(if (dlnaStreaming) "در حال ارسال..." else "پخش آهنگ انتخاب‌شده روی گیرنده")
+                        Text(if (dlnaStreaming) "در حال آماده‌سازی صدای پردازش‌شده..." else "ارسال صدای پردازش‌شده به گیرنده")
+                    }
+                    if (dlnaPlaybackActive) {
+                        OutlinedButton(
+                            onClick = {
+                                val renderer = dlnaSelectedRenderer
+                                coroutineScope.launch {
+                                    renderer?.let { runCatching { DlnaDiscovery.stop(it) } }
+                                    dlnaPlaybackActive = false
+                                    dlnaPcmTap.streamingEnabled = false
+                                    dlnaPcmTap.clearStream()
+                                    dlnaHttpServer?.close()
+                                    dlnaHttpServer = null
+                                    player.volume = volumeBeforeDlna
+                                    dlnaStatus = "ارسال DLNA متوقف شد"
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("توقف ارسال به گیرنده و بازگشت صدا به گوشی") }
                     }
                 }
 
