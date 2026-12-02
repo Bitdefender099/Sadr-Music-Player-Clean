@@ -58,8 +58,10 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private val Night = Color(0xFF090B12)
 private val Panel = Color(0xFF171B29)
@@ -195,30 +197,33 @@ private fun SadrPlayer() {
 
         uri?.let { folderUri ->
             errorMessage = null
-
-            runCatching {
-                resolver.takePersistableUriPermission(
-                    folderUri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION
-                )
-
-                val foundSongs = scanAudioFolder(context, resolver, folderUri)
-
-                if (foundSongs.isEmpty()) {
-                    errorMessage = "هیچ فایل صوتی در این پوشه پیدا نشد"
-                } else {
-                    songs = foundSongs
-                    selectedIndex = 0
-                    selectedName = foundSongs[0].name
-
-                    player.setMediaItems(
-                        foundSongs.map { MediaItem.fromUri(it.uri) }
+            coroutineScope.launch {
+                runCatching {
+                    resolver.takePersistableUriPermission(
+                        folderUri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION
                     )
-                    player.prepare()
-                    player.play()
+                    withContext(Dispatchers.IO) {
+                        scanAudioFolder(context, resolver, folderUri)
+                    }
+                }.onSuccess { foundSongs ->
+                    if (foundSongs.isEmpty()) {
+                        errorMessage = "هیچ فایل صوتی در این پوشه پیدا نشد"
+                    } else {
+                        songs = foundSongs
+                        selectedArtist = null
+                        selectedIndex = 0
+                        selectedName = foundSongs[0].title?.takeIf(String::isNotBlank)
+                            ?: foundSongs[0].name
+                        player.setMediaItems(
+                            foundSongs.map { MediaItem.fromUri(it.uri) }
+                        )
+                        player.prepare()
+                        player.play()
+                    }
+                }.onFailure { failure ->
+                    errorMessage = "خطا در خواندن پوشه: " + failure.message
                 }
-            }.onFailure {
-                errorMessage = "خطا در خواندن پوشه: ${it.message}"
             }
         }
     }
