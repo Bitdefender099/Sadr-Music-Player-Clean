@@ -47,6 +47,8 @@ import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -263,6 +265,10 @@ private fun SadrPlayer() {
 
     // Restore the complete 64-band curve and DSP switches once, then persist
     // every subsequent edit locally so settings survive app restarts.
+    LaunchedEffect(uiLanguage) {
+        if (selectedIndex < 0) selectedName = tx("هنوز آهنگی انتخاب نشده")
+    }
+
     LaunchedEffect(dspPreferences, dsp) {
         runCatching {
             val savedBands = dspPreferences.getString("eq_bands_v1", null)
@@ -443,6 +449,9 @@ private fun SadrPlayer() {
         }
     }
 
+    CompositionLocalProvider(
+        LocalLayoutDirection provides if (uiLanguage == "fa") LayoutDirection.Rtl else LayoutDirection.Ltr
+    ) {
     MaterialTheme(
         colorScheme = darkColorScheme(
             primary = Violet,
@@ -562,6 +571,7 @@ private fun SadrPlayer() {
                 HeartLikeButton(
                     liked = currentTrackUri != null && currentTrackUri in likedSongs,
                     enabled = currentTrackUri != null,
+                    language = uiLanguage,
                     onToggle = {
                         val uri = currentTrackUri
                         if (uri != null) {
@@ -1361,6 +1371,7 @@ private fun SadrPlayer() {
             }
         }
     }
+    }
 }
 
 
@@ -1368,6 +1379,7 @@ private fun SadrPlayer() {
 private fun HeartLikeButton(
     liked: Boolean,
     enabled: Boolean,
+    language: String,
     onToggle: () -> Unit
 ) {
     var burstKey by remember { mutableIntStateOf(0) }
@@ -1439,7 +1451,7 @@ private fun HeartLikeButton(
             )
         }
         Text(
-            text = if (liked) "پسندیدم" else "لایک آهنگ",
+            text = if (language == "fa") { if (liked) "پسندیدم" else "لایک آهنگ" } else { if (liked) "Liked" else "Like track" },
             color = if (liked) Color(0xFFFF8CB1) else Color(0xFFB9B2C9),
             fontSize = 12.sp,
             modifier = Modifier.clickable(enabled = enabled) {
