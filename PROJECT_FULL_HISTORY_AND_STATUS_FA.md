@@ -241,3 +241,16 @@
 7. تست‌های Resampler و Tap: [commit ca0981befc78c260c51be2723fefa6856d72677e](https://github.com/Bitdefender099/Sadr-Music-Player-Clean/commit/ca0981befc78c260c51be2723fefa6856d72677e)، [commit abce563c8c49184e70c3f15e11712232328e7cd8](https://github.com/Bitdefender099/Sadr-Music-Player-Clean/commit/abce563c8c49184e70c3f15e11712232328e7cd8)، [commit c9e4e3beae724ab1a9d6d371e63de4f818bd941e](https://github.com/Bitdefender099/Sadr-Music-Player-Clean/commit/c9e4e3beae724ab1a9d6d371e63de4f818bd941e) و [commit 9f535946425ae6a3e6519bb7e3e78a056d166287](https://github.com/Bitdefender099/Sadr-Music-Player-Clean/commit/9f535946425ae6a3e6519bb7e3e78a056d166287).
 8. محدودیت مهم: این نسخه درون‌یابی خطی است و هنوز فیلتر ضد aliasing باکیفیت برای Downsampling، Dither/Noise Shaping و تخلیهٔ نمونهٔ نهایی در EOS ندارد. بنابراین آن را Resampler نهایی با کیفیت صوتی مرجع نمی‌نامیم.
 9. برای commitهای این سری اجرای CI در دسترس نبود؛ نتیجهٔ کامپایل و تست‌ها تأیید نشده است. پخش واقعی روی Sony BDV-E880 نیز هنوز آزمایش نشده است.
+
+
+## بخش یازدهم: تخلیهٔ نمونه‌های انتهایی در پایان آهنگ
+
+در نسخهٔ قبلی Resampler، نمونه‌هایی که به‌دلیل مرز بافر Decoder هنوز قابل تولید نبودند، هنگام پایان آهنگ ممکن بود از خروجی حذف شوند. برای پوشش این حالت:
+
+1. Resampler تعداد فریم‌های ورودی و خروجی هر قطعهٔ دارای نرخ نمونه‌برداری یکسان را نگه می‌دارد.
+2. متد `finish()` هنگام پایان جریان، خروجی را تا تعداد فریم هدف محاسبه‌شده برای ۴۸ کیلوهرتز کامل می‌کند. برای فریم‌های باقی‌مانده از نگه‌داشتن آخرین نمونه استفاده می‌شود.
+3. PCM Tap این دادهٔ انتهایی را با `offer` غیرمسدودکننده به صف شبکه می‌فرستد. اگر صف جا نداشته باشد، جریان DLNA به‌صورت امن ناموفق اعلام می‌شود و مسیر محلی منتظر شبکه نمی‌ماند.
+4. آزمون‌های جدید برای نرخ‌های ۴۴٫۱، ۴۸ و ۹۶ کیلوهرتز، ورودی تک‌فریمی، تکرارپذیری finish، استقلال از مرز بافر و تحویل بستهٔ انتهایی نوشته شدند.
+5. تغییر Resampler: [commit 9e314d54fd2d90088fc905e26bb66cec37505262](https://github.com/Bitdefender099/Sadr-Music-Player-Clean/commit/9e314d54fd2d90088fc905e26bb66cec37505262). اتصال به PCM Tap: [commit 4292d97e5cc9e89a254a9e549731d24d3cf4b351](https://github.com/Bitdefender099/Sadr-Music-Player-Clean/commit/4292d97e5cc9e89a254a9e549731d24d3cf4b351). تست‌ها: [commit 10c38be7ec04bbd8c41e603e46178609ec71f66f](https://github.com/Bitdefender099/Sadr-Music-Player-Clean/commit/10c38be7ec04bbd8c41e603e46178609ec71f66f) و [commit c8157eccc136adf4459d25bb89dff42507ddedcd](https://github.com/Bitdefender099/Sadr-Music-Player-Clean/commit/c8157eccc136adf4459d25bb89dff42507ddedcd).
+6. اجرای CI برای این چهار commit هنوز در GitHub Actions گزارش نشده است. بنابراین تغییرات در کد ثبت شده‌اند اما کامپایل و تست خودکارشان تأیید نشده است. پخش واقعی روی Sony BDV-E880 نیز همچنان نیازمند آزمایش است.
+7. این اصلاح مشکل تخلیهٔ انتهای جریان را هدف می‌گیرد و کیفیت فیلتر Resampling را ارتقا نمی‌دهد؛ درون‌یابی خطی و نبود فیلتر ضد Alias همچنان از محدودیت‌های شناخته‌شده‌اند.
