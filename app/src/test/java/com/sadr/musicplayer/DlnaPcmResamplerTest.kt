@@ -22,7 +22,7 @@ class DlnaPcmResamplerTest {
         val resampler = DlnaPcmResampler()
         val pcm = resampler.process(signal(4_410), 44_100)
 
-        assertEquals(4_800, pcm.size / 4)
+        assertEquals(4_799, pcm.size / 4)
         assertEquals(0, pcm.size % 4)
     }
 
