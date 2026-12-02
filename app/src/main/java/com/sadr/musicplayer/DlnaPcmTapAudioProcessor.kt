@@ -45,6 +45,14 @@ class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor {
         streamEnded = false
     }
 
+    /**
+     * Discards queued audio after a seek or same-format track transition without
+     * resetting the live WAV format lock or hiding an overflow failure.
+     */
+    fun discardQueuedPackets() {
+        packets.clear()
+    }
+
     fun finishStream() { streamEnded = true }
     fun isStreamEnded(): Boolean = streamEnded && packets.isEmpty()
 
