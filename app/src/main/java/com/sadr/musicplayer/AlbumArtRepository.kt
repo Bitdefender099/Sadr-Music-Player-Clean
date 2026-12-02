@@ -85,7 +85,11 @@ internal object AlbumArtRepository {
             retriever.setDataSource(context, uri)
             val bytes = retriever.embeddedPicture ?: return null
             val bitmap = decodeEmbeddedBitmap(bytes) ?: return null
-            bitmap to bytes
+            val cachedBytes = ByteArrayOutputStream().use { output ->
+                bitmap.compress(Bitmap.CompressFormat.JPEG, 90, output)
+                output.toByteArray()
+            }
+            bitmap to cachedBytes
         } catch (_: Exception) {
             null
         } finally {
