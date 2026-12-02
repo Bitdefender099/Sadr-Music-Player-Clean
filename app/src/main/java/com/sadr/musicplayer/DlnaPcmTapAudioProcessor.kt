@@ -19,14 +19,20 @@ class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor {
     data class PcmFormat(val sampleRate: Int, val channelCount: Int)
 
     private val packets = ArrayBlockingQueue<ByteArray>(queueCapacity)
+    private val resampler = DlnaPcmResampler()
     private val closed = AtomicBoolean(false)
     private val overflowed = AtomicBoolean(false)
     @Volatile private var format: PcmFormat? = null
     @Volatile private var streamFormat: PcmFormat? = null
     @Volatile var streamingEnabled: Boolean = false
         set(value) {
-            if (value && !field) streamFormat = format
-            if (!value) streamFormat = null
+            if (value != field) {
+                resampler.reset()
+                if (value) streamFormat = PcmFormat(
+                    DlnaPcmResampler.OUTPUT_SAMPLE_RATE,
+                    DlnaPcmResampler.OUTPUT_CHANNELS
+                ) else streamFormat = null
+            }
             field = value
         }
     private var inputFormat = AudioProcessor.AudioFormat.NOT_SET
@@ -43,6 +49,7 @@ class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor {
         packets.clear()
         overflowed.set(false)
         streamEnded = false
+        resampler.reset()
     }
 
     /**
@@ -63,20 +70,14 @@ class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor {
         require(inputAudioFormat.sampleRate > 0)
         require(inputAudioFormat.channelCount > 0)
 
-        val nextFormat = PcmFormat(inputAudioFormat.sampleRate, inputAudioFormat.channelCount)
-        val lockedFormat = streamFormat
-        if (streamingEnabled && lockedFormat != null && lockedFormat != nextFormat) {
-            // A live WAV header cannot be changed halfway through the response.
-            // Fail only the remote stream; keep passing the new PCM to Android.
-            overflowed.set(true)
-            streamingEnabled = false
-            streamEnded = true
-            packets.clear()
-        }
-
+        // Network output is fixed even when the decoder changes source rate.
+        // The resampler converts mono/stereo input to 48 kHz stereo PCM16.
         inputFormat = inputAudioFormat
         outputFormat = inputAudioFormat
-        format = nextFormat
+        format = PcmFormat(
+            DlnaPcmResampler.OUTPUT_SAMPLE_RATE,
+            DlnaPcmResampler.OUTPUT_CHANNELS
+        )
         return outputFormat
     }
 
@@ -97,21 +98,47 @@ class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor {
             return
         }
 
-        source.limit(source.position() + alignedBytes)
-        val pcm16 = ByteArray((alignedBytes / bytesPerSample) * 2)
-        val networkOutput = ByteBuffer.wrap(pcm16).order(ByteOrder.LITTLE_ENDIAN)
-        if (inputFormat.encoding == C.ENCODING_PCM_16BIT) {
-            source.order(ByteOrder.LITTLE_ENDIAN)
-            while (source.remaining() >= 2) networkOutput.putShort(source.short)
-        } else {
-            while (source.remaining() >= 4) {
-                val sample = source.float.coerceIn(-1f, 0.9999695f)
-                networkOutput.putShort((sample * 32768f).toInt().toShort())
-            }
+        if (inputFormat.channelCount !in 1..2) {
+            // Do not guess a multichannel downmix matrix. Fail the remote stream,
+            // while preserving the original decoded PCM for local playback.
+            overflowed.set(true)
+            streamingEnabled = false
+            streamEnded = true
+            packets.clear()
+            outputBuffer = copyForPlayback(inputBuffer, alignedBytes)
+            return
         }
 
+        source.limit(source.position() + alignedBytes)
+        val frameCount = alignedBytes / frameBytes
+        val stereo = FloatArray(frameCount * 2)
+        var frame = 0
+        while (frame < frameCount) {
+            val left: Float
+            val right: Float
+            if (inputFormat.encoding == C.ENCODING_PCM_16BIT) {
+                source.order(ByteOrder.LITTLE_ENDIAN)
+                left = source.short.toFloat() / 32768f
+                right = if (inputFormat.channelCount == 2) {
+                    source.short.toFloat() / 32768f
+                } else left
+            } else {
+                val rawLeft = source.float
+                left = if (rawLeft.isFinite()) rawLeft.coerceIn(-1f, 1f) else 0f
+                if (inputFormat.channelCount == 2) {
+                    val rawRight = source.float
+                    right = if (rawRight.isFinite()) rawRight.coerceIn(-1f, 1f) else 0f
+                } else right = left
+            }
+            stereo[frame * 2] = left
+            stereo[frame * 2 + 1] = right
+            frame++
+        }
+
+        val pcm16 = resampler.process(stereo, inputFormat.sampleRate)
+        // Tiny decoder buffers may not yet produce a complete resampled frame.
         // offer() is non-blocking: never wait for the DLNA socket consumer here.
-        if (!closed.get() && streamingEnabled && !packets.offer(pcm16)) {
+        if (pcm16.isNotEmpty() && !closed.get() && streamingEnabled && !packets.offer(pcm16)) {
             overflowed.set(true)
             streamingEnabled = false
             streamEnded = true
@@ -149,6 +176,7 @@ class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor {
         streamEnded = false
         packets.clear()
         overflowed.set(false)
+        resampler.reset()
     }
 
     override fun reset() {
