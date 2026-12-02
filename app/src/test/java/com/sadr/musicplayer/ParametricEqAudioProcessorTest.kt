@@ -78,6 +78,39 @@ class ParametricEqAudioProcessorTest {
     }
 
     @Test
+    fun compressorReducesSamplesAboveThreshold() {
+        val processor = configuredProcessor().apply {
+            limiterEnabled = false
+            updateCompressor(thresholdDb = -18f, ratio = 2f, enabled = true)
+        }
+        val input = pcm(16_384, 16_384)
+
+        processor.queueInput(input)
+
+        val output = readSamples(processor.getOutput())
+        assertEquals(2, output.size)
+        // 0.5 amplitude compressed from -6 dB toward the -18 dB threshold
+        // at 2:1, yielding approximately 0.25 amplitude.
+        assertTrue(output.all { it.toInt() in 8_100..8_300 })
+    }
+
+    @Test
+    fun limiterKeepsPcmPeakAtOrBelowConfiguredCeiling() {
+        val processor = configuredProcessor().apply {
+            compressorEnabled = false
+            updateLimiter(ceilingDb = -6f, enabled = true)
+        }
+        val input = pcm(29_491, -29_491) // approximately 0.9 full scale
+
+        processor.queueInput(input)
+
+        val output = readSamples(processor.getOutput())
+        assertEquals(2, output.size)
+        assertTrue(output.all { kotlin.math.abs(it.toInt()) <= 16_425 })
+        assertTrue(output.all { kotlin.math.abs(it.toInt()) >= 16_400 })
+    }
+
+    @Test
     fun bandValuesAreClampedToSafeSupportedRanges() {
         val processor = configuredProcessor()
 
