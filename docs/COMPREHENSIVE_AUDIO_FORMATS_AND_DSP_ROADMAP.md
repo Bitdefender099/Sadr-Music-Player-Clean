@@ -163,4 +163,11 @@ For each supported codec/container combination:
 - DSD native/DoP/PCM fallback: not yet integrated.
 - Advanced DSP catalogue: specification only; not all effects exist in code.
 - Shared DSP processing for DLNA: implemented in code through ExoPlayer processor order (DSP then PCM tap) and live WAV HTTP serving; physical Sony BDV-E880 playback and rate compatibility remain unverified.
+- DLNA disconnect recovery: implemented; a failed GET stream disables the tap, clears the queue and restores local phone volume.
+- DSP regression tests: added for bypass, flat response, preamp gain and parameter bounds. PCM tap tests cover PCM16/float conversion and local passthrough.
+- Build verification: a manual compile-and-unit-test workflow exists and does not produce an APK; it has not yet been run against the latest commits.
+- Localization: English default plus Persian, Russian and Arabic in-app dictionaries; Russian/Arabic require fluent review and resource-bundle migration remains.
+- Album artwork: embedded artwork display and optional MusicBrainz/Cover Art Archive lookup with local cache; online lookup is off by default.
+- Artist identity: offline alias recognition for selected known artists and optional MusicBrainz matching for the selected track; this is not acoustic fingerprinting.
+- Background media session/foreground service, broad software decoder coverage, DSD native/DoP, guaranteed 48 kHz DLNA conversion, true-peak limiting, and the full RocoPlayer-style DSP catalogue remain future work.
 - Universal playback guarantee: technically impossible; target is maximum practical coverage with explicit capability detection and tested fallbacks.
