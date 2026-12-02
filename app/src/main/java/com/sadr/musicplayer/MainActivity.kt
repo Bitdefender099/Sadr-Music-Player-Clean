@@ -139,7 +139,7 @@ private fun NavaYarEntry() {
                 }
                 Spacer(Modifier.height(28.dp))
                 Text(
-                    "NavaYar AI",
+                    "Nova AI",
                     color = Color.White.copy(alpha = glow.value),
                     fontSize = 30.sp,
                     fontWeight = FontWeight.Bold
@@ -179,6 +179,12 @@ private fun SadrPlayer() {
     }
     val player = remember { ExoPlayer.Builder(context, renderersFactory).build() }
 
+    val likesPreferences = remember(context) {
+        context.getSharedPreferences("nova_ai_likes", Context.MODE_PRIVATE)
+    }
+    var likedSongs by remember {
+        mutableStateOf(likesPreferences.getStringSet("liked_uris", emptySet())?.toSet() ?: emptySet())
+    }
     var songs by remember { mutableStateOf<List<AudioTrack>>(emptyList()) }
     var selectedIndex by remember { mutableIntStateOf(-1) }
     var selectedName by remember { mutableStateOf("هنوز آهنگی انتخاب نشده") }
@@ -334,7 +340,7 @@ private fun SadrPlayer() {
             ) {
 
                 Text(
-                    "NavaYar AI",
+                    "Nova AI",
                     color = Violet,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
@@ -388,7 +394,19 @@ private fun SadrPlayer() {
                     overflow = TextOverflow.Ellipsis
                 )
 
-                HeartLikeButton()
+                val currentTrackUri = songs.getOrNull(selectedIndex)?.uri?.toString()
+                HeartLikeButton(
+                    liked = currentTrackUri != null && currentTrackUri in likedSongs,
+                    enabled = currentTrackUri != null,
+                    onToggle = {
+                        val uri = currentTrackUri
+                        if (uri != null) {
+                            val updated = if (uri in likedSongs) likedSongs - uri else likedSongs + uri
+                            likedSongs = updated
+                            likesPreferences.edit().putStringSet("liked_uris", updated).apply()
+                        }
+                    }
+                )
 
                 Text(
                     if (songs.isEmpty()) "NOVA AI • DLNA"
@@ -901,8 +919,11 @@ private fun SadrPlayer() {
 
 
 @Composable
-private fun HeartLikeButton() {
-    var liked by remember { mutableStateOf(false) }
+private fun HeartLikeButton(
+    liked: Boolean,
+    enabled: Boolean,
+    onToggle: () -> Unit
+) {
     var burstKey by remember { mutableIntStateOf(0) }
     val heartScale by animateFloatAsState(
         targetValue = if (liked) 1.22f else 1f,
@@ -965,9 +986,9 @@ private fun HeartLikeButton() {
                         scaleX = heartScale
                         scaleY = heartScale
                     }
-                    .clickable {
+                    .clickable(enabled = enabled) {
                         if (!liked) burstKey++
-                        liked = !liked
+                        onToggle()
                     }
             )
         }
@@ -975,9 +996,9 @@ private fun HeartLikeButton() {
             text = if (liked) "پسندیدم" else "لایک آهنگ",
             color = if (liked) Color(0xFFFF8CB1) else Color(0xFFB9B2C9),
             fontSize = 12.sp,
-            modifier = Modifier.clickable {
+            modifier = Modifier.clickable(enabled = enabled) {
                 if (!liked) burstKey++
-                liked = !liked
+                onToggle()
             }
         )
     }
