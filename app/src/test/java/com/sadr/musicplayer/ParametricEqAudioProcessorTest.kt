@@ -78,6 +78,29 @@ class ParametricEqAudioProcessorTest {
     }
 
     @Test
+    fun livePreampChangeRampsInsteadOfJumpingOnFirstSample() {
+        val processor = configuredProcessor()
+        processor.updatePreampDb(6f)
+        val frameCount = 12_000
+        val input = ByteBuffer.allocateDirect(frameCount * 2 * 2)
+            .order(ByteOrder.nativeOrder())
+        repeat(frameCount * 2) { input.putShort(10_000) }
+        input.flip()
+
+        processor.queueInput(input)
+
+        val output = processor.getOutput().order(ByteOrder.nativeOrder())
+        val firstSample = output.short.toInt()
+        var lastSample = firstSample
+        while (output.remaining() >= 2) lastSample = output.short.toInt()
+
+        // The first sample should remain close to the old 0 dB level, while
+        // the end of this 250 ms buffer should be close to the new +6 dB level.
+        assertTrue(firstSample in 10_000..10_050)
+        assertTrue(lastSample in 19_800..20_000)
+    }
+
+    @Test
     fun compressorReducesSamplesAboveThreshold() {
         val processor = configuredProcessor().apply {
             limiterEnabled = false
