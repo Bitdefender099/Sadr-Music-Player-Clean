@@ -439,13 +439,13 @@ private fun SadrPlayer(
     val latestVolumeBeforeDlna = rememberUpdatedState(volumeBeforeDlna)
     DisposableEffect(dlnaPcmTap, player) {
         onDispose {
+            // Always invalidate any coroutine that may still be preparing a session.
+            dlnaSessionGeneration++
             if (latestDlnaPlaybackActive.value ||
                 latestDlnaStreaming.value ||
                 latestDlnaServer.value != null ||
                 dlnaPcmTap.streamingEnabled
             ) {
-                // Invalidate in-flight startup work as well as an active stream.
-                dlnaSessionGeneration++
                 dlnaPcmTap.streamingEnabled = false
                 dlnaPcmTap.clearStream()
                 latestDlnaServer.value?.close()
@@ -1563,7 +1563,13 @@ private fun SadrPlayer(
                                                 }
                                             }
                                         )
-                                        val mediaUrl = withContext(Dispatchers.IO) { server.start() }
+                                        val mediaUrl = try {
+                                            withContext(Dispatchers.IO) { server.start() }
+                                        } catch (failure: Exception) {
+                                            // withContext can report cancellation after start() has bound the socket.
+                                            server.close()
+                                            throw failure
+                                        }
                                         if (dlnaSessionGeneration != sessionId) {
                                             server.close()
                                             error("DLNA session cancelled")
