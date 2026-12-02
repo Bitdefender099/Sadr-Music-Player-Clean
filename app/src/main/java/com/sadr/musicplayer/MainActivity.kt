@@ -418,6 +418,9 @@ private fun SadrPlayer(
     var dlnaRenderers by remember { mutableStateOf<List<DlnaRenderer>>(emptyList()) }
     var dlnaSelectedRenderer by remember { mutableStateOf<DlnaRenderer?>(null) }
     var dlnaHttpServer by remember { mutableStateOf<DlnaPcmHttpServer?>(null) }
+    var castMediaServer by remember { mutableStateOf<LocalMediaHttpServer?>(null) }
+    var castStatus by remember { mutableStateOf("") }
+    var castRequestGeneration by remember { mutableLongStateOf(0L) }
     var volumeBeforeDlna by remember { mutableFloatStateOf(1f) }
     var dlnaStreaming by remember { mutableStateOf(false) }
     var dlnaPlaybackActive by remember { mutableStateOf(false) }
@@ -438,6 +441,12 @@ private fun SadrPlayer(
     val latestDlnaStreaming = rememberUpdatedState(dlnaStreaming)
     val latestDlnaServer = rememberUpdatedState(dlnaHttpServer)
     val latestVolumeBeforeDlna = rememberUpdatedState(volumeBeforeDlna)
+    val latestCastMediaServer = rememberUpdatedState(castMediaServer)
+    DisposableEffect(Unit) {
+        onDispose {
+            latestCastMediaServer.value?.close()
+        }
+    }
     DisposableEffect(dlnaPcmTap, player) {
         onDispose {
             // Always invalidate any coroutine that may still be preparing a session.
@@ -1060,6 +1069,128 @@ private fun SadrPlayer(
                             },
                             modifier = Modifier.size(48.dp)
                         )
+                    }
+                    OutlinedButton(
+                        enabled = songs.getOrNull(selectedIndex) != null,
+                        onClick = {
+                            val track = songs.getOrNull(selectedIndex)
+                            if (track == null) {
+                                castStatus = tx("ابتدا یک آهنگ انتخاب کن")
+                            } else {
+                                val session = castContext.sessionManager.currentCastSession
+                                val remote = session?.remoteMediaClient
+                                if (remote == null) {
+                                    castStatus = tx("ابتدا Chromecast را از فهرست دستگاه‌ها متصل کن")
+                                } else {
+                                    val requestId = ++castRequestGeneration
+                                    coroutineScope.launch {
+                                        val contentType = withContext(Dispatchers.IO) {
+                                            sanitizeMediaMimeType(resolver.getType(track.uri))
+                                        }
+                                        if (contentType == "application/octet-stream") {
+                                            castStatus = tx("نوع فایل برای ارسال به Chromecast مشخص نیست")
+                                            return@launch
+                                        }
+                                        castMediaServer?.close()
+                                        castMediaServer = null
+                                        val server = LocalMediaHttpServer(resolver, track.uri)
+                                        try {
+                                            val mediaUrl = withContext(Dispatchers.IO) {
+                                                server.start()
+                                            }
+                                            if (requestId != castRequestGeneration) {
+                                                server.close()
+                                                return@launch
+                                            }
+                                            castMediaServer = server
+                                            val metadata = com.google.android.gms.cast.MediaMetadata(
+                                                com.google.android.gms.cast.MediaMetadata.MEDIA_TYPE_MUSIC_TRACK
+                                            ).apply {
+                                                putString(
+                                                    com.google.android.gms.cast.MediaMetadata.KEY_TITLE,
+                                                    track.title?.takeIf { it.isNotBlank() } ?: track.name
+                                                )
+                                                track.artist?.takeIf { it.isNotBlank() }?.let {
+                                                    putString(
+                                                        com.google.android.gms.cast.MediaMetadata.KEY_ARTIST,
+                                                        it
+                                                    )
+                                                }
+                                                track.album?.takeIf { it.isNotBlank() }?.let {
+                                                    putString(
+                                                        com.google.android.gms.cast.MediaMetadata.KEY_ALBUM_TITLE,
+                                                        it
+                                                    )
+                                                }
+                                            }
+                                            val mediaInfo = com.google.android.gms.cast.MediaInfo.Builder(mediaUrl)
+                                                .setContentType(contentType)
+                                                .setStreamType(com.google.android.gms.cast.MediaInfo.STREAM_TYPE_BUFFERED)
+                                                .setMetadata(metadata)
+                                                .build()
+                                            val request = com.google.android.gms.cast.MediaLoadRequestData.Builder()
+                                                .setMediaInfo(mediaInfo)
+                                                .setAutoplay(true)
+                                                .setCurrentTime(0L)
+                                                .build()
+                                            remote.load(request).setResultCallback { result ->
+                                                if (requestId != castRequestGeneration) {
+                                                    server.close()
+                                                } else if (result.status.isSuccess) {
+                                                    castStatus = tx("فایل اصلی برای Chromecast ارسال شد؛ DSP گوشی روی این مسیر اعمال نمی‌شود")
+                                                } else {
+                                                    server.close()
+                                                    if (castMediaServer === server) castMediaServer = null
+                                                    castStatus = tx("Chromecast فایل را نپذیرفت؛ قالب رسانه یا ارتباط شبکه را بررسی کن")
+                                                }
+                                            }
+                                        } catch (failure: Exception) {
+                                            server.close()
+                                            if (castMediaServer === server) castMediaServer = null
+                                            if (requestId == castRequestGeneration) {
+                                                castStatus = tx("ارسال فایل به Chromecast ناموفق بود") + ": " + (failure.message ?: "unknown error")
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            when (uiLanguage) {
+                                "fa" -> "پخش آهنگ انتخاب‌شده روی Chromecast"
+                                "ru" -> "Воспроизвести выбранный трек на Chromecast"
+                                "ar" -> "تشغيل المقطع المحدد على Chromecast"
+                                else -> "Play selected track on Chromecast"
+                            }
+                        )
+                    }
+                    if (castMediaServer != null) {
+                        OutlinedButton(
+                            onClick = {
+                                castRequestGeneration++
+                                runCatching {
+                                    castContext.sessionManager.currentCastSession?.remoteMediaClient?.stop()
+                                }
+                                castMediaServer?.close()
+                                castMediaServer = null
+                                castStatus = tx("ارسال Chromecast متوقف شد")
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                when (uiLanguage) {
+                                    "fa" -> "توقف Chromecast"
+                                    "ru" -> "Остановить Chromecast"
+                                    "ar" -> "إيقاف Chromecast"
+                                    else -> "Stop Chromecast"
+                                }
+                            )
+                        }
+                    }
+                    if (castStatus.isNotBlank()) {
+                        Text(castStatus, color = Color(0xFF9BA4BA), fontSize = 12.sp)
                     }
                 }
 
