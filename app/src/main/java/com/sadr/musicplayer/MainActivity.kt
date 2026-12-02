@@ -1268,8 +1268,9 @@ private fun SadrPlayer(
                         onClick = {
                             pausedByZeroVolume = false
                             dlnaPausedByZeroVolume = false
-                            if (dlnaPlaybackActive) {
+                            if (dlnaPlaybackActive || dlnaStreaming) {
                                 dlnaSessionGeneration++
+                                dlnaStreaming = false
                                 dlnaSelectedRenderer?.let { renderer ->
                                     coroutineScope.launch { runCatching { DlnaDiscovery.stop(renderer) } }
                                 }
@@ -1555,7 +1556,10 @@ private fun SadrPlayer(
                                             }
                                         )
                                         val mediaUrl = withContext(Dispatchers.IO) { server.start() }
-                                        check(dlnaSessionGeneration == sessionId) { "DLNA session cancelled" }
+                                        if (dlnaSessionGeneration != sessionId) {
+                                            server.close()
+                                            error("DLNA session cancelled")
+                                        }
                                         dlnaHttpServer = server
                                         player.seekTo(selectedIndex, startPosition)
                                         player.play()
