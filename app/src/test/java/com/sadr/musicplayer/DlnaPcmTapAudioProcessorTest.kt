@@ -25,9 +25,10 @@ class DlnaPcmTapAudioProcessorTest {
     @Test
     fun pcm16IsCopiedToNetworkPacketAsLittleEndian() {
         val tap = configuredTap()
-        val input = ByteBuffer.allocateDirect(8).order(ByteOrder.nativeOrder())
+        val input = ByteBuffer.allocateDirect(12).order(ByteOrder.nativeOrder())
             .putShort(1_000).putShort((-1_000).toShort())
             .putShort(2_000).putShort((-2_000).toShort())
+            .putShort(3_000).putShort((-3_000).toShort())
             .apply { flip() }
 
         tap.queueInput(input)
@@ -39,14 +40,16 @@ class DlnaPcmTapAudioProcessorTest {
         assertEquals((-1_000).toShort(), networkPcm.short)
         assertEquals(2_000.toShort(), networkPcm.short)
         assertEquals((-2_000).toShort(), networkPcm.short)
+        assertEquals(0, networkPcm.remaining())
         assertEquals(DlnaPcmTapAudioProcessor.PcmFormat(48_000, 2), tap.currentFormat())
     }
 
     @Test
     fun floatPcmIsConvertedToSigned16BitForNetwork() {
         val tap = configuredTap(C.ENCODING_PCM_FLOAT)
-        val input = ByteBuffer.allocateDirect(8).order(ByteOrder.nativeOrder())
+        val input = ByteBuffer.allocateDirect(16).order(ByteOrder.nativeOrder())
             .putFloat(0.5f).putFloat(-0.5f)
+            .putFloat(0.25f).putFloat(-0.25f)
             .apply { flip() }
 
         tap.queueInput(input)
