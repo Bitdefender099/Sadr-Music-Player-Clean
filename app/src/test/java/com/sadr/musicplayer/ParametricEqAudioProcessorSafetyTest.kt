@@ -2,8 +2,14 @@ package com.sadr.musicplayer
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import androidx.media3.common.C
+import androidx.media3.common.audio.AudioProcessor
+import androidx.media3.common.util.UnstableApi
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import org.junit.Test
 
+@OptIn(UnstableApi::class)
 class ParametricEqAudioProcessorSafetyTest {
     @Test
     fun nonFiniteDynamicsSettingsFallBackToSafeDefaults() {
@@ -35,6 +41,26 @@ class ParametricEqAudioProcessorSafetyTest {
         assertTrue(updated.frequencyHz.isFinite())
         assertTrue(updated.gainDb.isFinite())
         assertTrue(updated.q.isFinite())
+    }
+
+    @Test
+    fun nonFiniteFloatSamplesAreSilencedWithoutPoisoningFollowingAudio() {
+        val processor = ParametricEqAudioProcessor()
+        processor.configure(AudioProcessor.AudioFormat(48_000, 2, C.ENCODING_PCM_FLOAT))
+
+        val invalid = ByteBuffer.allocateDirect(8).order(ByteOrder.nativeOrder())
+        invalid.putFloat(Float.NaN).putFloat(Float.POSITIVE_INFINITY).flip()
+        processor.queueInput(invalid)
+        val invalidOutput = processor.output
+        assertEquals(0f, invalidOutput.float, 0f)
+        assertEquals(0f, invalidOutput.float, 0f)
+
+        val valid = ByteBuffer.allocateDirect(8).order(ByteOrder.nativeOrder())
+        valid.putFloat(0.25f).putFloat(-0.25f).flip()
+        processor.queueInput(valid)
+        val validOutput = processor.output
+        assertTrue(validOutput.float.isFinite())
+        assertTrue(validOutput.float.isFinite())
     }
 
     @Test
