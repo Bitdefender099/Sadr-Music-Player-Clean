@@ -207,14 +207,13 @@ class DlnaPcmHttpServer(
 
     private fun findLocalIpv4(): String? {
         val interfaces = NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()
-            .filter { runCatching { it.isUp && !it.isLoopback }.getOrDefault(false) }
-            .sortedBy { network ->
-                when {
-                    network.name.startsWith("wlan", true) -> 0
-                    network.name.startsWith("wifi", true) -> 1
-                    else -> 2
-                }
+            .filter { network ->
+                runCatching {
+                    network.isUp && !network.isLoopback &&
+                        networkInterfacePriority(network.name) != null
+                }.getOrDefault(false)
             }
+            .sortedBy { network -> networkInterfacePriority(network.name) ?: Int.MAX_VALUE }
         for (network in interfaces) {
             val addresses = network.inetAddresses
             while (addresses.hasMoreElements()) {
@@ -246,6 +245,27 @@ class DlnaPcmHttpServer(
         if (worker === stoppingWorker && stoppingWorker?.isAlive != true) {
             worker = null
         }
+    }
+}
+
+
+/**
+ * Prefer interfaces that can normally reach a local DLNA renderer. VPN and
+ * cellular tunnel interfaces are deliberately excluded: advertising their
+ * address to a Sony receiver on the home LAN produces an unreachable URL.
+ */
+internal fun networkInterfacePriority(interfaceName: String): Int? {
+    val name = interfaceName.lowercase(java.util.Locale.ROOT)
+    return when {
+        name.startsWith("wlan") || name.startsWith("wifi") -> 0
+        name.startsWith("eth") || name.startsWith("en") -> 1
+        name.startsWith("swlan") || name.startsWith("ap") -> 2
+        listOf(
+            "tun", "tap", "ppp", "wg", "wireguard", "utun", "vpn",
+            "tailscale", "zerotier", "zt", "ipsec", "xfrm", "clat",
+            "rmnet", "ccmni", "dummy", "gre"
+        ).any(name::startsWith) -> null
+        else -> 3
     }
 }
 
