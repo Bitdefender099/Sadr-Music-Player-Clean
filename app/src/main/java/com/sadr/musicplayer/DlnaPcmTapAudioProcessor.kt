@@ -11,8 +11,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Post-DSP PCM tap. The local playback audio thread never waits for a network
- * receiver. If the bounded queue fills, the remote stream is failed and local
- * playback continues without interruption.
+ * receiver. If the bounded queue fills or the decoder changes PCM format during
+ * a live WAV response, the remote stream is failed and local playback continues.
  */
 @UnstableApi
 class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor {
@@ -22,7 +22,13 @@ class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor {
     private val closed = AtomicBoolean(false)
     private val overflowed = AtomicBoolean(false)
     @Volatile private var format: PcmFormat? = null
+    @Volatile private var streamFormat: PcmFormat? = null
     @Volatile var streamingEnabled: Boolean = false
+        set(value) {
+            if (value && !field) streamFormat = format
+            if (!value) streamFormat = null
+            field = value
+        }
     private var inputFormat = AudioProcessor.AudioFormat.NOT_SET
     private var outputFormat = AudioProcessor.AudioFormat.NOT_SET
     private var outputBuffer: ByteBuffer = AudioProcessor.EMPTY_BUFFER
@@ -48,9 +54,21 @@ class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor {
         ) throw AudioProcessor.UnhandledAudioFormatException(inputAudioFormat)
         require(inputAudioFormat.sampleRate > 0)
         require(inputAudioFormat.channelCount > 0)
+
+        val nextFormat = PcmFormat(inputAudioFormat.sampleRate, inputAudioFormat.channelCount)
+        val lockedFormat = streamFormat
+        if (streamingEnabled && lockedFormat != null && lockedFormat != nextFormat) {
+            // A live WAV header cannot be changed halfway through the response.
+            // Fail only the remote stream; keep passing the new PCM to Android.
+            overflowed.set(true)
+            streamingEnabled = false
+            streamEnded = true
+            packets.clear()
+        }
+
         inputFormat = inputAudioFormat
         outputFormat = inputAudioFormat
-        format = PcmFormat(inputAudioFormat.sampleRate, inputAudioFormat.channelCount)
+        format = nextFormat
         return outputFormat
     }
 
@@ -130,6 +148,7 @@ class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor {
         inputFormat = AudioProcessor.AudioFormat.NOT_SET
         outputFormat = AudioProcessor.AudioFormat.NOT_SET
         format = null
+        streamFormat = null
     }
 
     fun close() {
