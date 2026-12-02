@@ -384,6 +384,7 @@ class ParametricEqAudioProcessor : AudioProcessor {
 
     override fun flush() {
         outputBuffer = AudioProcessor.EMPTY_BUFFER
+        reusableOutputBuffer = null
         ended = false
         activeFilterBank = filterBank
         transitionOldFilterBank = null
