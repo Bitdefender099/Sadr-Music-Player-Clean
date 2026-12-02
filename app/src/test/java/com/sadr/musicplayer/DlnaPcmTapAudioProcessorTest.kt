@@ -227,7 +227,8 @@ class DlnaPcmTapAudioProcessorTest {
     @Test
     fun largeDecoderBuffersAreSplitIntoBoundedFrameAlignedNetworkPackets() {
         val tap = configuredTap()
-        val frameCount = 20_000
+        // Larger than several scratch chunks to exercise bounded conversion.
+        val frameCount = 100_000
         val input = ByteBuffer.allocateDirect(frameCount * 4).order(ByteOrder.nativeOrder())
         repeat(frameCount) { input.putShort(1_200).putShort((-1_200).toShort()) }
         input.flip()
