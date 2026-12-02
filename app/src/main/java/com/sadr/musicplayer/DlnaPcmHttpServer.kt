@@ -33,14 +33,6 @@ class DlnaPcmHttpServer(
     fun start(): String {
         check(running.compareAndSet(false, true)) { "PCM server is already running" }
         try {
-            val format = waitForFormat()
-            val estimatedBytes = if (expectedDurationMs > 0L) {
-                expectedDurationMs * format.sampleRate.toLong() *
-                    format.channelCount.toLong() * 2L / 1000L
-            } else -1L
-            expectedPcmBytes = estimatedBytes.takeIf {
-                it > 0L && it <= 0xFFFFFFFFL - 36L
-            } ?: -1L
             val address = findLocalIpv4()
                 ?: error("آدرس IPv4 شبکهٔ Wi-Fi پیدا نشد")
             val socket = ServerSocket().apply {
@@ -52,7 +44,7 @@ class DlnaPcmHttpServer(
             worker = thread(name = "Nova-DLNA-PCM", isDaemon = true) {
                 while (running.get()) {
                     try {
-                        val completed = socket.accept().use { client -> serve(client, format) }
+                        val completed = socket.accept().use { client -> serve(client) }
                         if (completed) break
                     } catch (_: SocketException) {
                         break
@@ -78,7 +70,7 @@ class DlnaPcmHttpServer(
         error("فرمت خروجی پردازندهٔ صوتی هنوز آماده نیست؛ ابتدا یک آهنگ را پخش و آماده کنید")
     }
 
-    private fun serve(client: Socket, format: DlnaPcmTapAudioProcessor.PcmFormat): Boolean {
+    private fun serve(client: Socket): Boolean {
         client.soTimeout = 15000
         val input = BufferedInputStream(client.getInputStream())
         val request = input.readLineAscii() ?: return false
@@ -102,6 +94,27 @@ class DlnaPcmHttpServer(
             if (line.isEmpty()) break
         }
 
+        val output = client.getOutputStream()
+        if (parts[0] == "HEAD") {
+            val probeHeaders = "HTTP/1.1 200 OK\r\n" +
+                "Content-Type: audio/wav\r\n" +
+                "Connection: close\r\n\r\n"
+            output.write(probeHeaders.toByteArray(Charsets.US_ASCII))
+            output.flush()
+            return false
+        }
+
+        // The player is seeked and started before SetAVTransportURI. Resolve
+        // the format here so a different selected track cannot inherit the
+        // previous track's sample rate in its WAV header.
+        val format = waitForFormat()
+        val estimatedBytes = if (expectedDurationMs > 0L) {
+            expectedDurationMs * format.sampleRate.toLong() *
+                format.channelCount.toLong() * 2L / 1000L
+        } else -1L
+        expectedPcmBytes = estimatedBytes.takeIf {
+            it > 0L && it <= 0xFFFFFFFFL - 36L
+        } ?: -1L
         val knownLengthHeader = if (expectedPcmBytes >= 0L) {
             "Content-Length: ${44L + expectedPcmBytes}\r\n"
         } else ""
@@ -111,10 +124,8 @@ class DlnaPcmHttpServer(
             "Connection: close\r\n" +
             "transferMode.dlna.org: Streaming\r\n" +
             "contentFeatures.dlna.org: DLNA.ORG_OP=00;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000\r\n\r\n"
-        val output = client.getOutputStream()
         output.write(headers.toByteArray(Charsets.US_ASCII))
         output.flush()
-        if (parts[0] == "HEAD") return false
 
         output.write(wavHeader(format.sampleRate, format.channelCount, expectedPcmBytes))
         output.flush()
