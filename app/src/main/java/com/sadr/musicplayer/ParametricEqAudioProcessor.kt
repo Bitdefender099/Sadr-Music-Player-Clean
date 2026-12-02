@@ -230,7 +230,20 @@ class ParametricEqAudioProcessor : AudioProcessor {
         if (bytes == 0) return
         if (!enabled) {
             val bypass = obtainOutputBuffer(bytes)
-            bypass.put(inputBuffer)
+            if (inputFormat.encoding == C.ENCODING_PCM_FLOAT) {
+                // Disabling EQ must not turn the processor into a NaN/Infinity
+                // passthrough. Preserve finite samples bit-for-bit.
+                val samples = inputBuffer.duplicate().order(inputBuffer.order())
+                while (samples.remaining() >= Float.SIZE_BYTES) {
+                    val sample = samples.float
+                    bypass.putFloat(if (sample.isFinite()) sample else 0f)
+                }
+                // Keep any malformed trailing bytes unchanged rather than
+                // reading a partial float; Media3 normally supplies full frames.
+                while (samples.hasRemaining()) bypass.put(samples.get())
+            } else {
+                bypass.put(inputBuffer)
+            }
             bypass.flip()
             outputBuffer = bypass
             return
