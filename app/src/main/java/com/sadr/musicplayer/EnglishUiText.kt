@@ -107,5 +107,6 @@ internal val englishUiText: Map<String, String> = mapOf(
     "کمی کاهش بمِ اضافی و برجستگی ملایم محدوده گفتار" to "Reduces excess low end and gently highlights the speech range.",
     "افزایش کنترل‌شده بیس؛ ممکن است در بعضی هدفون‌ها جزئیات صدا را بپوشاند" to "Controlled bass boost. On some headphones it may mask detail.",
     "کمی وضوح بیشتر در صداهای زیر؛ در صورت تیزی یا خستگی گوش استفاده نکن" to "Adds some treble clarity. Avoid it if the sound becomes sharp or fatiguing.",
-    "کاهش ملایم صداهای تیز برای شنیدن آرام‌تر" to "Gently softens sharp highs for a more relaxed listen."
+    "کاهش ملایم صداهای تیز برای شنیدن آرام‌تر" to "Gently softens sharp highs for a more relaxed listen.",
+    "ارتباط گیرنده قطع شد؛ پخش محلی بازیابی شد" to "The receiver disconnected. Local playback has been restored."
 )
