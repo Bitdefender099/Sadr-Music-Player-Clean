@@ -14,7 +14,7 @@ This is the canonical project backlog. Keep it updated in every development phas
 Never mark hardware-dependent playback, audio quality, codec negotiation, or receiver compatibility as verified without testing on the actual route/device. Keep code, compile, automated-test, and physical-device status separate.
 
 ## 1. Build, project hygiene and release
-- [x] Run Gradle Kotlin compilation and unit tests on current main; passed on commit `0fc3f559c77fef6b95f9c92cca9d43119d4306a6` (GitHub Actions run [46926888923](https://github.com/Bitdefender099/Sadr-Music-Player-Clean/actions/runs/46926888923)).
+- [x] Run Gradle Kotlin compilation and unit tests on main commit `b3a64e17cce82219296d69cae12266f476cd4bc4` (GitHub Actions run [46956148193](https://github.com/Bitdefender099/Sadr-Music-Player-Clean/actions/runs/46956148193)); later merged changes are listed separately below and require the latest main run to complete.
 - [ ] Resolve every compile warning/error and test failure.
 - [x] Add compile/unit-test CI workflow with manual dispatch and push/PR triggers; latest run passed and does not assemble or upload APKs.
 - [ ] Keep APK build workflow manual-only; do not create intermediate APKs during development.
@@ -152,7 +152,7 @@ Never mark hardware-dependent playback, audio quality, codec negotiation, or rec
 - [ ] Record Android version, app commit, device firmware, route, format and test result for every test.
 
 ## Current known release blockers
-1. The current main commit `f0483e5c9ceda57179a4798d08e34349f4cdad67` passed Kotlin compilation and JVM unit tests in GitHub Actions run [46955542219](https://github.com/Bitdefender099/Sadr-Music-Player-Clean/actions/runs/46955542219). New follow-up changes must still pass their own CI before being marked verified.
+1. Main commit `b3a64e17cce82219296d69cae12266f476cd4bc4` passed Kotlin compilation and JVM unit tests in run [46956148193](https://github.com/Bitdefender099/Sadr-Music-Player-Clean/actions/runs/46956148193). Subsequent merged PRs #2, #3 and #4 each passed their PR verification; the combined main-branch run after these merges is pending.
 2. Activity observes MediaSessionService lifecycle through a StateFlow registry and releases MediaController on stop. A DisposableEffect now closes an active DLNA server, disables/clears the PCM tap and restores local volume if the screen is disposed. CI passes; process recreation and real-device lifecycle still need testing.
 3. No verified proof that DSP is audible over Sony DLNA.
 4. DLNA queue-overflow and post-overflow local-PCM regression tests pass in CI. Screen disposal also cleans up the HTTP server and restores local volume. Socket-level timeout and physical Sony disconnect/reconnect tests remain pending.
@@ -285,3 +285,11 @@ Never mark hardware-dependent playback, audio quality, codec negotiation, or rec
 - [~] Reject malformed request lines, ambiguous whitespace, non-ASCII/control characters and non-CRLF line endings.
 - [~] Add unit tests for GET/HEAD parsing, malformed requests and unsupported methods.
 - [ ] Verify CI for commit `f0483e5c9ceda57179a4798d08e34349f4cdad67` (run [46955542219](https://github.com/Bitdefender099/Sadr-Music-Player-Clean/actions/runs/46955542219)).
+
+
+## Latest merged reliability and localization work (2026-12-02)
+- [x] Validate DLNA live-PCM HTTP header field names; reject malformed names and obsolete folded headers. PR #2 passed CI run [46956768241](https://github.com/Bitdefender099/Sadr-Music-Player-Clean/actions/runs/46956768241).
+- [x] Complete Russian and Arabic translations for every key in the English UI map and add a locale-coverage regression test. PR #3 passed CI run [46956915380](https://github.com/Bitdefender099/Sadr-Music-Player-Clean/actions/runs/46956915380). Human linguistic review remains required.
+- [x] Detect malformed partial PCM frames in the DLNA tap; fail only remote streaming and preserve every byte for local playback. PR #4 passed compile and JVM tests in CI run [46957126632](https://github.com/Bitdefender099/Sadr-Music-Player-Clean/actions/runs/46957126632).
+- [ ] Verify the combined main branch after these merges in run [46957359219](https://github.com/Bitdefender099/Sadr-Music-Player-Clean/actions/runs/46957359219).
+- [ ] Physical validation of the DLNA stream and all audio-route behavior remains open.
