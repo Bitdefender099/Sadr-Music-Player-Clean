@@ -28,6 +28,31 @@ class ParametricEqAudioProcessorSafetyTest {
     }
 
     @Test
+    fun directPublicDynamicsAssignmentsAreAlsoSanitized() {
+        val processor = ParametricEqAudioProcessor()
+
+        processor.preampDb = Float.POSITIVE_INFINITY
+        processor.compressorThresholdDb = Float.NaN
+        processor.compressorRatio = Float.NEGATIVE_INFINITY
+        processor.limiterCeilingDb = Float.POSITIVE_INFINITY
+
+        assertEquals(0f, processor.preampDb, 0f)
+        assertEquals(-18f, processor.compressorThresholdDb, 0f)
+        assertEquals(2f, processor.compressorRatio, 0f)
+        assertEquals(-1f, processor.limiterCeilingDb, 0f)
+
+        processor.preampDb = 99f
+        processor.compressorThresholdDb = -99f
+        processor.compressorRatio = 99f
+        processor.limiterCeilingDb = 99f
+
+        assertEquals(6f, processor.preampDb, 0f)
+        assertEquals(-36f, processor.compressorThresholdDb, 0f)
+        assertEquals(10f, processor.compressorRatio, 0f)
+        assertEquals(0f, processor.limiterCeilingDb, 0f)
+    }
+
+    @Test
     fun nonFiniteEqBandValuesDoNotEnterTheCoefficientCurve() {
         val processor = ParametricEqAudioProcessor()
         val original = processor.bandSettings(0)
