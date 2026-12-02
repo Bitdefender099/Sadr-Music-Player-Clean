@@ -115,3 +115,11 @@ The resampler tracks input and output frame counts per source-rate segment. When
 - Output generation waits until future FIR samples are available. At end-of-stream, edge extension flushes the delayed output to the rounded target frame count instead of inserting a zero tail.
 - Added passband, 30 kHz alias-rejection, 192 kHz input, chunk-boundary and exact-EOS-count tests.
 - Important: the code and tests are committed, but GitHub Actions has not yet been verified for these commits. Frequency-response thresholds are regression tests, not a substitute for listening/measurement on the Galaxy S20 FE and Sony BDV-E880. CPU, allocation, and latency measurements remain open.
+
+### Decoder sample-rate transitions and FIR startup latency (2026-12-02)
+
+- When the decoder changes sample rate while the same live DLNA WAV response remains open, the resampler now flushes the previous segment's delayed FIR tail before resetting its history and processing the new rate. This prevents losing the last delayed samples of the old segment.
+- The emitted bytes remain one fixed-format 48 kHz, stereo, signed PCM16 little-endian stream. The old-segment tail is concatenated before the new-segment body.
+- FIR filtering has an intentional startup group delay: a packet is not emitted until the required future samples exist. Tests that previously expected a packet after only two or three input frames were updated to feed enough frames to cover this delay.
+- The tap tests now also verify queue overflow while preserving local playback, stop/restart reset, end-of-stream tail delivery, and a 44.1 kHz to 48 kHz decoder transition.
+- CI initially exposed six outdated short-buffer expectations. After adapting those tests, one remaining failure was only the Media3 test contract: the local output buffer had not been consumed before asserting `isEnded()`. That test was corrected in commit `592e4cfda4e80fe706cc4f6e29b49a83ebd002ae`; its verification run is pending.
