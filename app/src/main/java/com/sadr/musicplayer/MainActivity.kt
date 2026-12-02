@@ -561,7 +561,7 @@ private fun SadrPlayer() {
                     )
 
                     val artistGroups = songs.groupBy {
-                        it.artist?.takeIf { artist -> artist.isNotBlank() } ?: "هنرمند نامشخص"
+                        canonicalArtistName(it.artist)
                     }.toSortedMap()
 
                     Text("هنرمندان", color = Mint, fontSize = 13.sp, fontWeight = FontWeight.Bold)
@@ -593,7 +593,7 @@ private fun SadrPlayer() {
                     )
 
                     val visibleSongs = songs.withIndex().filter {
-                        (selectedArtist == null || (it.value.artist?.takeIf(String::isNotBlank) ?: "هنرمند نامشخص") == selectedArtist) &&
+                        (selectedArtist == null || canonicalArtistName(it.value.artist) == selectedArtist) &&
                             (it.value.name.contains(searchQuery, ignoreCase = true) ||
                              it.value.artist.orEmpty().contains(searchQuery, ignoreCase = true) ||
                              it.value.album.orEmpty().contains(searchQuery, ignoreCase = true))
@@ -982,6 +982,23 @@ private fun scanAudioFolder(
     scan(DocumentsContract.getTreeDocumentId(treeUri))
 
     return result.sortedBy { it.name.lowercase() }
+}
+
+private fun canonicalArtistName(rawArtist: String?): String {
+    val cleaned = rawArtist.orEmpty()
+        .trim()
+        .replace('ي', 'ی')
+        .replace('ك', 'ک')
+        .replace(Regex("\\s+"), " ")
+    if (cleaned.isBlank()) return "هنرمند نامشخص"
+
+    val key = cleaned.lowercase()
+        .replace(Regex("[\\p{Punct}\\s]+"), "")
+    return when (key) {
+        "moein", "moeen", "moin", "معين", "معین" -> "معین"
+        "hayedeh", "haydeh", "haideh", "هایده" -> "هایده"
+        else -> cleaned
+    }
 }
 
 private data class AudioTags(
