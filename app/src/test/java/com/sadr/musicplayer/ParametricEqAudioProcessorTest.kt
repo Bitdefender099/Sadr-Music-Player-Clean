@@ -333,6 +333,40 @@ class ParametricEqAudioProcessorTest {
     }
 
     @Test
+    fun limiterUsesSharedStereoGainAndPreservesChannelBalance() {
+        val processor = configuredProcessor().apply {
+            compressorEnabled = false
+            updateLimiter(ceilingDb = -6f, enabled = true)
+        }
+        val input = pcm(29_491, 3_277) // 0.9 left, 0.1 right
+
+        processor.queueInput(input)
+
+        val output = readSamples(processor.getOutput())
+        assertEquals(2, output.size)
+        assertTrue(output[0].toInt() in 16_400..16_425)
+        assertTrue(output[1].toInt() in 1_820..1_850)
+        val actualRatio = output[0].toDouble() / output[1].toDouble()
+        assertEquals(9.0, actualRatio, 0.12)
+    }
+
+    @Test
+    fun compressorUsesSharedStereoGainAndPreservesChannelBalance() {
+        val processor = configuredProcessor().apply {
+            limiterEnabled = false
+            updateCompressor(thresholdDb = -18f, ratio = 2f, enabled = true)
+        }
+        val input = pcm(16_384, 3_277) // approximately 0.5 left, 0.1 right
+
+        processor.queueInput(input)
+
+        val output = readSamples(processor.getOutput())
+        assertEquals(2, output.size)
+        val actualRatio = output[0].toDouble() / output[1].toDouble()
+        assertEquals(5.0, actualRatio, 0.08)
+    }
+
+    @Test
     fun bandValuesAreClampedToSafeSupportedRanges() {
         val processor = configuredProcessor()
 
