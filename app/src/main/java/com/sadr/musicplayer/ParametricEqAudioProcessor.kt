@@ -236,7 +236,7 @@ class ParametricEqAudioProcessor : AudioProcessor {
         val bytesPerFrame = bytesPerSample * channelCount
         if (channelCount <= 0 || bytesPerFrame <= 0 || bytes % bytesPerFrame != 0) {
             // Preserve malformed/trailing data rather than indexing a partial PCM frame.
-            val bypass = ByteBuffer.allocateDirect(bytes).order(ByteOrder.nativeOrder())
+            val bypass = obtainOutputBuffer(bytes)
             bypass.put(inputBuffer)
             bypass.flip()
             outputBuffer = bypass
