@@ -181,16 +181,16 @@ class ParametricEqAudioProcessor : AudioProcessor {
         val output = ByteBuffer.allocateDirect(bytes).order(ByteOrder.nativeOrder())
         val filterSnapshot = coefficients
         val targetPreampGain = 10.0.pow(preampDb.toDouble() / 20.0)
-        // queueInput visits interleaved samples, so account for every channel
-        // when converting the 15 ms time constant into a per-sample step.
-        val smoothing = exp(-1.0 / (sampleRate.coerceAtLeast(1) * channelCount.coerceAtLeast(1) * 0.015))
+        // Gain is advanced once per audio frame (left/right share one value),
+        // preserving stereo balance while smoothing over roughly 15 ms.
+        val smoothing = exp(-1.0 / (sampleRate.coerceAtLeast(1) * 0.015))
         val gainStep = 1.0 - smoothing
         val bands = minOf(filterSnapshot.size, bandCount)
         if (inputFormat.encoding == C.ENCODING_PCM_16BIT) {
             while (inputBuffer.remaining() >= 2) {
                 val sample = inputBuffer.short.toDouble() / 32768.0
                 val channel = ((output.position() / 2) % channelCount)
-                currentPreampGain += (targetPreampGain - currentPreampGain) * gainStep
+                if (channel == 0) currentPreampGain += (targetPreampGain - currentPreampGain) * gainStep
                 var value = sample * currentPreampGain
                 for (band in 0 until bands) {
                     val c = filterSnapshot[band]
