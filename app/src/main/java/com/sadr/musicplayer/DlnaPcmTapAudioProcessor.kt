@@ -47,7 +47,7 @@ class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor {
     private var playbackBuffer: ByteBuffer? = null
     // Reused on the Media3 audio-processing thread. The resampler consumes this
     // synchronously, so no per-callback FloatArray allocation is required.
-    private var stereoScratch = FloatArray(0)
+    private val stereoScratch = FloatArray(MAX_RESAMPLE_INPUT_FRAMES * 2)
     @Volatile private var ended = false
     @Volatile private var streamEnded = false
 
@@ -139,9 +139,6 @@ class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor {
 
         source.limit(source.position() + alignedBytes)
         val frameCount = alignedBytes / frameBytes
-        if (stereoScratch.size < MAX_RESAMPLE_INPUT_FRAMES * 2) {
-            stereoScratch = FloatArray(MAX_RESAMPLE_INPUT_FRAMES * 2)
-        }
         val stereo = stereoScratch
         var processedFrames = 0
         source.order(
@@ -266,7 +263,6 @@ class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor {
         inputFormat = AudioProcessor.AudioFormat.NOT_SET
         outputFormat = AudioProcessor.AudioFormat.NOT_SET
         format = null
-        stereoScratch = FloatArray(0)
     }
 
     fun close() {
