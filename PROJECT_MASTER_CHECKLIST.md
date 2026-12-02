@@ -1,5 +1,8 @@
 # Nova AI project master checklist
 
+> گزارش جامع تاریخچه، نیازمندی‌ها و تفکیک پیشنهادهای کاربر، Claude، Gemini و دستیار: [PROJECT_FULL_HISTORY_AND_STATUS_FA.md](PROJECT_FULL_HISTORY_AND_STATUS_FA.md)
+
+
 This is the canonical project backlog. Keep it updated in every development phase. A feature is not "complete" merely because a UI label or class exists.
 
 ## Status definitions
