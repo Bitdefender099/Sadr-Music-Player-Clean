@@ -55,12 +55,15 @@ internal class DlnaPcmResampler {
         step = 1.0
     }
 
-    fun process(stereoFrames: FloatArray, inputSampleRate: Int): ByteArray {
+    fun process(
+        stereoFrames: FloatArray,
+        inputSampleRate: Int,
+        frameCount: Int = stereoFrames.size / OUTPUT_CHANNELS
+    ): ByteArray {
         require(inputSampleRate > 0) { "Input sample rate must be positive" }
-        require(stereoFrames.size % OUTPUT_CHANNELS == 0) {
-            "Input must contain complete stereo frames"
+        require(frameCount >= 0 && frameCount <= stereoFrames.size / OUTPUT_CHANNELS) {
+            "Frame count must fit the supplied stereo buffer"
         }
-        val frameCount = stereoFrames.size / OUTPUT_CHANNELS
         if (frameCount == 0) return ByteArray(0)
 
         // A decoder format transition can happen without ending the WAV response.
