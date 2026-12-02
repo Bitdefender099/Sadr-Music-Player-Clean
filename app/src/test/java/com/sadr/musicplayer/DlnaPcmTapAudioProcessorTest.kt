@@ -23,13 +23,11 @@ class DlnaPcmTapAudioProcessorTest {
     }
 
     @Test
-    fun pcm16IsCopiedToNetworkPacketAsLittleEndian() {
+    fun pcm16IsConvertedToNetworkLittleEndianAfterFirLatency() {
         val tap = configuredTap()
-        val input = ByteBuffer.allocateDirect(12).order(ByteOrder.nativeOrder())
-            .putShort(1_000).putShort((-1_000).toShort())
-            .putShort(2_000).putShort((-2_000).toShort())
-            .putShort(3_000).putShort((-3_000).toShort())
-            .apply { flip() }
+        val input = ByteBuffer.allocateDirect(64 * 4).order(ByteOrder.nativeOrder())
+        repeat(64) { input.putShort(1_000).putShort((-1_000).toShort()) }
+        input.flip()
 
         tap.queueInput(input)
 
@@ -38,19 +36,15 @@ class DlnaPcmTapAudioProcessorTest {
         val networkPcm = ByteBuffer.wrap(packet!!).order(ByteOrder.LITTLE_ENDIAN)
         assertEquals(1_000.toShort(), networkPcm.short)
         assertEquals((-1_000).toShort(), networkPcm.short)
-        assertEquals(2_000.toShort(), networkPcm.short)
-        assertEquals((-2_000).toShort(), networkPcm.short)
-        assertEquals(0, networkPcm.remaining())
         assertEquals(DlnaPcmTapAudioProcessor.PcmFormat(48_000, 2), tap.currentFormat())
     }
 
     @Test
     fun floatPcmIsConvertedToSigned16BitForNetwork() {
         val tap = configuredTap(C.ENCODING_PCM_FLOAT)
-        val input = ByteBuffer.allocateDirect(16).order(ByteOrder.nativeOrder())
-            .putFloat(0.5f).putFloat(-0.5f)
-            .putFloat(0.25f).putFloat(-0.25f)
-            .apply { flip() }
+        val input = ByteBuffer.allocateDirect(64 * 8).order(ByteOrder.nativeOrder())
+        repeat(64) { input.putFloat(0.5f).putFloat(-0.5f) }
+        input.flip()
 
         tap.queueInput(input)
 
@@ -65,22 +59,19 @@ class DlnaPcmTapAudioProcessorTest {
     fun restartingDlnaStreamResetsResamplerOnNextAudioBuffer() {
         val tap = configuredTap()
 
-        fun input(first: Short, second: Short) = ByteBuffer.allocateDirect(8)
+        fun input(value: Short) = ByteBuffer.allocateDirect(64 * 4)
             .order(ByteOrder.nativeOrder())
-            .putShort(first).putShort(first)
-            .putShort(second).putShort(second)
+            .apply { repeat(64) { putShort(value).putShort(value) } }
             .apply { flip() }
 
-        tap.queueInput(input(1_000, 2_000))
+        tap.queueInput(input(1_000))
         val firstPacket = ByteBuffer.wrap(tap.takePacket(0)!!).order(ByteOrder.LITTLE_ENDIAN)
         assertEquals(1_000.toShort(), firstPacket.short)
         assertEquals(1_000.toShort(), firstPacket.short)
 
-        // Simulate UI/lifecycle control toggling the network stream off and on.
-        // The resampler must reset when the audio thread next processes a buffer.
         tap.streamingEnabled = false
         tap.streamingEnabled = true
-        tap.queueInput(input(7_000, 8_000))
+        tap.queueInput(input(7_000))
 
         val restartedPacket = ByteBuffer.wrap(tap.takePacket(0)!!).order(ByteOrder.LITTLE_ENDIAN)
         assertEquals(7_000.toShort(), restartedPacket.short)
@@ -110,20 +101,17 @@ class DlnaPcmTapAudioProcessorTest {
             streamingEnabled = true
         }
 
-        fun input(left: Short, right: Short) = ByteBuffer.allocateDirect(8)
+        fun input(left: Short, right: Short) = ByteBuffer.allocateDirect(64 * 4)
             .order(ByteOrder.nativeOrder())
-            .putShort(left).putShort(right)
-            .putShort(left).putShort(right)
+            .apply { repeat(64) { putShort(left).putShort(right) } }
             .apply { flip() }
 
-        tap.queueInput(input(1_000, -1_000))
+        tap.queueInput(input(1_000, (-1_000).toShort()))
         val firstLocal = tap.getOutput().order(ByteOrder.nativeOrder())
         assertEquals(1_000.toShort(), firstLocal.short)
         assertEquals((-1_000).toShort(), firstLocal.short)
 
-        // The queue is intentionally not drained. This second packet must not
-        // wait for a network consumer, and local PCM must still pass through.
-        tap.queueInput(input(2_000, -2_000))
+        tap.queueInput(input(2_000, (-2_000).toShort()))
         val secondLocal = tap.getOutput().order(ByteOrder.nativeOrder())
         assertEquals(2_000.toShort(), secondLocal.short)
         assertEquals((-2_000).toShort(), secondLocal.short)
@@ -141,10 +129,9 @@ class DlnaPcmTapAudioProcessorTest {
             flush()
             streamingEnabled = true
         }
-        fun input(value: Short) = ByteBuffer.allocateDirect(8)
+        fun input(value: Short) = ByteBuffer.allocateDirect(64 * 4)
             .order(ByteOrder.nativeOrder())
-            .putShort(value).putShort(value)
-            .putShort(value).putShort(value)
+            .apply { repeat(64) { putShort(value).putShort(value) } }
             .apply { flip() }
 
         tap.queueInput(input(1_000))
@@ -167,20 +154,19 @@ class DlnaPcmTapAudioProcessorTest {
     @Test
     fun endOfStreamQueuesTheFinalResampledPcmFrame() {
         val tap = configuredTap()
-        val input = ByteBuffer.allocateDirect(8).order(ByteOrder.nativeOrder())
-            .putShort(1_000).putShort((-1_000).toShort())
-            .putShort(2_000).putShort((-2_000).toShort())
-            .apply { flip() }
+        val input = ByteBuffer.allocateDirect(64 * 4).order(ByteOrder.nativeOrder())
+        repeat(64) { input.putShort(1_000).putShort((-1_000).toShort()) }
+        input.flip()
 
         tap.queueInput(input)
         val body = tap.takePacket(0)
         assertNotNull(body)
-        assertEquals(4, body!!.size)
+        assertEquals(48 * 4, body!!.size)
 
         tap.queueEndOfStream()
         val tail = tap.takePacket(0)
         assertNotNull(tail)
-        assertEquals(4, tail!!.size)
+        assertEquals(16 * 4, tail!!.size)
         assertTrue(tap.isStreamEnded())
         assertTrue(tap.isEnded())
     }
