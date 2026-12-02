@@ -125,7 +125,11 @@ internal val russianUiText: Map<String, String> = mapOf(
     "فایل اصلی برای Chromecast ارسال شد؛ DSP گوشی روی این مسیر اعمال نمی‌شود" to "Исходный файл отправлен на Chromecast; DSP телефона в этом режиме не применяется",
     "Chromecast فایل را نپذیرفت؛ قالب رسانه یا ارتباط شبکه را بررسی کن" to "Chromecast не принял файл. Проверьте формат и сетевое подключение",
     "ارسال فایل به Chromecast ناموفق بود" to "Не удалось отправить файл на Chromecast",
-    "ارسال Chromecast متوقف شد" to "Передача Chromecast остановлена"
+    "ارسال Chromecast متوقف شد" to "Передача Chromecast остановлена",
+    "پخش Chromecast متوقف شد" to "Воспроизведение Chromecast приостановлено",
+    "توقف پخش Chromecast ناموفق بود" to "Не удалось приостановить воспроизведение Chromecast",
+    "پخش Chromecast از سر گرفته شد" to "Воспроизведение Chromecast возобновлено",
+    "ادامه پخش Chromecast ناموفق بود" to "Не удалось возобновить воспроизведение Chromecast"
 )
 
 internal val arabicUiText: Map<String, String> = mapOf(
@@ -252,5 +256,9 @@ internal val arabicUiText: Map<String, String> = mapOf(
     "فایل اصلی برای Chromecast ارسال شد؛ DSP گوشی روی این مسیر اعمال نمی‌شود" to "تم إرسال الملف الأصلي إلى Chromecast؛ لا تتم معالجة الصوت عبر DSP الهاتف في هذا المسار",
     "Chromecast فایل را نپذیرفت؛ قالب رسانه یا ارتباط شبکه را بررسی کن" to "لم يقبل Chromecast الملف؛ تحقق من تنسيق الوسائط أو اتصال الشبكة",
     "ارسال فایل به Chromecast ناموفق بود" to "تعذر إرسال الملف إلى Chromecast",
-    "ارسال Chromecast متوقف شد" to "تم إيقاف البث إلى Chromecast"
+    "ارسال Chromecast متوقف شد" to "تم إيقاف البث إلى Chromecast",
+    "پخش Chromecast متوقف شد" to "تم إيقاف تشغيل Chromecast مؤقتًا",
+    "توقف پخش Chromecast ناموفق بود" to "تعذر إيقاف تشغيل Chromecast مؤقتًا",
+    "پخش Chromecast از سر گرفته شد" to "استؤنف تشغيل Chromecast",
+    "ادامه پخش Chromecast ناموفق بود" to "تعذر استئناف تشغيل Chromecast"
 )
