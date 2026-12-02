@@ -80,5 +80,6 @@ The server handles HEAD capability probes separately from GET streaming. If the 
 - The current tap preserves the decoder's sample rate. It does not yet guarantee conversion to 48 kHz, so high-rate source files may still be incompatible with the receiver.
 - Live WAV sentinel handling, HTTP connection-close behavior, HEAD probing and disconnect cleanup need real-device validation.
 - DLNA seek/restart behavior, mid-track DSP changes, background playback, and network interruption recovery require further acceptance testing.
+- The Compose screen now performs defensive cleanup on disposal: it disables the PCM tap, clears queued packets, closes its HTTP server, and restores the local player volume. This covers Activity recreation/removal while the playback service remains alive; the receiver-side SOAP Stop command is still not guaranteed during abrupt process death.
 - A successful UPnP Play response is not evidence that the receiver rendered the expected processed audio.
 
