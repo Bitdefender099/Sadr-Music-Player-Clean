@@ -101,6 +101,31 @@ class ParametricEqAudioProcessorTest {
     }
 
     @Test
+    fun floatPreampRampUsesIdenticalGainForBothStereoChannels() {
+        val processor = ParametricEqAudioProcessor()
+        processor.configure(AudioProcessor.AudioFormat(48_000, 2, C.ENCODING_PCM_FLOAT))
+        processor.flush()
+        processor.updatePreampDb(6f)
+
+        val input = ByteBuffer.allocateDirect(4 * 4 * 8)
+            .order(ByteOrder.nativeOrder())
+        repeat(8) {
+            input.putFloat(0.1f)
+            input.putFloat(0.2f)
+        }
+        input.flip()
+
+        processor.queueInput(input)
+
+        val output = processor.getOutput().order(ByteOrder.nativeOrder())
+        repeat(8) {
+            val left = output.float
+            val right = output.float
+            assertEquals("Stereo channels must share the same ramp gain", 2f, right / left, 0.00001f)
+        }
+    }
+
+    @Test
     fun compressorReducesSamplesAboveThreshold() {
         val processor = configuredProcessor().apply {
             limiterEnabled = false
