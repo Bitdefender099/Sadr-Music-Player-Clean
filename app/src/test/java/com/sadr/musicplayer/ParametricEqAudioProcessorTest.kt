@@ -115,8 +115,8 @@ class ParametricEqAudioProcessorTest {
         val input = ByteBuffer.allocateDirect(frameCount * 2 * 2)
             .order(ByteOrder.nativeOrder())
         repeat(frameCount) {
+            input.putShort(5_000)
             input.putShort(10_000)
-            input.putShort(20_000)
         }
         input.flip()
 
