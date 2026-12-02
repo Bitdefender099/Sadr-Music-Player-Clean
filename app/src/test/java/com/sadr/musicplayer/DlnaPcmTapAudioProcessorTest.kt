@@ -225,6 +225,31 @@ class DlnaPcmTapAudioProcessorTest {
     }
 
     @Test
+    fun largeDecoderBuffersAreSplitIntoBoundedFrameAlignedNetworkPackets() {
+        val tap = configuredTap()
+        val frameCount = 20_000
+        val input = ByteBuffer.allocateDirect(frameCount * 4).order(ByteOrder.nativeOrder())
+        repeat(frameCount) { input.putShort(1_200).putShort((-1_200).toShort()) }
+        input.flip()
+
+        tap.queueInput(input)
+        tap.queueEndOfStream()
+
+        var totalBytes = 0
+        var packetCount = 0
+        while (true) {
+            val packet = tap.takePacket(0) ?: break
+            assertTrue("Packet must stay within the configured maximum", packet.size <= 16 * 1024)
+            assertEquals("Packet must preserve complete stereo PCM16 frames", 0, packet.size % 4)
+            totalBytes += packet.size
+            packetCount++
+        }
+        assertEquals(frameCount * 4, totalBytes)
+        assertTrue("Large decoder buffer should be split into several packets", packetCount > 1)
+        assertFalse(tap.hasOverflowed())
+    }
+
+    @Test
     fun sourceSampleRateChangeKeepsFixedNetworkWavFormat() {
         val tap = configuredTap()
         tap.configure(AudioProcessor.AudioFormat(44_100, 2, C.ENCODING_PCM_16BIT))
