@@ -211,7 +211,11 @@ class ParametricEqAudioProcessor : AudioProcessor {
                 val rawSample = inputBuffer.float.toDouble()
                 val sample = if (rawSample.isFinite()) rawSample else 0.0
                 val channel = ((output.position() / 4) % channelCount)
-                currentPreampGain += (targetPreampGain - currentPreampGain) * gainStep
+                // Advance gain once per frame, not once per channel, so a live
+                // preamp ramp cannot skew the stereo image.
+                if (channel == 0) {
+                    currentPreampGain += (targetPreampGain - currentPreampGain) * gainStep
+                }
                 var value = sample * currentPreampGain
                 for (band in 0 until bands) {
                     val c = filterSnapshot[band]
