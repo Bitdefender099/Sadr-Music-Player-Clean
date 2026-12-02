@@ -30,16 +30,9 @@ class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor {
     // mutation of the stateful resampler and avoiding locks in queueInput().
     private val resamplerResetRequested = AtomicBoolean(true)
     @Volatile private var format: PcmFormat? = null
-    @Volatile private var streamFormat: PcmFormat? = null
     @Volatile var streamingEnabled: Boolean = false
         set(value) {
-            if (value != field) {
-                resamplerResetRequested.set(true)
-                if (value) streamFormat = PcmFormat(
-                    DlnaPcmResampler.OUTPUT_SAMPLE_RATE,
-                    DlnaPcmResampler.OUTPUT_CHANNELS
-                ) else streamFormat = null
-            }
+            if (value != field) resamplerResetRequested.set(true)
             field = value
         }
     private var inputFormat = AudioProcessor.AudioFormat.NOT_SET
@@ -73,8 +66,6 @@ class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor {
     fun discardQueuedPackets() {
         packets.clear()
     }
-
-    fun finishStream() { finishNetworkStream() }
 
     private fun applyPendingResamplerReset() {
         if (resamplerResetRequested.getAndSet(false)) {
@@ -255,7 +246,6 @@ class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor {
         inputFormat = AudioProcessor.AudioFormat.NOT_SET
         outputFormat = AudioProcessor.AudioFormat.NOT_SET
         format = null
-        streamFormat = null
         stereoScratch = FloatArray(0)
     }
 
