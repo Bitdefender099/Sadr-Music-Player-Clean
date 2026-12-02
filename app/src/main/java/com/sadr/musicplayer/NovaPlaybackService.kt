@@ -41,7 +41,9 @@ class NovaPlaybackService : MediaSessionService() {
                 return DefaultAudioSink.Builder(context)
                     .setEnableFloatOutput(enableFloatOutput)
                     .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-                    .setAudioProcessors(arrayOf(dsp, dlnaPcmTap))
+                    // Media3 applies processors in array order: EQ/dynamics first,
+                    // then the DLNA tap captures the already-processed PCM.
+                    .setAudioProcessors(createNovaAudioProcessorChain(dsp, dlnaPcmTap))
                     .build()
             }
         }
@@ -76,3 +78,14 @@ class NovaPlaybackService : MediaSessionService() {
         val serviceState: StateFlow<NovaPlaybackService?> = _serviceState.asStateFlow()
     }
 }
+
+
+/**
+ * Keep the DLNA tap after the DSP processor. Reversing this order would stream
+ * unprocessed PCM to the receiver even while local playback sounds equalized.
+ */
+@UnstableApi
+internal fun createNovaAudioProcessorChain(
+    dsp: ParametricEqAudioProcessor,
+    dlnaTap: DlnaPcmTapAudioProcessor
+): Array<androidx.media3.common.audio.AudioProcessor> = arrayOf(dsp, dlnaTap)
