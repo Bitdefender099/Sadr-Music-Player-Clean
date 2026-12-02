@@ -97,28 +97,31 @@ class ParametricEqAudioProcessor : AudioProcessor {
         limiterEnabled = enabled
     }
 
-    private fun processDynamics(input: Double, channel: Int): Double {
+    private fun processDynamics(
+        input: Double,
+        channel: Int,
+        compressorActive: Boolean,
+        compressorThreshold: Double,
+        compressorRatioInverse: Double,
+        limiterActive: Boolean,
+        limiterCeiling: Double,
+        envelopeRelease: Double
+    ): Double {
         // Never allow a malformed decoder sample to poison filter/envelope state.
         val safeInput = if (input.isFinite()) input else 0.0
         val absInput = kotlin.math.abs(safeInput)
-        val rate = dynamicsSampleRate.coerceAtLeast(8000)
-        val release = exp(-1.0 / (rate * 0.080))
-        val compEnv = maxOf(absInput, dynamicsEnvelope[channel] * release)
+        val compEnv = maxOf(absInput, dynamicsEnvelope[channel] * envelopeRelease)
         dynamicsEnvelope[channel] = compEnv
         var value = safeInput
-        if (compressorEnabled && compEnv > 0.0) {
-            val threshold = 10.0.pow(compressorThresholdDb.toDouble() / 20.0)
-            if (compEnv > threshold) {
-                val ratio = compressorRatio.toDouble().coerceAtLeast(1.0)
-                val compressed = threshold * (compEnv / threshold).pow(1.0 / ratio)
-                value *= compressed / compEnv
-            }
+        if (compressorActive && compEnv > compressorThreshold) {
+            val compressed = compressorThreshold *
+                (compEnv / compressorThreshold).pow(compressorRatioInverse)
+            value *= compressed / compEnv
         }
-        if (limiterEnabled) {
-            val ceiling = 10.0.pow(limiterCeilingDb.toDouble() / 20.0)
-            val peak = maxOf(kotlin.math.abs(value), limiterEnvelope[channel] * release)
+        if (limiterActive) {
+            val peak = maxOf(kotlin.math.abs(value), limiterEnvelope[channel] * envelopeRelease)
             limiterEnvelope[channel] = peak
-            if (peak > ceiling && peak > 0.0) value *= ceiling / peak
+            if (peak > limiterCeiling && peak > 0.0) value *= limiterCeiling / peak
         }
         return if (value.isFinite()) value else 0.0
     }
@@ -217,6 +220,16 @@ class ParametricEqAudioProcessor : AudioProcessor {
         var oldFilterSnapshot = transitionOldCoefficients
         val filterSnapshot = activeCoefficients
         val targetPreampGain = 10.0.pow(preampDb.toDouble() / 20.0)
+        // Snapshot dynamics controls and precompute transcendental values once
+        // per buffer, not once for every audio sample.
+        val compressorActive = compressorEnabled
+        val compressorThreshold = 10.0.pow(compressorThresholdDb.toDouble() / 20.0)
+        val compressorRatioInverse = 1.0 /
+            compressorRatio.toDouble().coerceIn(1.0, 10.0)
+        val limiterActive = limiterEnabled
+        val limiterCeiling = 10.0.pow(limiterCeilingDb.toDouble() / 20.0)
+        val envelopeRelease = exp(-1.0 /
+            (dynamicsSampleRate.coerceAtLeast(8000) * 0.080))
         // Gain is advanced once per audio frame (left/right share one value),
         // preserving stereo balance while smoothing over roughly 15 ms.
         val smoothing = exp(-1.0 / (sampleRate.coerceAtLeast(1) * 0.015))
@@ -250,7 +263,10 @@ class ParametricEqAudioProcessor : AudioProcessor {
                         }
                     }
                 }
-                val processed = processDynamics(value, channel)
+                val processed = processDynamics(
+                    value, channel, compressorActive, compressorThreshold,
+                    compressorRatioInverse, limiterActive, limiterCeiling, envelopeRelease
+                )
                 output.putShort((processed.coerceIn(-1.0, 0.999969) * 32768.0).toInt().toShort())
             }
         } else {
