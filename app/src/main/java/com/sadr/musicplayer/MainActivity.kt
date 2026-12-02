@@ -14,11 +14,14 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -45,11 +48,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
@@ -63,6 +68,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 private val Night = Color(0xFF090B12)
 private val Panel = Color(0xFF171B29)
@@ -138,7 +146,7 @@ private fun NavaYarEntry() {
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "AI Music Player • DLNA",
+                    "Smart Music & DLNA Player",
                     color = Color(0xFFB7A5E8),
                     fontSize = 13.sp,
                     letterSpacing = 1.sp
@@ -334,9 +342,9 @@ private fun SadrPlayer() {
                 )
 
                 Text(
-                    "AI Music Player • DLNA",
+                    "Smart Music & DLNA Player",
                     color = Color.White,
-                    fontSize = 28.sp,
+                    fontSize = 20.sp,
                     fontWeight = FontWeight.Bold
                 )
 
@@ -380,8 +388,10 @@ private fun SadrPlayer() {
                     overflow = TextOverflow.Ellipsis
                 )
 
+                HeartLikeButton()
+
                 Text(
-                    if (songs.isEmpty()) "NAVAYAR AI • DLNA"
+                    if (songs.isEmpty()) "NOVA AI • DLNA"
                     else "${songs.size} آهنگ در کتابخانه",
                     color = Color(0xFF9BA4BA),
                     fontSize = 11.sp,
@@ -886,6 +896,90 @@ private fun SadrPlayer() {
                 )
             }
         }
+    }
+}
+
+
+@Composable
+private fun HeartLikeButton() {
+    var liked by remember { mutableStateOf(false) }
+    var burstKey by remember { mutableIntStateOf(0) }
+    val heartScale by animateFloatAsState(
+        targetValue = if (liked) 1.22f else 1f,
+        animationSpec = spring(dampingRatio = 0.42f, stiffness = 420f),
+        label = "like-heart-scale"
+    )
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier.size(76.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            if (burstKey > 0) {
+                repeat(10) { index ->
+                    key(burstKey, index) {
+                        val progress = remember(burstKey, index) { Animatable(0f) }
+                        LaunchedEffect(burstKey, index) {
+                            progress.animateTo(
+                                1f,
+                                animationSpec = tween(
+                                    durationMillis = 760,
+                                    delayMillis = index * 16,
+                                    easing = androidx.compose.animation.core.FastOutSlowInEasing
+                                )
+                            )
+                        }
+                        val angle = -PI / 2.0 + index * (2.0 * PI / 10.0) +
+                            ((index % 3) - 1) * 0.18
+                        val distance = 34f + (index % 3) * 8f
+                        val p = progress.value
+                        Text(
+                            text = "♥",
+                            color = if (index % 2 == 0) Color(0xFFFF4F83) else Color(0xFFFF8CB1),
+                            fontSize = (12 + index % 3 * 3).sp,
+                            modifier = Modifier
+                                .offset(
+                                    x = (cos(angle) * distance * p).dp,
+                                    y = (sin(angle) * distance * p).dp
+                                )
+                                .graphicsLayer {
+                                    alpha = 1f - p
+                                    scaleX = 0.55f + p * 0.55f
+                                    scaleY = 0.55f + p * 0.55f
+                                    rotationZ = (index * 23f) * p
+                                }
+                        )
+                    }
+                }
+            }
+            Text(
+                text = if (liked) "♥" else "♡",
+                color = if (liked) Color(0xFFFF477E) else Color(0xFFD5C9E8),
+                fontSize = 42.sp,
+                modifier = Modifier
+                    .graphicsLayer {
+                        scaleX = heartScale
+                        scaleY = heartScale
+                    }
+                    .clickable {
+                        if (!liked) burstKey++
+                        liked = !liked
+                    }
+            )
+        }
+        Text(
+            text = if (liked) "پسندیدم" else "لایک آهنگ",
+            color = if (liked) Color(0xFFFF8CB1) else Color(0xFFB9B2C9),
+            fontSize = 12.sp,
+            modifier = Modifier.clickable {
+                if (!liked) burstKey++
+                liked = !liked
+            }
+        )
     }
 }
 
