@@ -91,11 +91,11 @@ class DlnaPcmHttpServer(
             if (line.isEmpty()) break
         }
 
-        val headers = "HTTP/1.1 200 OK\\r\\n" +
-            "Content-Type: audio/wav\\r\\n" +
-            "Connection: close\\r\\n" +
-            "transferMode.dlna.org: Streaming\\r\\n" +
-            "contentFeatures.dlna.org: DLNA.ORG_OP=00;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000\\r\\n\\r\\n"
+        val headers = "HTTP/1.1 200 OK\r\n" +
+            "Content-Type: audio/wav\r\n" +
+            "Connection: close\r\n" +
+            "transferMode.dlna.org: Streaming\r\n" +
+            "contentFeatures.dlna.org: DLNA.ORG_OP=00;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000\r\n\r\n"
         val output = client.getOutputStream()
         output.write(headers.toByteArray(Charsets.US_ASCII))
         output.flush()
@@ -138,7 +138,7 @@ class DlnaPcmHttpServer(
     }
 
     private fun writeError(client: Socket, code: Int, reason: String) {
-        val body = "HTTP/1.1 $code $reason\\r\\nConnection: close\\r\\nContent-Length: 0\\r\\n\\r\\n"
+        val body = "HTTP/1.1 $code $reason\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"
         client.getOutputStream().write(body.toByteArray(Charsets.US_ASCII))
     }
 
