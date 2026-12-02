@@ -181,7 +181,9 @@ class ParametricEqAudioProcessor : AudioProcessor {
         val output = ByteBuffer.allocateDirect(bytes).order(ByteOrder.nativeOrder())
         val filterSnapshot = coefficients
         val targetPreampGain = 10.0.pow(preampDb.toDouble() / 20.0)
-        val smoothing = exp(-1.0 / (sampleRate.coerceAtLeast(1) * 0.015))
+        // queueInput visits interleaved samples, so account for every channel
+        // when converting the 15 ms time constant into a per-sample step.
+        val smoothing = exp(-1.0 / (sampleRate.coerceAtLeast(1) * channelCount.coerceAtLeast(1) * 0.015))
         val gainStep = 1.0 - smoothing
         val bands = minOf(filterSnapshot.size, bandCount)
         if (inputFormat.encoding == C.ENCODING_PCM_16BIT) {
