@@ -5,6 +5,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertFalse
 import org.junit.Test
+import java.io.ByteArrayInputStream
 
 class DlnaNetworkInterfaceSelectionTest {
     @Test
@@ -41,6 +42,24 @@ class DlnaNetworkInterfaceSelectionTest {
         ).forEach { location ->
             assertFalse(location, isValidRendererLocation(location))
         }
+    }
+
+    @Test
+    fun boundedXmlReaderAcceptsResponsesWithinLimit() {
+        val xml = "<root>speaker</root>"
+        assertEquals(
+            xml,
+            readBoundedUtf8(ByteArrayInputStream(xml.toByteArray(Charsets.UTF_8)), 128)
+        )
+    }
+
+    @Test
+    fun boundedXmlReaderRejectsOversizedResponses() {
+        val payload = ByteArray(129) { 'x'.code.toByte() }
+        val result = runCatching {
+            readBoundedUtf8(ByteArrayInputStream(payload), 128)
+        }
+        assertTrue(result.isFailure)
     }
 
 }
