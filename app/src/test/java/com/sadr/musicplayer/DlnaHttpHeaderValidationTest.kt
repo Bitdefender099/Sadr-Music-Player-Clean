@@ -20,7 +20,7 @@ class DlnaHttpHeaderValidationTest {
         listOf(
             "",
             " Host: example",
-            "\\tHost: example",
+            "\tHost: example",
             ": missing-name",
             "Host : example",
             "Bad Header: value",

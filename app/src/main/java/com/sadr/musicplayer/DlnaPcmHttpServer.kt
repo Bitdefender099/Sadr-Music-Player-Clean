@@ -294,7 +294,7 @@ private fun BufferedInputStream.readLineAscii(maxBytes: Int): String? {
 
 /** Reject obsolete folded headers and malformed field names before serving media. */
 internal fun isValidDlnaRequestHeader(line: String): Boolean {
-    if (line.isEmpty() || line.first() == ' ' || line.first() == '\\t') return false
+    if (line.isEmpty() || line.first() == ' ' || line.first() == '\t') return false
     val colon = line.indexOf(':')
     if (colon <= 0) return false
     val name = line.substring(0, colon)
