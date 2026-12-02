@@ -41,7 +41,7 @@ Never mark hardware-dependent playback, audio quality, codec negotiation, or rec
 - [~] Persist DSP settings and custom preset changes.
 - [ ] Verify DSP settings survive service recreation and are shared by local, Bluetooth, Cast and DLNA routes.
 - [ ] Verify no clipping, channel bleed, clicks, zipper noise or state leakage between tracks.
-- [ ] Add automated frequency-response, gain, channel-isolation, clipping and sample-format tests.
+- [~] Add automated frequency-response, gain, channel-isolation, clipping and sample-format tests; frequency-response, stereo, dynamics and PCM bypass tests exist, but latest CI is pending.
 - [ ] Improve limiter if required: true-peak oversampling/look-ahead, with CPU and latency measurements.
 - [ ] Add quality-controlled resampling and dither/noise shaping where technically justified.
 - [ ] Validate 16-bit and float processor paths and document output bit-depth limits.
@@ -70,11 +70,11 @@ Never mark hardware-dependent playback, audio quality, codec negotiation, or rec
 ### DLNA / UPnP
 - [~] Discover DLNA/UPnP renderers.
 - [~] Experimental post-DSP PCM tap and local WAV-over-HTTP stream.
-- [ ] Validate processor order: decoder -> DSP -> PCM tap -> network stream.
+- [~] Validate processor order: decoder -> DSP -> PCM tap -> network stream; code order and a unit test exist, but latest CI is pending.
 - [x] Replace blocking DLNA PCM queue writes with non-blocking offers; CI regression test passed, confirming local PCM remains available on overflow. Physical disconnect/reconnect tests remain pending.
 - [~] Non-blocking queue overflow fails remote DLNA without blocking local PCM; an Activity-side monitor detects overflow even if the socket writer stalls and restores local audio. A mid-stream PCM sample-rate/channel-count change now also fails the live WAV stream rather than silently continuing under an invalid WAV header; a JVM regression test verifies local PCM continues. DLNA has explicit pause/resume controls; Stop restores local audio immediately and sends SOAP Stop best-effort. Screen disposal also disables the tap, clears packets, closes the HTTP server and restores local volume. Physical disconnect/reconnect and socket-stall tests remain.
 - [ ] Add explicit negotiated/output format selection, beginning with 16-bit stereo 48 kHz for Sony BDV-E880 testing.
-- [ ] Implement high-quality resampling to selected DLNA output format before PCM tap.
+- [~] Implement high-quality resampling to selected DLNA output format before PCM tap; current network output is fixed 48 kHz stereo PCM16 using 32-tap/1024-phase FIR, while renderer-specific format negotiation remains open.
 - [~] Pause/resume and Stop controls are wired to AVTransport SOAP actions. Live WAV format changes are now detected and fail safely to local playback; same-format track transitions/seeks still need hardware validation, and format changes currently require stopping/restarting the DLNA session. Validate actual receiver behavior, WAV framing, short/long tracks, seeking and reconnect on hardware.
 - [ ] Verify DSP audibly affects Sony BDV-E880 output; keep warning until confirmed.
 - [ ] Test other DLNA renderers and publish per-device compatibility notes.
@@ -218,3 +218,15 @@ Never mark hardware-dependent playback, audio quality, codec negotiation, or rec
 - [x] Verify CI for wide sample-rate ratio tests (run 88) and reusable scratch-buffer regression test (run 91).
 - [ ] Profile allocations, CPU and garbage collection on a real Android device.
 - [ ] Verify DLNA playback and long-run stability with Sony BDV-E880.
+
+
+## Batched audio-engine hardening (2026-12-02)
+- [~] Flatten the FIR coefficient table from 1,024 small arrays into one contiguous 32,768-value table; deterministic reset test added.
+- [~] Bound decoder-to-FIR conversion scratch memory to 2,048 stereo frames and process larger decoder buffers in continuous chunks.
+- [~] Add a regression test comparing chunked DLNA conversion byte-for-byte with a single-pass FIR reference.
+- [~] Verify that large decoder buffers preserve the local playback PCM byte-for-byte while remote packets remain <=16 KiB and frame-aligned.
+- [~] Reset FIR history after seek and same-format track transitions by requesting an audio-thread reset when queued remote packets are discarded; regression test ensures pre-seek samples do not leak into the new position.
+- [~] Reuse the DSP output ByteBuffer only after Media3 has consumed it; allocate a separate buffer if the previous output is still pending, and release the reusable reference on flush.
+- [~] Add 64-active-band stereo and DSP-disabled PCM pass-through tests.
+- [ ] Verify compilation and all new JVM tests on CI; latest GitHub Actions run visible at this update is still run 144 on an earlier commit. No current-commit test result is available.
+- [ ] Measure allocations, CPU, garbage collection and latency on Galaxy S20 FE; verify audible output and long-run stability on Sony BDV-E880.
