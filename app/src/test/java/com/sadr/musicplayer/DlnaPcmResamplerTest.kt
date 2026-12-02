@@ -164,6 +164,27 @@ class DlnaPcmResamplerTest {
     }
 
     @Test
+    fun sampleRateChangeFlushesPreviousFirTailBeforeStartingNewSegment() {
+        val resampler = DlnaPcmResampler()
+        val firstRateFrames = 441
+        val secondRateFrames = 480
+
+        val firstSegment = resampler.process(signal(firstRateFrames), 44_100)
+        assertTrue(firstSegment.isNotEmpty())
+
+        // Changing the decoder rate must return the old segment's delayed FIR
+        // samples before any samples from the new 48 kHz segment.
+        val secondSegment = resampler.process(signal(secondRateFrames), 48_000)
+        val finalTail = resampler.finish()
+
+        assertEquals(
+            960,
+            (firstSegment.size + secondSegment.size + finalTail.size) / 4
+        )
+        assertEquals(0, (firstSegment.size + secondSegment.size + finalTail.size) % 4)
+    }
+
+    @Test
     fun resetStartsANewInterpolationSegment() {
         val resampler = DlnaPcmResampler()
         val signal = signal(1_000)
