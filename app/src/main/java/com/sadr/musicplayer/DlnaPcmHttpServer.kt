@@ -28,6 +28,7 @@ class DlnaPcmHttpServer(
     private val running = AtomicBoolean(false)
     @Volatile private var serverSocket: ServerSocket? = null
     @Volatile private var worker: Thread? = null
+    @Volatile private var activeClient: Socket? = null
     @Volatile private var requestPath = ""
 
     fun start(): String {
@@ -44,7 +45,14 @@ class DlnaPcmHttpServer(
             worker = thread(name = "Nova-DLNA-PCM", isDaemon = true) {
                 while (running.get()) {
                     try {
-                        val completed = socket.accept().use { client -> serve(client) }
+                        val completed = socket.accept().use { client ->
+                            activeClient = client
+                            try {
+                                serve(client)
+                            } finally {
+                                activeClient = null
+                            }
+                        }
                         if (completed) break
                     } catch (_: SocketException) {
                         break
@@ -53,6 +61,8 @@ class DlnaPcmHttpServer(
                     }
                 }
                 running.set(false)
+                runCatching { socket.close() }
+                serverSocket = null
             }
             return "http://$address:${socket.localPort}$requestPath"
         } catch (failure: Exception) {
@@ -216,6 +226,8 @@ class DlnaPcmHttpServer(
 
     override fun close() {
         running.set(false)
+        runCatching { activeClient?.close() }
+        activeClient = null
         runCatching { serverSocket?.close() }
         serverSocket = null
         worker = null
