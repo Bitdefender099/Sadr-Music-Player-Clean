@@ -4,6 +4,8 @@ package com.sadr.musicplayer
 import android.content.ContentResolver
 import android.content.ComponentName
 import android.content.Intent
+import android.content.ServiceConnection
+import android.os.IBinder
 import android.database.Cursor
 import android.content.Context
 import android.media.AudioManager
@@ -96,13 +98,26 @@ private data class AudioTrack(
 
 class MainActivity : ComponentActivity() {
     private var mediaController by mutableStateOf<androidx.media3.session.MediaController?>(null)
+    private var playbackService by mutableStateOf<NovaPlaybackService?>(null)
     private var controllerFuture: com.google.common.util.concurrent.ListenableFuture<androidx.media3.session.MediaController>? = null
+    private var serviceBound = false
+
+    private val serviceConnection = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
+            val localBinder = binder as? NovaPlaybackService.LocalBinder ?: return
+            playbackService = localBinder.getService()
+        }
+
+        override fun onServiceDisconnected(name: ComponentName?) {
+            playbackService = null
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
             val controller = mediaController
-            val service = NovaPlaybackService.instance
+            val service = playbackService
             if (controller != null && service != null) {
                 NavaYarEntry(controller, service.dsp, service.dlnaPcmTap)
             } else {
@@ -118,27 +133,38 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        if (controllerFuture != null) return
-        val token = androidx.media3.session.SessionToken(
-            this,
-            ComponentName(this, NovaPlaybackService::class.java)
-        )
-        val future = androidx.media3.session.MediaController.Builder(this, token).buildAsync()
-        controllerFuture = future
-        future.addListener({
-            runCatching { future.get() }.onSuccess { resolved ->
-                if (controllerFuture === future && !isFinishing && !isDestroyed) {
-                    mediaController = resolved
+        if (!serviceBound) {
+            val localIntent = Intent(this, NovaPlaybackService::class.java)
+                .setAction(NovaPlaybackService.ACTION_LOCAL_BIND)
+            serviceBound = bindService(localIntent, serviceConnection, Context.BIND_AUTO_CREATE)
+        }
+        if (controllerFuture == null) {
+            val token = androidx.media3.session.SessionToken(
+                this,
+                ComponentName(this, NovaPlaybackService::class.java)
+            )
+            val future = androidx.media3.session.MediaController.Builder(this, token).buildAsync()
+            controllerFuture = future
+            future.addListener({
+                runCatching { future.get() }.onSuccess { resolved ->
+                    if (controllerFuture === future && !isFinishing && !isDestroyed) {
+                        mediaController = resolved
+                    }
                 }
-            }
-        }, { command -> runOnUiThread(command) })
+            }, { command -> runOnUiThread(command) })
+        }
     }
 
-    override fun onDestroy() {
+    override fun onStop() {
         mediaController = null
         controllerFuture?.let { androidx.media3.session.MediaController.releaseFuture(it) }
         controllerFuture = null
-        super.onDestroy()
+        playbackService = null
+        if (serviceBound) {
+            runCatching { unbindService(serviceConnection) }
+            serviceBound = false
+        }
+        super.onStop()
     }
 }
 
