@@ -181,7 +181,11 @@ private fun SadrPlayer() {
         if (systemLanguage in setOf("en", "fa", "ru", "ar")) systemLanguage else "en"
     }
     var uiLanguage by remember {
-        mutableStateOf(languagePreferences.getString("language", deviceLanguage) ?: deviceLanguage)
+        mutableStateOf(
+            languagePreferences.getString("language", null)?.let { saved ->
+                if (saved == "system") deviceLanguage else saved
+            } ?: deviceLanguage
+        )
     }
     var languageMenuExpanded by remember { mutableStateOf(false) }
     var showFirstRunLanguageChoice by remember {
@@ -203,7 +207,7 @@ private fun SadrPlayer() {
     var artistOverrides by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var albumArtBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
     fun saveLanguageChoice(language: String) {
-        uiLanguage = language
+        uiLanguage = if (language == "system") deviceLanguage else language
         languagePreferences.edit()
             .putString("language", language)
             .putBoolean("language_setup_completed", true)
@@ -691,6 +695,17 @@ private fun SadrPlayer() {
                         expanded = languageMenuExpanded,
                         onDismissRequest = { languageMenuExpanded = false }
                     ) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(when (uiLanguage) {
+                                    "fa" -> "زبان گوشی (فارسی)"
+                                    "ru" -> "Язык телефона (Русский)"
+                                    "ar" -> "لغة الهاتف (العربية)"
+                                    else -> "Device language (English)"
+                                })
+                            },
+                            onClick = { saveLanguageChoice("system") }
+                        )
                         DropdownMenuItem(
                             text = { Text("English") },
                             onClick = {
@@ -1627,7 +1642,7 @@ private fun SadrPlayer() {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(languageSetupText("message"))
                                 Button(
-                                    onClick = { saveLanguageChoice(deviceLanguage) },
+                                    onClick = { saveLanguageChoice("system") },
                                     modifier = Modifier.fillMaxWidth()
                                 ) { Text(languageSetupText("device")) }
                                 OutlinedButton(
