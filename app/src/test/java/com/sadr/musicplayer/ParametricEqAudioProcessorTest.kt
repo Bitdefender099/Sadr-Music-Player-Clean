@@ -525,4 +525,52 @@ class ParametricEqAudioProcessorTest {
         assertTrue("A -12 dB peaking band should measurably cut its center", centerGainDb in -13.0..-10.5)
     }
 
+
+    @Test
+    fun rapidFrequencyGainAndQChangesEventuallyApplyNewestCurve() {
+        val processor = configuredProcessor()
+        val blockFrames = 256
+
+        fun sineBlock(startFrame: Int): ByteBuffer {
+            val input = ByteBuffer.allocateDirect(blockFrames * 2 * 2)
+                .order(ByteOrder.nativeOrder())
+            repeat(blockFrames) { offset ->
+                val phase = 2.0 * Math.PI * 1_000.0 * (startFrame + offset) / 48_000.0
+                val sample = (kotlin.math.sin(phase) * 4_000.0).toInt().toShort()
+                input.putShort(sample)
+                input.putShort(sample)
+            }
+            input.flip()
+            return input
+        }
+
+        fun processBlock(startFrame: Int) {
+            processor.queueInput(sineBlock(startFrame))
+            val output = readSamples(processor.getOutput())
+            assertEquals(blockFrames * 2, output.size)
+            assertTrue(output.all { kotlin.math.abs(it.toInt()) <= 32_767 })
+        }
+
+        processBlock(0)
+        processor.setBand(index = 32, frequencyHz = 1_000f, gainDb = 9f, q = 1f)
+        processBlock(blockFrames)
+
+        // Change all three parameters while the first 20 ms transition is active.
+        processor.setBand(index = 32, frequencyHz = 1_500f, gainDb = -8f, q = 2.5f)
+        for (block in 2..9) processBlock(block * blockFrames)
+
+        val latest = processor.bandSettings(32)
+        assertEquals(1_500f, latest.frequencyHz, 0.01f)
+        assertEquals(-8f, latest.gainDb, 0.01f)
+        assertEquals(2.5f, latest.q, 0.001f)
+
+        // Once both queued transitions have completed, the newest curve must
+        // produce the expected cut at its new center frequency.
+        val measuredGainDb = measureToneGainDb(processor, 1_500.0)
+        assertTrue(
+            "The newest -8 dB curve should be active after queued transitions, got $measuredGainDb dB",
+            measuredGainDb in -9.5..-6.5
+        )
+    }
+
 }
