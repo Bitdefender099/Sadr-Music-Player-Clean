@@ -120,42 +120,50 @@ class DlnaPcmHttpServer(
             return false
         }
 
-        // The player is seeked and started before SetAVTransportURI. Resolve
-        // the format here so a different selected track cannot inherit the
-        // previous track's sample rate in its WAV header.
-        val format = waitForFormat()
+        // Wait for the first PCM packet after the player has been seeked.
+        // The processor's active format now belongs to the requested track,
+        // not a stale previously selected track.
+        val firstPacket = tap.takePacket(10000L)
+        if (firstPacket == null) {
+            writeError(client, 503, "PCM Stream Not Ready")
+            return false
+        }
+        val format = tap.currentFormat() ?: run {
+            writeError(client, 503, "PCM Format Not Ready")
+            return false
+        }
         expectedPcmBytes = estimatePcmBytes(format)
         val knownLengthHeader = if (expectedPcmBytes >= 0L) {
-            "Content-Length: ${44L + expectedPcmBytes}\r\n"
+            "Content-Length: ${44L + expectedPcmBytes}\\r\\n"
         } else ""
-        val headers = "HTTP/1.1 200 OK\r\n" +
-            "Content-Type: audio/wav\r\n" +
+        val headers = "HTTP/1.1 200 OK\\r\\n" +
+            "Content-Type: audio/wav\\r\\n" +
             knownLengthHeader +
-            "Connection: close\r\n" +
-            "transferMode.dlna.org: Streaming\r\n" +
-            "contentFeatures.dlna.org: DLNA.ORG_OP=00;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000\r\n\r\n"
+            "Connection: close\\r\\n" +
+            "transferMode.dlna.org: Streaming\\r\\n" +
+            "contentFeatures.dlna.org: DLNA.ORG_OP=00;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000\\r\\n\\r\\n"
         output.write(headers.toByteArray(Charsets.US_ASCII))
         output.flush()
 
         output.write(wavHeader(format.sampleRate, format.channelCount, expectedPcmBytes))
-        output.flush()
         var remaining = expectedPcmBytes
+        fun writePcm(packet: ByteArray) {
+            if (packet.isEmpty() || remaining == 0L) return
+            val count = if (remaining >= 0L) minOf(packet.size.toLong(), remaining).toInt() else packet.size
+            if (count > 0) {
+                output.write(packet, 0, count)
+                if (remaining >= 0L) remaining -= count
+            }
+        }
+        writePcm(firstPacket)
         while (running.get() && (remaining < 0L || remaining > 0L)) {
             val packet = tap.takePacket(1500L)
             if (packet == null) {
-                // End the representation at the actual PCM end. Never fabricate
-                // trailing silence to satisfy an estimated Content-Length.
+                // End at actual PCM completion; do not invent trailing silence.
                 if (tap.isStreamEnded()) break
                 continue
             }
-            if (packet.isEmpty()) break
-            if (remaining >= 0L) {
-                val count = minOf(packet.size.toLong(), remaining).toInt()
-                if (count > 0) output.write(packet, 0, count)
-                remaining -= count
-            } else {
-                output.write(packet)
-            }
+            writePcm(packet)
         }
         output.flush()
         return true
