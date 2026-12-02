@@ -67,6 +67,47 @@ class DlnaPcmResamplerTest {
     }
 
     @Test
+    fun finishDrainsToRoundedOutputFrameCountForCommonRates() {
+        for (rate in listOf(44_100, 48_000, 96_000)) {
+            val resampler = DlnaPcmResampler()
+            val inputFrames = rate / 10
+            val body = resampler.process(signal(inputFrames), rate)
+            val tail = resampler.finish()
+            assertEquals(4_800, (body.size + tail.size) / 4)
+            assertEquals(0, (body.size + tail.size) % 4)
+            assertTrue(resampler.finish().isEmpty())
+        }
+    }
+
+    @Test
+    fun finishHandlesSingleFrameInput() {
+        val resampler = DlnaPcmResampler()
+        val body = resampler.process(floatArrayOf(0.5f, -0.5f), 48_000)
+        assertTrue(body.isEmpty())
+        val tail = resampler.finish()
+        assertEquals(4, tail.size)
+    }
+
+    @Test
+    fun finishOutputIsIndependentOfDecoderBufferBoundaries() {
+        val input = signal(4_410)
+        val wholeResampler = DlnaPcmResampler()
+        val whole = wholeResampler.process(input, 44_100) + wholeResampler.finish()
+
+        val splitResampler = DlnaPcmResampler()
+        val split = splitResampler.process(input.copyOfRange(0, 1_000 * 2), 44_100) +
+            splitResampler.process(input.copyOfRange(1_000 * 2, input.size), 44_100) +
+            splitResampler.finish()
+
+        assertEquals(whole.size, split.size)
+        val a = ByteBuffer.wrap(whole).order(ByteOrder.LITTLE_ENDIAN)
+        val b = ByteBuffer.wrap(split).order(ByteOrder.LITTLE_ENDIAN)
+        while (a.remaining() >= 2) {
+            assertTrue(kotlin.math.abs(a.short.toInt() - b.short.toInt()) <= 1)
+        }
+    }
+
+    @Test
     fun resetStartsANewInterpolationSegment() {
         val resampler = DlnaPcmResampler()
         val signal = signal(1_000)
