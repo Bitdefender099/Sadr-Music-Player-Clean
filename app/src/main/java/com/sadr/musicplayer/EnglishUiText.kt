@@ -130,5 +130,7 @@ internal val englishUiText: Map<String, String> = mapOf(
     "پخش Chromecast متوقف شد" to "Chromecast playback paused",
     "توقف پخش Chromecast ناموفق بود" to "Could not pause Chromecast playback",
     "پخش Chromecast از سر گرفته شد" to "Chromecast playback resumed",
-    "ادامه پخش Chromecast ناموفق بود" to "Could not resume Chromecast playback"
+    "ادامه پخش Chromecast ناموفق بود" to "Could not resume Chromecast playback",
+    "اتصال Chromecast قطع شد" to "Chromecast connection ended",
+    "اتصال Chromecast ناموفق بود" to "Could not establish Chromecast connection"
 )
