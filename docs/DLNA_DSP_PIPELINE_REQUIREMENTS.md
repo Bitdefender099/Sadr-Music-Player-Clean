@@ -123,3 +123,12 @@ The resampler tracks input and output frame counts per source-rate segment. When
 - FIR filtering has an intentional startup group delay: a packet is not emitted until the required future samples exist. Tests that previously expected a packet after only two or three input frames were updated to feed enough frames to cover this delay.
 - The tap tests now also verify queue overflow while preserving local playback, stop/restart reset, end-of-stream tail delivery, and a 44.1 kHz to 48 kHz decoder transition.
 - CI initially exposed six outdated short-buffer expectations. After adapting those tests, one remaining failure was only the Media3 test contract: the local output buffer had not been consumed before asserting `isEnded()`. That test was corrected in commit `592e4cfda4e80fe706cc4f6e29b49a83ebd002ae`; its verification run is pending.
+
+### FIR packet allocation and audio-thread scratch reuse (2026-12-02)
+
+- The FIR encoder now writes PCM16 little-endian bytes directly into its owned output array instead of writing to a temporary `ByteBuffer` and extracting another array.
+- The process output frame count is calculated before allocation from the FIR look-ahead condition. The output array is sized to the exact number of frames; a runtime invariant checks that the FIR writes exactly that amount.
+- The 48 kHz stereo float conversion buffer in `DlnaPcmTapAudioProcessor` is now reused on the Media3 audio-processing thread. It grows only when a larger decoder callback arrives. The resampler receives the active frame count explicitly, so stale capacity beyond the current input is never processed.
+- These changes reduce temporary objects and repeated float-array allocation. They do not change the local playback PCM path or the fixed DLNA wire format.
+- CI run 86 passed the first direct-byte-output change. CI run 87 passed exact-sized FIR output allocation. Wider sample-rate and scratch-reuse regression tests were added afterward and remain subject to their own CI result.
+- This is allocation reduction, not yet a measured CPU or garbage-collection benchmark. Device profiling and Sony playback validation remain outstanding.
