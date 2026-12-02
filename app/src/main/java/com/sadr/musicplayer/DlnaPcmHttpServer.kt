@@ -89,16 +89,16 @@ class DlnaPcmHttpServer(
             writeError(client, 414, "URI Too Long")
             return StreamResult.CONTINUE
         } ?: return StreamResult.CONTINUE
-        val parts = request.trim().split(Regex("\\s+"))
-        if (parts.size != 3 || parts[2] !in setOf("HTTP/1.0", "HTTP/1.1")) {
+        val parsedRequest = parseDlnaHttpRequestLine(request)
+        if (parsedRequest == null) {
             writeError(client, 400, "Bad Request")
             return StreamResult.CONTINUE
         }
-        if (parts[0] != "GET" && parts[0] != "HEAD") {
+        if (parsedRequest.method != "GET" && parsedRequest.method != "HEAD") {
             writeError(client, 405, "Method Not Allowed")
             return StreamResult.CONTINUE
         }
-        if (parts[1] != requestPath) {
+        if (parsedRequest.target != requestPath) {
             writeError(client, 404, "Not Found")
             return StreamResult.CONTINUE
         }
@@ -127,7 +127,7 @@ class DlnaPcmHttpServer(
         }
 
         val output = client.getOutputStream()
-        if (parts[0] == "HEAD") {
+        if (parsedRequest.method == "HEAD") {
             val probeHeaders = "HTTP/1.1 200 OK\r\nContent-Type: audio/wav\r\nConnection: close\r\n\r\n"
             output.write(probeHeaders.toByteArray(Charsets.US_ASCII))
             output.flush()
@@ -275,12 +275,42 @@ private fun BufferedInputStream.readLineAscii(maxBytes: Int): String? {
     val bytes = ArrayList<Byte>()
     while (true) {
         val value = read()
-        if (value < 0) return if (bytes.isEmpty()) null else String(bytes.toByteArray(), Charsets.US_ASCII)
-        if (value == 10) break
-        if (value != 13) {
-            if (bytes.size >= maxBytes) throw HttpLineTooLongException()
-            bytes.add(value.toByte())
+        if (value < 0) return null
+        if (value == 13) {
+            if (read() != 10) return null
+            break
         }
+        if (value == 10 || (value < 32 && value != 9) || value > 126) return null
+        if (bytes.size >= maxBytes) throw HttpLineTooLongException()
+        bytes.add(value.toByte())
     }
     return String(bytes.toByteArray(), Charsets.US_ASCII)
+}
+
+/** Strict HTTP/1.x request-line parser for the single-resource DLNA PCM endpoint. */
+internal data class DlnaHttpRequestLine(
+    val method: String,
+    val target: String,
+    val version: String
+)
+
+internal fun parseDlnaHttpRequestLine(line: String): DlnaHttpRequestLine? {
+    val firstSpace = line.indexOf(' ')
+    if (firstSpace <= 0) return null
+    val secondSpace = line.indexOf(' ', firstSpace + 1)
+    if (secondSpace <= firstSpace + 1 || secondSpace == line.lastIndex) return null
+    if (line.indexOf(' ', secondSpace + 1) >= 0) return null
+
+    val method = line.substring(0, firstSpace)
+    if (method.any { character ->
+            val code = character.code
+            !(code in 65..90 || code in 97..122 || code in 48..57 ||
+                character in "!#$%&'*+-.^_|~" || code == 96)
+        }) return null
+
+    val target = line.substring(firstSpace + 1, secondSpace)
+    if (!target.startsWith('/') || target.any { it.code <= 32 || it.code >= 127 }) return null
+    val version = line.substring(secondSpace + 1)
+    if (version != "HTTP/1.0" && version != "HTTP/1.1") return null
+    return DlnaHttpRequestLine(method, target, version)
 }
