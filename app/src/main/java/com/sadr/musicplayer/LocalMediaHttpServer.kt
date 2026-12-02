@@ -127,6 +127,7 @@ class LocalMediaHttpServer(
         }
 
         var rangeHeader: String? = null
+        var contentLengthSeen = false
         var headerBytes = 0
         var headersTerminated = false
         while (true) {
@@ -140,22 +141,32 @@ class LocalMediaHttpServer(
                 headersTerminated = true
                 break
             }
-            val separator = line.indexOf(':')
-            if (separator <= 0) {
+            val header = parseLocalMediaHttpHeader(line)
+            if (header == null) {
                 writeError(client.getOutputStream(), 400, "Malformed Header")
                 return
             }
-            val headerName = line.substring(0, separator)
-            if (!headerName.matches(Regex("[!#$%&'*+.^_`|~0-9A-Za-z-]+"))) {
-                writeError(client.getOutputStream(), 400, "Malformed Header")
+            val headerName = header.name
+            val headerValue = header.value
+            if (!isSupportedLocalMediaRequestHeader(header)) {
+                // This endpoint never accepts request bodies. Reject framing
+                // headers rather than leaving unread bytes on a reusable socket.
+                writeError(client.getOutputStream(), 400, "Request Body Not Supported")
                 return
+            }
+            if (headerName.equals("Content-Length", ignoreCase = true)) {
+                if (contentLengthSeen) {
+                    writeError(client.getOutputStream(), 400, "Duplicate Content-Length")
+                    return
+                }
+                contentLengthSeen = true
             }
             if (headerName.equals("Range", ignoreCase = true)) {
                 if (rangeHeader != null) {
                     writeError(client.getOutputStream(), 400, "Duplicate Range Header")
                     return
                 }
-                rangeHeader = line.substring(separator + 1).trim()
+                rangeHeader = headerValue
             }
         }
         if (!headersTerminated) {
@@ -296,6 +307,28 @@ class LocalMediaHttpServer(
 
 private fun BufferedInputStream.readLineAscii(): String? =
     readStrictAsciiHttpLine(this)
+
+internal data class LocalMediaHttpHeader(
+    val name: String,
+    val value: String
+)
+
+/** Parse a single HTTP header field, rejecting invalid names and control bytes. */
+internal fun parseLocalMediaHttpHeader(line: String): LocalMediaHttpHeader? {
+    if (line.any { it.code < 0x20 && it != '\t' || it.code > 0x7e }) return null
+    val separator = line.indexOf(':')
+    if (separator <= 0) return null
+    val name = line.substring(0, separator)
+    if (!name.matches(Regex("[!#$%&'*+.^_`|~0-9A-Za-z-]+"))) return null
+    return LocalMediaHttpHeader(name, line.substring(separator + 1).trim())
+}
+
+internal fun isSupportedLocalMediaRequestHeader(header: LocalMediaHttpHeader): Boolean =
+    when {
+        header.name.equals("Transfer-Encoding", ignoreCase = true) -> false
+        header.name.equals("Content-Length", ignoreCase = true) -> header.value.matches(Regex("0+"))
+        else -> true
+}
 
 internal data class LocalMediaHttpRequestLine(
     val method: String,
