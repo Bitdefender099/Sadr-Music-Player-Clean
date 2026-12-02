@@ -1155,7 +1155,7 @@ private fun SadrPlayer() {
                                 DropdownMenu(expanded = presetMenuExpanded, onDismissRequest = { presetMenuExpanded = false }) {
                                     BuiltInEqPresets.all.forEach { preset ->
                                         DropdownMenuItem(
-                                            text = { Column { Text(preset.title, fontWeight = FontWeight.SemiBold); Text(preset.description, fontSize = 10.sp, color = Color(0xFF9BA4BA)) } },
+                                            text = { Column { Text(preset.title, fontWeight = FontWeight.SemiBold); Text(tx(preset.description), fontSize = 10.sp, color = Color(0xFF9BA4BA)) } },
                                             onClick = {
                                                 BuiltInEqPresets.apply(preset, dsp)
                                                 val maxBoost = (0 until dsp.bandCount).maxOf { dsp.bandSettings(it).gainDb }.coerceAtLeast(0f)
