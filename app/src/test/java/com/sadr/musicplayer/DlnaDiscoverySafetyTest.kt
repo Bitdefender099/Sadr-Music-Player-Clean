@@ -1,7 +1,6 @@
 package com.sadr.musicplayer
 
 import java.io.ByteArrayInputStream
-import java.net.URI
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
