@@ -936,7 +936,7 @@ private fun SadrPlayer() {
                                             player.currentMediaItemIndex == selectedIndex &&
                                             (currentDuration <= 0L || currentPosition < currentDuration)
                                         ) currentPosition else 0L
-                                        val trackDuration = player.duration
+                                        val trackDuration = currentDuration
                                         val remainingDuration = if (trackDuration > 0L) {
                                             (trackDuration - startPosition).coerceAtLeast(0L)
                                         } else 0L
