@@ -56,9 +56,9 @@ Never mark hardware-dependent playback, audio quality, codec negotiation, or rec
 - [ ] Measure route stability, reconnect behavior and latency; do not label codec bitrate as audio-quality score.
 
 ### Google Cast / Chromecast
-- [ ] Integrate the official Google Cast SDK and required Google Play services dependency after checking current compatible versions.
+- [~] Add official Google Cast SDK 23.0.0, default Media Receiver configuration and in-app Cast route picker; discovery/session selection still needs device verification.
 - [ ] Discover Cast receivers on the local network and show receiver name/status.
-- [ ] Add Cast session lifecycle, connect/disconnect and receiver selection UI.
+- [ ] Add visible Cast session lifecycle/status, connect/disconnect handling and remote playback controls.
 - [ ] Decide and implement DSP behavior honestly: local DSP before Cast only if the chosen Cast transport actually carries processed PCM; otherwise disclose receiver-side playback limitations. Do not claim local EQ affects remote Cast playback unless verified.
 - [ ] Support local media handoff only for formats/URLs the receiver can access; secure local HTTP serving and network permissions.
 - [ ] Test Chromecast generations and Google TV devices; document codec/container limitations.
@@ -77,7 +77,7 @@ Never mark hardware-dependent playback, audio quality, codec negotiation, or rec
 - [ ] Test other DLNA renderers and publish per-device compatibility notes.
 
 ### Wi-Fi Direct / peer-to-peer Wi-Fi
-- [ ] Discover Wi-Fi Direct peers using Android WifiP2pManager with required runtime permissions.
+- [~] Add Wi-Fi Direct peer discovery using WifiP2pManager, runtime permissions and peer list UI; connection and audio protocol remain unimplemented.
 - [ ] Show peer capabilities only when discoverable/reported; avoid assuming every Wi-Fi speaker supports P2P.
 - [ ] Add transfer only for an explicitly supported receiver protocol. Wi-Fi Direct is a network transport, not a universal audio playback protocol.
 - [ ] Test group owner/client lifecycle, permissions, reconnect and battery impact.
@@ -153,6 +153,6 @@ Never mark hardware-dependent playback, audio quality, codec negotiation, or rec
 2. No physical-device validation of MediaSessionService.
 3. No verified proof that DSP is audible over Sony DLNA.
 4. DLNA backpressure/disconnect lifecycle needs hardening.
-5. Chromecast and Wi-Fi Direct are not implemented yet.
+5. Chromecast route discovery/picker and Wi-Fi Direct peer discovery are now in code but not compiled or device-tested; Cast media transfer and Wi-Fi Direct audio transport remain unimplemented.
 6. Bluetooth metadata is preliminary; active codec/negotiated format reporting is not complete.
 7. No final release APK; do not build until blockers are resolved and the project is near release.
