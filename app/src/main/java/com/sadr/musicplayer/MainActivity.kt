@@ -211,6 +211,11 @@ private fun SadrPlayer() {
     var eqSettings by remember { mutableStateOf(dsp.bandSettings(0)) }
     var eqEnabled by remember { mutableStateOf(true) }
     var preampDb by remember { mutableFloatStateOf(0f) }
+    var selectedEqPreset by remember { mutableStateOf("flat") }
+    var presetMenuExpanded by remember { mutableStateOf(false) }
+    var smartMenuExpanded by remember { mutableStateOf(false) }
+    var pendingSmartPreset by remember { mutableStateOf<EqPreset?>(null) }
+    var helpTopic by remember { mutableStateOf<String?>(null) }
     var dlnaStatus by remember { mutableStateOf("گیرنده‌ای جست‌وجو نشده") }
     var dlnaRenderers by remember { mutableStateOf<List<DlnaRenderer>>(emptyList()) }
     var dlnaSelectedRenderer by remember { mutableStateOf<DlnaRenderer?>(null) }
@@ -862,6 +867,46 @@ private fun SadrPlayer() {
                     Text(if (showEqualizer) "بستن پنل DSP" else "پنل DSP • پردازش صدا")
                 }
 
+                if (helpTopic != null) {
+                    val topic = helpTopic!!
+                    val help = when (topic) {
+                        "DSP" -> "DSP روشن، پردازش‌هایی مثل اکولایزر را روی صدای خروجی اعمال می‌کند. خاموش‌کردن آن پردازش را کنار می‌گذارد، اما پخش و اتصال را متوقف نمی‌کند."
+                        "Preamp" -> "Preamp سطح صدا را پیش از اکولایزر تنظیم می‌کند. وقتی باندها را تقویت می‌کنی، مقدار منفی فضای امن (Headroom) می‌سازد تا احتمال اعوجاج دیجیتال کمتر شود."
+                        "Frequency" -> "فرکانس مرکزی مشخص می‌کند کدام بخش صدا تغییر کند: پایین‌ها بیشتر با بیس، میانه‌ها با بدنهٔ ساز و صدای خواننده، و بالاها با درخشندگی مرتبط‌اند."
+                        "Gain" -> "Gain میزان تقویت یا تضعیف همان محدوده است. مثبت یعنی آن بخش بلندتر و منفی یعنی آرام‌تر. با تغییرهای کوچک شروع کن."
+                        "Q" -> "Q پهنای محدودهٔ تحت تأثیر را تعیین می‌کند. Q پایین‌تر محدودهٔ پهن‌تر و Q بالاتر تغییر باریک‌تر و متمرکزتری ایجاد می‌کند."
+                        "Presets" -> "پیش‌تنظیم‌ها منحنی‌های آماده و نقطهٔ شروع‌اند، نه نسخهٔ قطعی برای همهٔ هدفون‌ها. با Flat مقایسه کن و بر اساس گوش خودت انتخاب کن."
+                        else -> "Smart Tune در این نسخه بر اساس هدفی که انتخاب می‌کنی یک منحنی محلی پیشنهاد می‌دهد. صدای هدفون یا اتاق را اندازه‌گیری نمی‌کند و فایل موسیقی را به اینترنت نمی‌فرستد."
+                    }
+                    AlertDialog(
+                        onDismissRequest = { helpTopic = null },
+                        title = { Text("راهنمای $topic") },
+                        text = { Text(help) },
+                        confirmButton = { TextButton(onClick = { helpTopic = null }) { Text("متوجه شدم") } }
+                    )
+                }
+                if (pendingSmartPreset != null) {
+                    val candidate = pendingSmartPreset!!
+                    AlertDialog(
+                        onDismissRequest = { pendingSmartPreset = null },
+                        title = { Text("پیشنهاد Smart Tune") },
+                        text = { Text("پیشنهاد: \${candidate.title}\n\n\${candidate.description}\n\nاین پیشنهاد فقط اکولایزر را تغییر می‌دهد و Preamp را برای ایجاد فضای امن تنظیم می‌کند. مسیر خروجی، بلوتوث و DLNA دست‌نخورده می‌مانند. این تنظیم، اندازه‌گیری اختصاصی هدفون نیست.") },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                BuiltInEqPresets.apply(candidate, dsp)
+                                val maxBoost = (0 until dsp.bandCount).maxOf { dsp.bandSettings(it).gainDb }.coerceAtLeast(0f)
+                                preampDb = (-maxBoost).coerceIn(-18f, 0f)
+                                dsp.updatePreampDb(preampDb)
+                                selectedEqBand = 0
+                                eqSettings = dsp.bandSettings(0)
+                                selectedEqPreset = candidate.id
+                                pendingSmartPreset = null
+                            }) { Text("اعمال پیشنهاد") }
+                        },
+                        dismissButton = { TextButton(onClick = { pendingSmartPreset = null }) { Text("لغو") } }
+                    )
+                }
+
                 if (showEqualizer) {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
@@ -887,6 +932,59 @@ private fun SadrPlayer() {
                                         eqEnabled = enabled
                                     }
                                 )
+                            }
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("پیش‌تنظیم اکولایزر", fontWeight = FontWeight.SemiBold)
+                                TextButton(onClick = { helpTopic = "Presets" }) { Text("راهنما ⓘ") }
+                            }
+                            Box {
+                                OutlinedButton(onClick = { presetMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) {
+                                    Text("\${BuiltInEqPresets.find(selectedEqPreset)?.title ?: "Custom"}  ▾")
+                                }
+                                DropdownMenu(expanded = presetMenuExpanded, onDismissRequest = { presetMenuExpanded = false }) {
+                                    BuiltInEqPresets.all.forEach { preset ->
+                                        DropdownMenuItem(
+                                            text = { Column { Text(preset.title, fontWeight = FontWeight.SemiBold); Text(preset.description, fontSize = 10.sp, color = Color(0xFF9BA4BA)) } },
+                                            onClick = {
+                                                BuiltInEqPresets.apply(preset, dsp)
+                                                val maxBoost = (0 until dsp.bandCount).maxOf { dsp.bandSettings(it).gainDb }.coerceAtLeast(0f)
+                                                preampDb = (-maxBoost).coerceIn(-18f, 0f)
+                                                dsp.updatePreampDb(preampDb)
+                                                selectedEqPreset = preset.id
+                                                eqSettings = dsp.bandSettings(selectedEqBand)
+                                                presetMenuExpanded = false
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.weight(1f)) {
+                                    OutlinedButton(onClick = { smartMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) { Text("✦ Smart Tune") }
+                                    DropdownMenu(expanded = smartMenuExpanded, onDismissRequest = { smartMenuExpanded = false }) {
+                                        listOf(
+                                            "متعادل" to "flat",
+                                            "بیس قوی‌تر" to "bass_boost",
+                                            "صدای خواننده واضح‌تر" to "vocal",
+                                            "جزئیات و وضوح بیشتر" to "treble_clarity",
+                                            "صدای نرم‌تر و کم‌تیزتر" to "soft",
+                                            "راک" to "rock",
+                                            "جاز" to "jazz",
+                                            "کلاسیک" to "classical"
+                                        ).forEach { (goal, presetId) ->
+                                            DropdownMenuItem(text = { Text(goal) }, onClick = {
+                                                pendingSmartPreset = BuiltInEqPresets.find(presetId)
+                                                smartMenuExpanded = false
+                                            })
+                                        }
+                                    }
+                                }
+                                TextButton(onClick = { helpTopic = "Smart Tune" }) { Text("AI؟ ⓘ") }
+                            }
+                            Text("Smart Tune محلی است: بر اساس سلیقه‌ات منحنی پیشنهاد می‌دهد؛ صدای هدفون را اندازه‌گیری نمی‌کند.", color = Color(0xFF9BA4BA), fontSize = 10.sp)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("پردازش DSP", fontWeight = FontWeight.SemiBold)
+                                TextButton(onClick = { helpTopic = "DSP" }) { Text("این گزینه چه می‌کند؟ ⓘ") }
                             }
                             DspParameterControl(
                                 title = "Preamp / Headroom",
@@ -916,6 +1014,10 @@ private fun SadrPlayer() {
                                 eqSettings = eqSettings.copy(frequencyHz = safeFrequency)
                                 dsp.setBand(selectedEqBand, safeFrequency, eqSettings.gainDb, eqSettings.q)
                             }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("فرکانس مرکزی", fontWeight = FontWeight.SemiBold)
+                                TextButton(onClick = { helpTopic = "Frequency" }) { Text("ⓘ") }
+                            }
                             DspParameterControl(
                                 title = "فرکانس مرکزی",
                                 value = eqSettings.frequencyHz,
@@ -927,6 +1029,10 @@ private fun SadrPlayer() {
                                 onSliderValue = { normalized -> updateEqFrequency(sliderToFrequency(normalized)) },
                                 onValueChange = { updateEqFrequency(it) }
                             )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("Gain / بهره", fontWeight = FontWeight.SemiBold)
+                                TextButton(onClick = { helpTopic = "Gain" }) { Text("ⓘ") }
+                            }
                             DspParameterControl(
                                 title = "Gain / بهره",
                                 value = eqSettings.gainDb,
@@ -939,6 +1045,10 @@ private fun SadrPlayer() {
                                     dsp.setBand(selectedEqBand, eqSettings.frequencyHz, value, eqSettings.q)
                                 }
                             )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("Q / پهنای باند", fontWeight = FontWeight.SemiBold)
+                                TextButton(onClick = { helpTopic = "Q" }) { Text("ⓘ") }
+                            }
                             DspParameterControl(
                                 title = "Q / پهنای باند",
                                 value = eqSettings.q,
