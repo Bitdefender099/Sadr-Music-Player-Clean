@@ -52,7 +52,10 @@ class DlnaPcmHttpServer(
                                 activeClient = null
                             }
                         }
-                        if (completed) break
+                        if (completed) {
+                            onStreamCompleted()
+                            break
+                        }
                     } catch (_: SocketException) {
                         break
                     } catch (_: Exception) {
