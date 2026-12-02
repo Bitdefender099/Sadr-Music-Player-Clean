@@ -36,7 +36,11 @@ internal class DlnaPcmResampler {
     private var totalOutputFrames = 0L
     private var nextOutputFrame = 0L
     private var previousInputRate = 0
+    // Keep the most recently built phase table across stream resets. A new
+    // playback session commonly uses the same decoder rate, so rebuilding
+    // 32 x 1024 FIR coefficients on the audio thread is unnecessary.
     private var coefficients: Array<FloatArray>? = null
+    private var coefficientSampleRate = 0
     private var step = 1.0
 
     fun reset() {
@@ -51,7 +55,8 @@ internal class DlnaPcmResampler {
         totalOutputFrames = 0L
         nextOutputFrame = 0L
         previousInputRate = 0
-        coefficients = null
+        // Coefficients depend only on the source sample rate, not stream state.
+        // Retain the last table to avoid a costly rebuild on the next session.
         step = 1.0
     }
 
@@ -81,7 +86,10 @@ internal class DlnaPcmResampler {
         if (previousInputRate != inputSampleRate) {
             previousInputRate = inputSampleRate
             step = inputSampleRate.toDouble() / OUTPUT_SAMPLE_RATE
-            coefficients = buildCoefficients(inputSampleRate)
+            if (coefficientSampleRate != inputSampleRate || coefficients == null) {
+                coefficients = buildCoefficients(inputSampleRate)
+                coefficientSampleRate = inputSampleRate
+            }
         }
 
         // The FIR emits exactly the integer output positions whose source
