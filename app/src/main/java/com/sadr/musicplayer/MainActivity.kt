@@ -98,14 +98,54 @@ private data class AudioTrack(
 )
 
 class MainActivity : ComponentActivity() {
+    private var mediaController by mutableStateOf<androidx.media3.session.MediaController?>(null)
+    private var controllerFuture: com.google.common.util.concurrent.ListenableFuture<androidx.media3.session.MediaController>? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { NavaYarEntry() }
+        setContent {
+            val controller = mediaController
+            val service = NovaPlaybackService.instance
+            if (controller != null && service != null) {
+                NavaYarEntry(controller, service.dsp, service.dlnaPcmTap)
+            } else {
+                Box(
+                    Modifier.fillMaxSize().background(Color(0xFF090B12)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator(color = Color(0xFFB69CFF))
+                }
+            }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        val token = androidx.media3.session.SessionToken(
+            this,
+            ComponentName(this, NovaPlaybackService::class.java)
+        )
+        val future = androidx.media3.session.MediaController.Builder(this, token).buildAsync()
+        controllerFuture = future
+        future.addListener({
+            runCatching { future.get() }.onSuccess { mediaController = it }
+        }, { command -> runOnUiThread(command) })
+    }
+
+    override fun onStop() {
+        mediaController = null
+        controllerFuture?.let { androidx.media3.session.MediaController.releaseFuture(it) }
+        controllerFuture = null
+        super.onStop()
     }
 }
 
 @Composable
-private fun NavaYarEntry() {
+private fun NavaYarEntry(
+    player: androidx.media3.common.Player,
+    dsp: ParametricEqAudioProcessor,
+    dlnaPcmTap: DlnaPcmTapAudioProcessor
+) {
     var splashFinished by remember { mutableStateOf(false) }
     val pulse = rememberInfiniteTransition(label = "nava-yar-splash")
     val glow = pulse.animateFloat(
@@ -122,7 +162,7 @@ private fun NavaYarEntry() {
         splashFinished = true
     }
     if (splashFinished) {
-        SadrPlayer()
+        SadrPlayer(player, dsp, dlnaPcmTap)
     } else {
         Box(
             Modifier.fillMaxSize().background(
@@ -170,7 +210,11 @@ private fun NavaYarEntry() {
 
 @OptIn(UnstableApi::class)
 @Composable
-private fun SadrPlayer() {
+private fun SadrPlayer(
+    player: androidx.media3.common.Player,
+    dsp: ParametricEqAudioProcessor,
+    dlnaPcmTap: DlnaPcmTapAudioProcessor
+) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val resolver = context.contentResolver
     val languagePreferences = remember(context) {
@@ -321,39 +365,8 @@ private fun SadrPlayer() {
         "fa" -> "سفارشی"
         else -> "Custom"
     }
-    val dsp = remember { ParametricEqAudioProcessor() }
-    val dlnaPcmTap = remember { DlnaPcmTapAudioProcessor() }
     val dspPreferences = remember(context) {
         context.getSharedPreferences("nova_ai_dsp_settings", Context.MODE_PRIVATE)
-    }
-    val renderersFactory = remember(context, dsp) {
-        object : DefaultRenderersFactory(context) {
-            override fun buildAudioSink(
-                context: Context,
-                enableFloatOutput: Boolean,
-                enableAudioTrackPlaybackParams: Boolean
-            ): AudioSink {
-                return DefaultAudioSink.Builder(context)
-                    .setEnableFloatOutput(enableFloatOutput)
-                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-                    .setAudioProcessors(arrayOf(dsp, dlnaPcmTap))
-                    .build()
-            }
-        }
-    }
-    val player = remember {
-        ExoPlayer.Builder(context, renderersFactory).build().apply {
-            // Request Android-managed music audio focus and pause when headphones
-            // or another wired output is disconnected.
-            setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(C.USAGE_MEDIA)
-                    .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
-                    .build(),
-                true
-            )
-            setHandleAudioBecomingNoisy(true)
-        }
     }
     val audioManager = remember(context) {
         context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -541,9 +554,8 @@ private fun SadrPlayer() {
 
         onDispose {
             player.removeListener(listener)
-            dlnaPcmTap.streamingEnabled = false
-            dlnaPcmTap.close()
-            player.release()
+            // Playback engine and PCM tap are owned by NovaPlaybackService.
+            // Disposing the Compose screen must not terminate background playback.
         }
     }
 
