@@ -110,8 +110,12 @@ class LocalMediaHttpServer(
         client.soTimeout = 15000
         val input = BufferedInputStream(client.getInputStream())
         val requestLine = input.readLineAscii() ?: return
-        val requestParts = requestLine.trim().split(Regex("\\s+"))
-        if (requestParts.size != 3 || requestParts[2] !in setOf("HTTP/1.0", "HTTP/1.1")) {
+        // HTTP request-lines use exactly two single-space separators.
+        // Do not normalize tabs, leading spaces or ambiguous whitespace.
+        val requestParts = requestLine.split(' ')
+        if (requestParts.size != 3 || requestParts.any { it.isEmpty() } ||
+            requestParts[2] !in setOf("HTTP/1.0", "HTTP/1.1")
+        ) {
             writeError(client.getOutputStream(), 400, "Bad Request")
             return
         }
