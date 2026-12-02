@@ -345,8 +345,10 @@ internal fun parseSingleByteRange(header: String?, length: Long): LongRange? {
 /** Accept only a bare MIME type before placing provider data in an HTTP header. */
 internal fun sanitizeMediaMimeType(value: String?): String {
     val candidate = value?.trim().orEmpty()
+    val token = "[A-Za-z0-9!#    val candidate = value?.trim().orEmpty()
     val token = "[A-Za-z0-9!#$&^_.+-]+"
-    return if (Regex("^$token/$token$").matches(candidate)) {
+    return if (Regex("^$token/$token$").matches(candidate)) {^_.+-]+"
+    return if (candidate.length <= 127 && Regex("^$token/$token$").matches(candidate)) {
         candidate
     } else {
         "application/octet-stream"
