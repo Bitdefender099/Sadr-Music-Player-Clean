@@ -912,6 +912,7 @@ private fun SadrPlayer() {
                             if (renderer != null && track != null) {
                                 dlnaStreaming = true
                                 coroutineScope.launch {
+                                    val streamCompleted = java.util.concurrent.atomic.AtomicBoolean(false)
                                     runCatching {
                                         val wavMime = "audio/wav"
                                         val supported = renderer.sinkProtocols.any {
@@ -944,7 +945,6 @@ private fun SadrPlayer() {
                                             (currentDuration <= 0L || currentPosition < currentDuration)
                                         ) currentPosition else 0L
                                         // Live WAV length is finalized by decoder EOS, not estimated from track duration.
-                                        val streamCompleted = java.util.concurrent.atomic.AtomicBoolean(false)
                                         val server = DlnaPcmHttpServer(dlnaPcmTap) {
                                             // Mark completion before posting UI work to avoid a short-track startup race.
                                             streamCompleted.set(true)
