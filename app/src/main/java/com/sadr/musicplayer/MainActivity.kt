@@ -426,6 +426,26 @@ private fun SadrPlayer(
     val coroutineScope = rememberCoroutineScope()
     var dspSettingsLoaded by remember { mutableStateOf(false) }
 
+    // The playback service outlives this screen. If the screen is removed
+    // (for example during Activity recreation), do not leave the service muted
+    // or a LAN HTTP server streaming without an owner.
+    val latestDlnaPlaybackActive = rememberUpdatedState(dlnaPlaybackActive)
+    val latestDlnaServer = rememberUpdatedState(dlnaHttpServer)
+    val latestVolumeBeforeDlna = rememberUpdatedState(volumeBeforeDlna)
+    DisposableEffect(dlnaPcmTap, player) {
+        onDispose {
+            if (latestDlnaPlaybackActive.value ||
+                latestDlnaServer.value != null ||
+                dlnaPcmTap.streamingEnabled
+            ) {
+                dlnaPcmTap.streamingEnabled = false
+                dlnaPcmTap.clearStream()
+                latestDlnaServer.value?.close()
+                player.volume = latestVolumeBeforeDlna.value
+            }
+        }
+    }
+
     // Restore the complete 64-band curve and DSP switches once, then persist
     // every subsequent edit locally so settings survive app restarts.
     LaunchedEffect(uiLanguage) {
