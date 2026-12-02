@@ -8,7 +8,10 @@ import kotlinx.coroutines.withContext
 import org.xmlpull.v1.XmlPullParser
 import java.io.ByteArrayInputStream
 import java.net.DatagramPacket
-import java.net.DatagramSocket
+import java.net.Inet4Address
+import java.net.InetSocketAddress
+import java.net.MulticastSocket
+import java.net.NetworkInterface
 import java.net.HttpURLConnection
 import java.net.InetAddress
 import java.net.URL
@@ -44,10 +47,17 @@ object DlnaDiscovery {
             acquire()
         }
         try {
+            val wifiAddress = findWifiAddress()
+                ?: error("آدرس IPv4 رابط Wi-Fi پیدا نشد")
+            val wifiInterface = NetworkInterface.getByInetAddress(wifiAddress)
+                ?: error("رابط شبکهٔ Wi-Fi قابل شناسایی نیست")
             val locations = linkedSetOf<String>()
-            DatagramSocket().use { socket ->
+            MulticastSocket(null).use { socket ->
+                socket.reuseAddress = true
+                socket.bind(InetSocketAddress(wifiAddress, 0))
+                socket.networkInterface = wifiInterface
                 socket.soTimeout = 350
-                socket.broadcast = true
+                socket.timeToLive = 2
                 val destination = InetAddress.getByName("239.255.255.250")
                 repeat(2) {
                     for (target in searchTargets) {
@@ -82,6 +92,34 @@ object DlnaDiscovery {
         } finally {
             if (lock.isHeld) lock.release()
         }
+    }
+
+    private fun findWifiAddress(): InetAddress? {
+        val interfaces = NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()
+            .filter { network ->
+                runCatching { network.isUp && !network.isLoopback }.getOrDefault(false)
+            }
+            .sortedBy { network ->
+                when {
+                    network.name.startsWith("wlan", true) -> 0
+                    network.name.startsWith("wifi", true) -> 1
+                    else -> 2
+                }
+            }
+
+        for (network in interfaces) {
+            val addresses = network.inetAddresses
+            while (addresses.hasMoreElements()) {
+                val address = addresses.nextElement()
+                if (address is Inet4Address &&
+                    !address.isLoopbackAddress &&
+                    !address.isLinkLocalAddress
+                ) {
+                    return address
+                }
+            }
+        }
+        return null
     }
 
     private fun readRenderer(location: String): DlnaRenderer {
