@@ -275,4 +275,20 @@ class DlnaPcmResamplerTest {
         assertTrue(result.isFailure)
     }
 
+    @Test
+    fun sampleRateTransitionFlushesPreviousFirTailAndPreservesBothSegments() {
+        val resampler = DlnaPcmResampler()
+        val firstSegment = resampler.process(signal(4_410), 44_100)
+        assertTrue(firstSegment.isNotEmpty())
+
+        // Changing the decoder rate mid-stream must append the delayed tail
+        // from the first FIR segment before emitting the second segment.
+        val secondSegment = resampler.process(signal(4_800), 48_000)
+        val finalTail = resampler.finish()
+        val totalFrames = (firstSegment.size + secondSegment.size + finalTail.size) / 4
+
+        assertEquals("Both 100 ms segments must produce 9,600 frames", 9_600, totalFrames)
+        assertEquals(0, (firstSegment.size + secondSegment.size + finalTail.size) % 4)
+    }
+
 }
