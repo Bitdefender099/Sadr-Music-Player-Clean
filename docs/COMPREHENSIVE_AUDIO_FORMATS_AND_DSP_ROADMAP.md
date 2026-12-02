@@ -169,5 +169,6 @@ For each supported codec/container combination:
 - Localization: English default plus Persian, Russian and Arabic in-app dictionaries; Russian/Arabic require fluent review and resource-bundle migration remains.
 - Album artwork: embedded artwork display and optional MusicBrainz/Cover Art Archive lookup with local cache; online lookup is off by default.
 - Artist identity: offline alias recognition for selected known artists and optional MusicBrainz matching for the selected track; this is not acoustic fingerprinting.
-- Background media session/foreground service, broad software decoder coverage, DSD native/DoP, guaranteed 48 kHz DLNA conversion, true-peak limiting, and the full RocoPlayer-style DSP catalogue remain future work.
+- MediaSessionService now owns the ExoPlayer instance, shared DSP and DLNA PCM tap; the Compose UI connects through MediaController and media metadata is attached to queue items. Foreground notification, lock-screen controls, background survival and reconnect behavior still require compile/device verification.
+- Broad software decoder coverage, DSD native/DoP, guaranteed 48 kHz DLNA conversion, true-peak limiting, and the full RocoPlayer-style DSP catalogue remain future work.
 - Universal playback guarantee: technically impossible; target is maximum practical coverage with explicit capability detection and tested fallbacks.
