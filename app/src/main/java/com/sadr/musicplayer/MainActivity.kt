@@ -140,11 +140,11 @@ class MainActivity : ComponentActivity() {
         }, { command -> runOnUiThread(command) })
     }
 
-    override fun onStop() {
+    override fun onDestroy() {
         mediaController = null
         controllerFuture?.let { androidx.media3.session.MediaController.releaseFuture(it) }
         controllerFuture = null
-        super.onStop()
+        super.onDestroy()
     }
 }
 
