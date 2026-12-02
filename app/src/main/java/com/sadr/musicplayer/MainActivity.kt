@@ -934,6 +934,12 @@ private fun SadrPlayer() {
                 }
 
                 if (dlnaSelectedRenderer != null) {
+                    Text(
+                        "توجه: در نسخه فعلی، DLNA فایل اصلی را مستقیم به گیرنده می‌فرستد؛ EQ، کمپرسور و لیمیتر هنوز روی صدای ارسالی به سونی اعمال نمی‌شوند. مسیر پردازش و تبدیل صوت DLNA در حال توسعه است.",
+                        color = Color(0xFFFFC77A),
+                        fontSize = 11.sp,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                     OutlinedButton(
                         enabled = selectedIndex >= 0 && !dlnaStreaming,
                         onClick = {
