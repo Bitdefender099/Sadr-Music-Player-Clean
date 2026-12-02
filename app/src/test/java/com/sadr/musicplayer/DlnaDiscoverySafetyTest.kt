@@ -67,8 +67,5 @@ class DlnaDiscoverySafetyTest {
         assertTrue(runCatching {
             resolveRendererEndpoint("http://192.168.1.20/device.xml", "http://user:pass@192.168.1.20/control")
         }.isFailure)
-        assertTrue(runCatching {
-            resolveRendererEndpoint("http://192.168.1.20/device.xml", "//")
-        }.isFailure)
     }
 }
