@@ -46,4 +46,29 @@ class DlnaDiscoverySafetyTest {
         }.isFailure
         assertTrue(rejected)
     }
+
+    @Test
+    fun resolvesRelativeAndAbsoluteHttpControlEndpoints() {
+        assertEquals(
+            "http://192.168.1.20:1400/ctl/AVTransport",
+            resolveRendererEndpoint("http://192.168.1.20:1400/device.xml", "/ctl/AVTransport")
+        )
+        assertEquals(
+            "http://192.168.1.20:1400/upnp/control",
+            resolveRendererEndpoint("http://192.168.1.20:1400/description/device.xml", "../upnp/control")
+        )
+    }
+
+    @Test
+    fun rejectsUnsafeResolvedControlEndpoints() {
+        assertTrue(runCatching {
+            resolveRendererEndpoint("http://192.168.1.20/device.xml", "file:///etc/passwd")
+        }.isFailure)
+        assertTrue(runCatching {
+            resolveRendererEndpoint("http://192.168.1.20/device.xml", "http://user:pass@192.168.1.20/control")
+        }.isFailure)
+        assertTrue(runCatching {
+            resolveRendererEndpoint("http://192.168.1.20/device.xml", "//")
+        }.isFailure)
+    }
 }
