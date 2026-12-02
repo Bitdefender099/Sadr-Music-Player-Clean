@@ -164,6 +164,27 @@ class DlnaPcmResamplerTest {
     }
 
     @Test
+    fun exactOutputAllocationSupportsCommonAndWideSampleRateRatios() {
+        for (rate in listOf(8_000, 16_000, 22_050, 32_000, 44_100, 48_000, 88_200, 96_000, 176_400, 192_000)) {
+            val inputFrames = 2_048
+            val input = signal(inputFrames)
+            val resampler = DlnaPcmResampler()
+            val first = resampler.process(input.copyOfRange(0, 333 * 2), rate)
+            val second = resampler.process(input.copyOfRange(333 * 2, 1_337 * 2), rate)
+            val third = resampler.process(input.copyOfRange(1_337 * 2, input.size), rate)
+            val tail = resampler.finish()
+            val totalBytes = first.size + second.size + third.size + tail.size
+
+            assertEquals("PCM packet alignment at $rate Hz", 0, totalBytes % 4)
+            assertEquals(
+                "Output frame count at $rate Hz",
+                kotlin.math.round(inputFrames.toDouble() * 48_000 / rate).toInt(),
+                totalBytes / 4
+            )
+        }
+    }
+
+    @Test
     fun sampleRateChangeFlushesPreviousFirTailBeforeStartingNewSegment() {
         val resampler = DlnaPcmResampler()
         val firstRateFrames = 441
