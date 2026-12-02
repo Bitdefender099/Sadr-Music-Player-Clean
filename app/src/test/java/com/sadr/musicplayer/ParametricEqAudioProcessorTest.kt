@@ -367,6 +367,39 @@ class ParametricEqAudioProcessorTest {
     }
 
     @Test
+    fun limiterCatchesTransientPeakAndReleasesGainReductionSmoothly() {
+        val processor = configuredProcessor().apply {
+            compressorEnabled = false
+            updateLimiter(ceilingDb = -6f, enabled = true)
+        }
+        val frameCount = 2_400
+        val input = ByteBuffer.allocateDirect(frameCount * 2 * 2)
+            .order(ByteOrder.nativeOrder())
+        input.putShort(29_491) // 0.9 transient
+        input.putShort(29_491)
+        repeat(frameCount - 1) {
+            input.putShort(3_277) // steady 0.1 signal after the transient
+            input.putShort(3_277)
+        }
+        input.flip()
+
+        processor.queueInput(input)
+
+        val output = readSamples(processor.getOutput())
+        assertEquals(frameCount * 2, output.size)
+        val ceiling = 16_425
+        for (frame in 0 until frameCount) {
+            val left = output[frame * 2].toInt()
+            val right = output[frame * 2 + 1].toInt()
+            assertTrue("Transient limiter ceiling exceeded at frame $frame", kotlin.math.abs(left) <= ceiling)
+            assertEquals("Linked limiter must preserve stereo equality", left, right)
+        }
+        assertTrue("Transient should be caught at the configured ceiling", output[0].toInt() in 16_400..16_425)
+        assertTrue("Gain reduction should recover smoothly after the transient", output.last().toInt() > output[2].toInt())
+        assertTrue("Release should recover toward the steady-state input", output.last().toInt() in 3_000..3_285)
+    }
+
+    @Test
     fun disabledLimiterDoesNotReuseStalePeakEnvelopeWhenReenabled() {
         val processor = configuredProcessor().apply {
             compressorEnabled = false
