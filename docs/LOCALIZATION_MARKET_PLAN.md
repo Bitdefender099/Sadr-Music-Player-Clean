@@ -94,6 +94,6 @@ Nova AI now displays embedded artwork from the selected audio file. If the user 
 
 ## Optional artist identity matching
 
-The first offline pass now normalizes the common Moein, Hayedeh and Ebi aliases from either the embedded artist tag or the filename. For the selected track only, the user may separately enable online matching. When enabled, Nova AI sends the track title (or filename if no title tag exists) to MusicBrainz and caches a returned artist name per track URI. The toggle is off by default. Audio files and audio samples are never uploaded.
+The first offline pass now normalizes the common Moein, Hayedeh and Ebi aliases from either the embedded artist tag or the filename. For the selected track only, the user may separately enable online matching. When enabled, Nova AI sends the track title (or filename if no title tag exists) to MusicBrainz and caches a returned artist name per track URI only when MusicBrainz reports a match score of at least 90. The toggle is off by default. Audio files and audio samples are never uploaded.
 
 This is metadata-based matching, not acoustic fingerprint recognition. Full offline fingerprinting and confidence-scored identity resolution remain future work.
