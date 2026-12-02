@@ -152,7 +152,7 @@ Never mark hardware-dependent playback, audio quality, codec negotiation, or rec
 - [ ] Record Android version, app commit, device firmware, route, format and test result for every test.
 
 ## Current known release blockers
-1. CI passes Kotlin compilation and JVM unit tests on the current main commit `0fc3f559c77fef6b95f9c92cca9d43119d4306a6` using AGP 8.10.1, Kotlin 2.2.0 and Gradle 8.11.1. The earlier Cast metadata/toolchain failures are resolved.
+1. The last previously verified CI result applies to an earlier commit, not the latest DLNA resampler/lifecycle changes. GitHub Actions returned no push workflow runs for the latest lifecycle-fix and test commits; current compilation and JVM test status is unverified.
 2. Activity observes MediaSessionService lifecycle through a StateFlow registry and releases MediaController on stop. A DisposableEffect now closes an active DLNA server, disables/clears the PCM tap and restores local volume if the screen is disposed. CI passes; process recreation and real-device lifecycle still need testing.
 3. No verified proof that DSP is audible over Sony DLNA.
 4. DLNA queue-overflow and post-overflow local-PCM regression tests pass in CI. Screen disposal also cleans up the HTTP server and restores local volume. Socket-level timeout and physical Sony disconnect/reconnect tests remain pending.
@@ -180,3 +180,11 @@ Never mark hardware-dependent playback, audio quality, codec negotiation, or rec
 - [~] Add end-of-stream final-frame draining; evaluate dither/noise shaping for 32-bit/float-to-16-bit conversion.
 - [ ] Measure allocations, CPU, startup latency and queue stability on Galaxy S20 FE.
 - [ ] Verify 16-bit/48 kHz stereo playback, DSP audibility and long-track stability on Sony BDV-E880.
+
+
+## DLNA resampler lifecycle safety (2026-12-02)
+- [x] Replace direct cross-thread resampler resets from stream enable/disable, clear, flush and reset with an atomic reset request.
+- [x] Apply pending resets on the audio thread immediately before resampling or finalization, without adding a blocking lock to the audio callback.
+- [x] Add a regression test for stopping and restarting the DLNA stream and confirming that the new stream starts with its own first sample.
+- [ ] Verify CI compilation and JVM tests for lifecycle commit `19bcf1ed2a90a5cfe286d3789739b28ff34a5c8a` and test commit `01dd7c25653a3c4ca4d6c97415f3014ffb447a1f`.
+- [ ] Review stream finalization call sites and ensure all resampler operations remain serialized on the Media3 audio-processing thread.
