@@ -7,8 +7,6 @@ import android.content.Intent
 import android.database.Cursor
 import android.content.Context
 import android.media.AudioManager
-import android.media.AudioDeviceInfo
-import android.media.AudioFormat
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Bundle
