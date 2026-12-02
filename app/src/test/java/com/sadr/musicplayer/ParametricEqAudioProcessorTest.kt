@@ -57,6 +57,21 @@ class ParametricEqAudioProcessorTest {
     }
 
     @Test
+    fun doesNotOverwriteOutputBufferThatHasNotBeenConsumed() {
+        val processor = configuredProcessor()
+
+        processor.queueInput(pcm(1_000, -1_000))
+        val firstOutput = processor.getOutput()
+
+        processor.queueInput(pcm(500, -500))
+        val secondOutput = processor.getOutput()
+
+        assertTrue("An unread output buffer must not be overwritten", firstOutput !== secondOutput)
+        assertEquals(listOf(1_000.toShort(), (-1_000).toShort()), readSamples(firstOutput))
+        assertEquals(listOf(500.toShort(), (-500).toShort()), readSamples(secondOutput))
+    }
+
+    @Test
     fun allSixtyFourActiveBandsKeepStableStereoProcessingAndCanReturnToFlat() {
         val processor = configuredProcessor()
         processor.setBandGains(List(64) { 0.1f })
