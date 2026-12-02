@@ -159,6 +159,8 @@ class DlnaPcmTapAudioProcessorTest {
         input.flip()
 
         tap.queueInput(input)
+        // Consume the local playback buffer before asserting Media3 end-of-stream.
+        tap.getOutput()
         val body = tap.takePacket(0)
         assertNotNull(body)
         assertEquals(48 * 4, body!!.size)
