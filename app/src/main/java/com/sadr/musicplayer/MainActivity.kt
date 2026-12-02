@@ -962,7 +962,7 @@ private fun SadrPlayer() {
 
                     val artistGroups = songs.groupBy { track ->
                         artistOverrides[track.uri.toString()]
-                            ?: canonicalArtistName(track.artist, track.name, tx("هنرمند نامشخص"), uiLanguage)
+                            ?: ArtistNameResolver.resolve(track.artist, track.name, tx("هنرمند نامشخص"), uiLanguage)
                     }.toSortedMap()
 
                     Text(tx("هنرمندان"), color = Mint, fontSize = 13.sp, fontWeight = FontWeight.Bold)
@@ -996,7 +996,7 @@ private fun SadrPlayer() {
                     val visibleSongs = songs.withIndex().filter { indexedTrack ->
                         val track = indexedTrack.value
                         val resolvedArtist = artistOverrides[track.uri.toString()]
-                            ?: canonicalArtistName(track.artist, track.name, tx("هنرمند نامشخص"), uiLanguage)
+                            ?: ArtistNameResolver.resolve(track.artist, track.name, tx("هنرمند نامشخص"), uiLanguage)
                         (selectedArtist == null || resolvedArtist == selectedArtist) &&
                             (track.name.contains(searchQuery, ignoreCase = true) ||
                              resolvedArtist.contains(searchQuery, ignoreCase = true) ||
@@ -1851,42 +1851,7 @@ private fun scanAudioFolder(
     return result.sortedBy { it.name.lowercase() }
 }
 
-private fun canonicalArtistName(
-    rawArtist: String?,
-    fileName: String,
-    unknownArtistLabel: String,
-    language: String
-): String {
-    val cleaned = rawArtist.orEmpty()
-        .trim()
-        .replace('ي', 'ی')
-        .replace('ك', 'ک')
-        .replace(Regex("\\s+"), " ")
-    val tagKey = cleaned.lowercase()
-        .replace(Regex("[\\p{Punct}\\s]+"), "")
-    val fileTokens = fileName.substringBeforeLast('.')
-        .lowercase()
-        .replace('ي', 'ی')
-        .replace('ك', 'ک')
-        .split(Regex("[^\\p{L}\\p{N}]+"))
-        .filter { it.isNotBlank() }
 
-    // Offline alias recognition can recover these common artist spellings
-    // from the filename even when the embedded artist tag is incorrect.
-    val moeinAliases = listOf("moein", "moeen", "moin", "معين", "معین")
-    val hayedehAliases = listOf("hayedeh", "haydeh", "haideh", "هایده")
-    val ebiAliases = listOf("ebi", "abie", "ابی")
-    return when {
-        (moeinAliases.any { tagKey == it } || moeinAliases.any { it in fileTokens }) ->
-            if (language == "fa") "معین" else "Moein"
-        (hayedehAliases.any { tagKey == it } || hayedehAliases.any { it in fileTokens }) ->
-            if (language == "fa") "هایده" else "Hayedeh"
-        (ebiAliases.any { tagKey == it } || ebiAliases.any { it in fileTokens }) ->
-            if (language == "fa") "ابی" else "Ebi"
-        cleaned.isNotBlank() -> cleaned
-        else -> unknownArtistLabel
-    }
-}
 
 private data class AudioTags(
     val title: String?,
