@@ -106,3 +106,12 @@ The resampler tracks input and output frame counts per source-rate segment. When
 - The audio thread consumes that request immediately before its next resampler operation. This avoids cross-thread mutation without adding a blocking lock to the audio callback.
 - A regression test covers stopping and restarting the DLNA tap and verifies that the next network buffer begins from the new stream's first sample.
 - The test and source change are committed, but GitHub Actions did not report a workflow run for these commits. Compilation and test execution therefore remain unverified.
+
+### Polyphase FIR resampler upgrade (2026-12-02)
+
+- Replaced the network-path linear interpolator with a 32-tap, 1024-phase windowed-sinc FIR resampler.
+- The cutoff is scaled to the input Nyquist frequency and the output/input rate ratio. For downsampling this attenuates content above the 24 kHz Nyquist limit of the fixed 48 kHz output before decimation.
+- A bounded 128-frame stereo ring buffer retains only the recent input history needed by the FIR; decoder buffers are not accumulated for the duration of a track.
+- Output generation waits until future FIR samples are available. At end-of-stream, edge extension flushes the delayed output to the rounded target frame count instead of inserting a zero tail.
+- Added passband, 30 kHz alias-rejection, 192 kHz input, chunk-boundary and exact-EOS-count tests.
+- Important: the code and tests are committed, but GitHub Actions has not yet been verified for these commits. Frequency-response thresholds are regression tests, not a substitute for listening/measurement on the Galaxy S20 FE and Sony BDV-E880. CPU, allocation, and latency measurements remain open.
