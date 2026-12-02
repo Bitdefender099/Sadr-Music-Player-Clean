@@ -136,6 +136,7 @@ object DlnaDiscovery {
         var baseUrl: String? = null
 
         val parser = Xml.newPullParser()
+        parser.setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL, false)
         parser.setInput(ByteArrayInputStream(description.toByteArray(Charsets.UTF_8)), "UTF-8")
         var event = parser.eventType
         var currentTag = ""
@@ -211,6 +212,7 @@ object DlnaDiscovery {
         }
         val result = mutableListOf<DlnaProtocolInfo>()
         val parser = Xml.newPullParser()
+        parser.setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL, false)
         parser.setInput(ByteArrayInputStream(xml.toByteArray(Charsets.UTF_8)), "UTF-8")
         var inSink = false
         var event = parser.eventType
