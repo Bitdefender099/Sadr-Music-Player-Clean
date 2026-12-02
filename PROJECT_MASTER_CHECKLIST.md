@@ -268,3 +268,13 @@ Never mark hardware-dependent playback, audio quality, codec negotiation, or rec
 - The test now explicitly disables DSP for that case, isolating the intended buffer-reuse contract; the unread-buffer test remains responsible for checking that pending output is not overwritten.
 - This is a test correction, not evidence that the full suite passes. The corrected test and the latest discovery/service changes still require a completed CI run on the current HEAD.
 - The verification workflow now cancels obsolete runs for the same branch, avoiding a backlog of builds for earlier commits.
+
+
+## Additional DSP and resampler regression coverage (2026-12-02)
+
+- [~] Add DSP tests proving non-finite EQ/preamp/compressor/limiter controls fall back to safe defaults.
+- [~] Add PCM-float tests proving NaN and infinite input samples become silence while finite samples remain intact.
+- [~] Add FIR sample-rate-transition test: flush the prior rate's delayed tail before starting the new decoder-rate segment, and verify exact combined output frame count.
+- [~] Reject interleaved stereo buffers with an incomplete final frame instead of silently ignoring the trailing channel sample.
+- [~] Add FIR tests for incomplete stereo-frame rejection and normalized PCM16 clipping.
+- [ ] Confirm the latest test additions pass together on the current main HEAD; no check run has yet been reported for the newest commit.
