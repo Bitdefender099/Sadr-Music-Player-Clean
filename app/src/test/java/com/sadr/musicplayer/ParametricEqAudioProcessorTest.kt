@@ -367,6 +367,31 @@ class ParametricEqAudioProcessorTest {
     }
 
     @Test
+    fun floatLimiterUsesSharedStereoGainAndRespectsCeiling() {
+        val processor = ParametricEqAudioProcessor().apply {
+            configure(AudioProcessor.AudioFormat(48_000, 2, C.ENCODING_PCM_FLOAT))
+            flush()
+            compressorEnabled = false
+            updateLimiter(ceilingDb = -6f, enabled = true)
+        }
+        val input = ByteBuffer.allocateDirect(2 * 4).order(ByteOrder.nativeOrder())
+            .apply {
+                putFloat(0.9f)
+                putFloat(0.1f)
+                flip()
+            }
+
+        processor.queueInput(input)
+
+        val output = processor.getOutput().order(ByteOrder.nativeOrder())
+        val left = output.float
+        val right = output.float
+        assertTrue("Float limiter must cap the louder channel", left in 0.500f..0.501f)
+        assertTrue("Float limiter must apply the same gain to the quieter channel", right in 0.055f..0.056f)
+        assertEquals(9.0f, left / right, 0.02f)
+    }
+
+    @Test
     fun bandValuesAreClampedToSafeSupportedRanges() {
         val processor = configuredProcessor()
 
