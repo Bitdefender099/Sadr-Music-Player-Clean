@@ -924,21 +924,27 @@ private fun SadrPlayer() {
                                             "گیرنده در GetProtocolInfo پشتیبانی از audio/wav را اعلام نکرده است؛ پخش پردازش‌شده آغاز نشد."
                                         }
                                         dlnaHttpServer?.close()
+                                        val isCurrentTrack = player.currentMediaItemIndex == selectedIndex
+                                        val currentPosition = if (isCurrentTrack) {
+                                            player.currentPosition.coerceAtLeast(0L)
+                                        } else 0L
+                                        val currentDuration = if (isCurrentTrack) player.duration else 0L
+                                        // Stop the old decoder output before enabling the tap,
+                                        // otherwise a few packets from the previous song can
+                                        // enter the new song's WAV stream.
+                                        player.pause()
                                         dlnaPcmTap.clearStream()
                                         pausedByZeroVolume = false
                                         dlnaPausedByZeroVolume = false
-                                        dlnaPcmTap.streamingEnabled = true
                                         volumeBeforeDlna = player.volume
                                         player.volume = 0f
-                                        val currentPosition = player.currentPosition.coerceAtLeast(0L)
-                                        val currentDuration = player.duration
+                                        dlnaPcmTap.streamingEnabled = true
                                         val startPosition = if (
-                                            player.currentMediaItemIndex == selectedIndex &&
+                                            isCurrentTrack &&
                                             (currentDuration <= 0L || currentPosition < currentDuration)
                                         ) currentPosition else 0L
-                                        val trackDuration = currentDuration
-                                        val remainingDuration = if (trackDuration > 0L) {
-                                            (trackDuration - startPosition).coerceAtLeast(0L)
+                                        val remainingDuration = if (isCurrentTrack && currentDuration > 0L) {
+                                            (currentDuration - startPosition).coerceAtLeast(0L)
                                         } else 0L
                                         val server = DlnaPcmHttpServer(dlnaPcmTap, remainingDuration)
                                         val mediaUrl = withContext(Dispatchers.IO) { server.start() }
