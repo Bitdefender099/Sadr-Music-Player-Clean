@@ -70,6 +70,6 @@ class DlnaPcmTapAudioProcessorTest {
         val output = tap.getOutput().order(ByteOrder.nativeOrder())
         assertEquals(3_000.toShort(), output.short)
         assertEquals((-3_000).toShort(), output.short)
-        assertEquals(null, tap.takePacket(0))
+        assertTrue(tap.takePacket(0) == null)
     }
 }
