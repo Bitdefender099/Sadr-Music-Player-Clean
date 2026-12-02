@@ -26,6 +26,12 @@ class ParametricEqAudioProcessor : AudioProcessor {
         val active: Boolean
     )
 
+    // Publish coefficients and their compact active-index list as one snapshot.
+    private data class FilterBank(
+        val coefficients: Array<Coefficients>,
+        val activeIndices: IntArray
+    )
+
     private var inputFormat = AudioProcessor.AudioFormat.NOT_SET
     private var outputFormat = AudioProcessor.AudioFormat.NOT_SET
     private var outputBuffer: ByteBuffer = AudioProcessor.EMPTY_BUFFER
@@ -44,9 +50,9 @@ class ParametricEqAudioProcessor : AudioProcessor {
     private var oldY2 = Array(0) { DoubleArray(0) }
 
     @Volatile private var settings: Array<EqBandSettings> = createDefaultBands()
-    @Volatile private var coefficients: Array<Coefficients> = emptyArray()
-    private var activeCoefficients: Array<Coefficients> = emptyArray()
-    private var transitionOldCoefficients: Array<Coefficients>? = null
+    @Volatile private var filterBank = FilterBank(emptyArray(), IntArray(0))
+    private var activeFilterBank = filterBank
+    private var transitionOldFilterBank: FilterBank? = null
     private var transitionFramePosition = 0
     private var transitionFrameCount = 1
     private var transitionMix = 0.0
@@ -206,8 +212,8 @@ class ParametricEqAudioProcessor : AudioProcessor {
         oldY2 = Array(bandCount) { DoubleArray(channelCount) }
         transitionFrameCount = (sampleRate * 0.020).toInt().coerceAtLeast(1)
         rebuildCoefficients()
-        activeCoefficients = coefficients
-        transitionOldCoefficients = null
+        activeFilterBank = filterBank
+        transitionOldFilterBank = null
         return outputFormat
     }
 
@@ -236,8 +242,8 @@ class ParametricEqAudioProcessor : AudioProcessor {
         }
 
         val output = ByteBuffer.allocateDirect(bytes).order(ByteOrder.nativeOrder())
-        val latestCoefficients = coefficients
-        if (latestCoefficients !== activeCoefficients && transitionOldCoefficients == null) {
+        val latestFilterBank = filterBank
+        if (latestFilterBank !== activeFilterBank && transitionOldFilterBank == null) {
             // Snapshot the audible filter state before switching coefficient banks.
             for (band in 0 until bandCount) {
                 for (channel in 0 until channelCount) {
@@ -245,7 +251,7 @@ class ParametricEqAudioProcessor : AudioProcessor {
                     oldX2[band][channel] = x2[band][channel]
                     oldY1[band][channel] = y1[band][channel]
                     oldY2[band][channel] = y2[band][channel]
-                    if (latestCoefficients[band].active != activeCoefficients[band].active) {
+                    if (latestFilterBank.coefficients[band].active != activeFilterBank.coefficients[band].active) {
                         x1[band][channel] = 0.0
                         x2[band][channel] = 0.0
                         y1[band][channel] = 0.0
@@ -253,13 +259,13 @@ class ParametricEqAudioProcessor : AudioProcessor {
                     }
                 }
             }
-            transitionOldCoefficients = activeCoefficients
-            activeCoefficients = latestCoefficients
+            transitionOldFilterBank = activeFilterBank
+            activeFilterBank = latestFilterBank
             transitionFramePosition = 0
         }
 
-        var oldFilterSnapshot = transitionOldCoefficients
-        val filterSnapshot = activeCoefficients
+        var oldFilterSnapshot = transitionOldFilterBank
+        val filterSnapshot = activeFilterBank
         val targetPreampGain = 10.0.pow(preampDb.toDouble() / 20.0)
         // Snapshot controls and precompute transcendental values once per buffer.
         val compressorActive = compressorEnabled
@@ -272,9 +278,7 @@ class ParametricEqAudioProcessor : AudioProcessor {
             (dynamicsSampleRate.coerceAtLeast(8000) * 0.080))
         val smoothing = exp(-1.0 / (sampleRate.coerceAtLeast(1) * 0.015))
         val gainStep = 1.0 - smoothing
-        val bands = minOf(filterSnapshot.size, bandCount)
-
-        while (inputBuffer.remaining() >= bytesPerFrame) {
+         while (inputBuffer.remaining() >= bytesPerFrame) {
             for (channel in 0 until channelCount) {
                 val sample = if (inputFormat.encoding == C.ENCODING_PCM_16BIT) {
                     inputBuffer.short.toDouble() / 32768.0
@@ -291,11 +295,11 @@ class ParametricEqAudioProcessor : AudioProcessor {
                 }
                 val preFiltered = sample * currentPreampGain
                 var value = processFilter(
-                    preFiltered, channel, filterSnapshot, bands, x1, x2, y1, y2
+                    preFiltered, channel, filterSnapshot, x1, x2, y1, y2
                 )
                 if (oldFilterSnapshot != null) {
                     val oldValue = processFilter(
-                        preFiltered, channel, oldFilterSnapshot!!, bands,
+                        preFiltered, channel, oldFilterSnapshot!!,
                         oldX1, oldX2, oldY1, oldY2
                     )
                     value = oldValue * (1.0 - transitionMix) + value * transitionMix
@@ -320,7 +324,7 @@ class ParametricEqAudioProcessor : AudioProcessor {
             if (oldFilterSnapshot != null) {
                 transitionFramePosition++
                 if (transitionFramePosition >= transitionFrameCount) {
-                    transitionOldCoefficients = null
+                    transitionOldFilterBank = null
                     oldFilterSnapshot = null
                 }
             }
@@ -344,8 +348,8 @@ class ParametricEqAudioProcessor : AudioProcessor {
     override fun flush() {
         outputBuffer = AudioProcessor.EMPTY_BUFFER
         ended = false
-        activeCoefficients = coefficients
-        transitionOldCoefficients = null
+        activeFilterBank = filterBank
+        transitionOldFilterBank = null
         transitionFramePosition = 0
         transitionMix = 0.0
         // Start each flushed playback segment at the selected gain. Live
@@ -378,9 +382,9 @@ class ParametricEqAudioProcessor : AudioProcessor {
         limiterEnvelope = 0.0
         frameSamples = DoubleArray(0)
         channelCount = 0
-        coefficients = emptyArray()
-        activeCoefficients = emptyArray()
-        transitionOldCoefficients = null
+        filterBank = FilterBank(emptyArray(), IntArray(0))
+        activeFilterBank = filterBank
+        transitionOldFilterBank = null
         x1 = Array(0) { DoubleArray(0) }
         x2 = Array(0) { DoubleArray(0) }
         y1 = Array(0) { DoubleArray(0) }
@@ -394,17 +398,15 @@ class ParametricEqAudioProcessor : AudioProcessor {
     private fun processFilter(
         input: Double,
         channel: Int,
-        filterCoefficients: Array<Coefficients>,
-        bands: Int,
+        filterBank: FilterBank,
         stateX1: Array<DoubleArray>,
         stateX2: Array<DoubleArray>,
         stateY1: Array<DoubleArray>,
         stateY2: Array<DoubleArray>
     ): Double {
         var value = input
-        for (band in 0 until minOf(bands, filterCoefficients.size)) {
-            val c = filterCoefficients[band]
-            if (!c.active) continue
+        for (band in filterBank.activeIndices) {
+            val c = filterBank.coefficients[band]
             val out = c.b0 * value + c.b1 * stateX1[band][channel] +
                 c.b2 * stateX2[band][channel] - c.a1 * stateY1[band][channel] -
                 c.a2 * stateY2[band][channel]
@@ -420,7 +422,7 @@ class ParametricEqAudioProcessor : AudioProcessor {
     @Synchronized
     private fun rebuildCoefficients() {
         if (sampleRate <= 0) return
-        coefficients = settings.map { band ->
+        val rebuilt = settings.map { band ->
             val frequency = band.frequencyHz.coerceIn(20f, sampleRate * 0.49f).toDouble()
             val qValue = band.q.toDouble().coerceIn(0.1, 10.0)
             val a = 10.0.pow(band.gainDb.toDouble() / 40.0)
@@ -437,6 +439,8 @@ class ParametricEqAudioProcessor : AudioProcessor {
                 active = kotlin.math.abs(band.gainDb) >= 0.0001f
             )
         }.toTypedArray()
+        val activeIndices = rebuilt.indices.filter { rebuilt[it].active }.toIntArray()
+        filterBank = FilterBank(rebuilt, activeIndices)
     }
 
     companion object {
