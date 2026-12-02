@@ -590,6 +590,25 @@ private fun SadrPlayer(
             override fun onPlayerError(error: PlaybackException) {
                 errorMessage = tx("خطا در پخش: ${error.errorCodeName}")
                 isPlaying = false
+                if (dlnaStreaming || dlnaPlaybackActive) {
+                    // A decoder/player failure invalidates the live PCM source.
+                    // Restore local volume immediately instead of leaving a stale
+                    // renderer session playing silence or holding the phone muted.
+                    dlnaSessionGeneration++
+                    dlnaStreaming = false
+                    dlnaPlaybackActive = false
+                    dlnaRemotePaused = false
+                    dlnaPcmTap.streamingEnabled = false
+                    dlnaPcmTap.clearStream()
+                    dlnaHttpServer?.close()
+                    dlnaHttpServer = null
+                    player.volume = volumeBeforeDlna
+                    dlnaMuteApplied.set(false)
+                    dlnaStatus = tx("خطای پخش باعث توقف ارسال DLNA شد؛ صدای گوشی بازیابی شد")
+                    dlnaSelectedRenderer?.let { renderer ->
+                        coroutineScope.launch { runCatching { DlnaDiscovery.stop(renderer) } }
+                    }
+                }
             }
         }
 
@@ -694,6 +713,7 @@ private fun SadrPlayer(
                     if (foundSongs.isEmpty()) {
                         errorMessage = tx("هیچ فایل صوتی در این پوشه پیدا نشد")
                     } else {
+                        errorMessage = null
                         pausedByZeroVolume = false
                         songs = foundSongs
                         selectedArtist = null
