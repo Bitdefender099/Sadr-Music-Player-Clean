@@ -135,26 +135,26 @@ class DlnaPcmTapAudioProcessorTest {
 
 
     @Test
-    fun pcmFormatChangeFailsOnlyTheLiveWavStream() {
+    fun sourceSampleRateChangeKeepsFixedNetworkWavFormat() {
         val tap = configuredTap()
-
-        // A live WAV header is fixed at 48 kHz stereo. A decoder transition
-        // to 44.1 kHz must fail the remote stream rather than corrupt its body.
         tap.configure(AudioProcessor.AudioFormat(44_100, 2, C.ENCODING_PCM_16BIT))
 
-        assertTrue(tap.hasOverflowed())
-        assertFalse(tap.streamingEnabled)
-        assertTrue(tap.isStreamEnded())
-        assertEquals(DlnaPcmTapAudioProcessor.PcmFormat(44_100, 2), tap.currentFormat())
+        assertFalse(tap.hasOverflowed())
+        assertTrue(tap.streamingEnabled)
+        assertEquals(
+            DlnaPcmTapAudioProcessor.PcmFormat(48_000, 2),
+            tap.currentFormat()
+        )
 
-        val input = ByteBuffer.allocateDirect(4).order(ByteOrder.nativeOrder())
-            .putShort(4_000).putShort((-4_000).toShort())
-            .apply { flip() }
+        val input = ByteBuffer.allocateDirect(441 * 4).order(ByteOrder.nativeOrder())
+        repeat(441) { input.putShort(4_000).putShort((-4_000).toShort()) }
+        input.flip()
         tap.queueInput(input)
-        val local = tap.getOutput().order(ByteOrder.nativeOrder())
-        assertEquals(4_000.toShort(), local.short)
-        assertEquals((-4_000).toShort(), local.short)
-        assertTrue(tap.takePacket(0) == null)
+
+        val packet = tap.takePacket(0)
+        assertNotNull(packet)
+        assertEquals(0, packet!!.size % 4)
+        assertTrue(packet.isNotEmpty())
     }
 
 }
