@@ -665,7 +665,7 @@ private fun SadrPlayer() {
                                 Column {
                                     Text(tx("شناسایی آنلاین هنرمند") + ": " + tx(if (onlineArtistMatchingEnabled) "روشن" else "خاموش"))
                                     Text(
-                                        tx("فقط عنوان آهنگ برای تطبیق به MusicBrainz ارسال می‌شود."),
+                                        tx("عنوان آهنگ یا نام فایل فقط برای تطبیق به MusicBrainz ارسال می‌شود."),
                                         color = Color(0xFF9BA4BA),
                                         fontSize = 10.sp
                                     )
