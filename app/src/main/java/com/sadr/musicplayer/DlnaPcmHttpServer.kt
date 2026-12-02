@@ -70,15 +70,6 @@ class DlnaPcmHttpServer(
         }
     }
 
-    private fun waitForFormat(): DlnaPcmTapAudioProcessor.PcmFormat {
-        val deadline = System.currentTimeMillis() + 5000L
-        while (System.currentTimeMillis() < deadline) {
-            tap.currentFormat()?.let { return it }
-            Thread.sleep(50)
-        }
-        error("فرمت خروجی پردازندهٔ صوتی هنوز آماده نیست؛ ابتدا یک آهنگ را پخش و آماده کنید")
-    }
-
     private fun serve(client: Socket): Boolean {
         client.soTimeout = 15000
         val input = BufferedInputStream(client.getInputStream())
