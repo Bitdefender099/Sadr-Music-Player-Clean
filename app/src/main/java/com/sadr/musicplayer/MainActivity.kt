@@ -172,8 +172,23 @@ private fun SadrPlayer() {
         mutableStateOf(languagePreferences.getString("language", "en") ?: "en")
     }
     var languageMenuExpanded by remember { mutableStateOf(false) }
-    fun tx(persian: String): String =
-        if (uiLanguage == "fa") persian else englishUiText[persian] ?: persian
+    fun tx(persian: String): String {
+        if (uiLanguage == "fa") return persian
+        englishUiText[persian]?.let { return it }
+        return when {
+            persian.startsWith("خطا در پخش: ") -> "Playback error: " + persian.removePrefix("خطا در پخش: ")
+            persian.startsWith("ادامهٔ خودکار DLNA ناموفق بود: ") -> "DLNA auto-resume failed: " + persian.substringAfter(": ")
+            persian.startsWith("مکث گیرنده ناموفق بود: ") -> "Could not pause renderer: " + persian.substringAfter(": ")
+            persian.startsWith("ادامهٔ پخش گیرنده ناموفق بود: ") -> "Could not resume renderer: " + persian.substringAfter(": ")
+            persian.startsWith("خطای جست‌وجو: ") -> "Search error: " + persian.substringAfter(": ")
+            persian.startsWith("خطای پخش پردازش‌شده DLNA: ") -> "Processed DLNA playback error: " + persian.substringAfter(": ")
+            persian.startsWith("صدای پردازش‌شده برای ") -> "Processed audio sent to " + persian.removePrefix("صدای پردازش‌شده برای ").substringBefore(" ارسال شد") + ". Live WAV compatibility still needs to be verified on the renderer."
+            persian.startsWith("راهنمای ") -> persian.removePrefix("راهنمای ") + " Guide"
+            persian.matches(Regex("\\d+ آهنگ در کتابخانه")) -> persian.substringBefore(" آهنگ") + " tracks in library"
+            persian.matches(Regex("\\d+ گیرنده پیدا شد")) -> persian.substringBefore(" گیرنده") + " renderers found"
+            else -> persian
+        }
+    }
     val dsp = remember { ParametricEqAudioProcessor() }
     val dlnaPcmTap = remember { DlnaPcmTapAudioProcessor() }
     val dspPreferences = remember(context) {
@@ -477,7 +492,7 @@ private fun SadrPlayer() {
 
                 Box {
                     OutlinedButton(onClick = { languageMenuExpanded = true }) {
-                        Text(if (uiLanguage == "fa") "زبان: فارسی" else "Language: English")
+                        Text(if (uiLanguage == "fa") "Settings • زبان: فارسی" else "Settings • Language: English")
                     }
                     DropdownMenu(
                         expanded = languageMenuExpanded,
@@ -1076,7 +1091,7 @@ private fun SadrPlayer() {
                     AlertDialog(
                         onDismissRequest = { pendingSmartPreset = null },
                         title = { Text(tx("پیشنهاد Smart Tune")) },
-                        text = { Text("پیشنهاد: ${candidate.title}\n\n${candidate.description}\n\nاین پیشنهاد فقط اکولایزر را تغییر می‌دهد و Preamp را برای ایجاد فضای امن تنظیم می‌کند. مسیر خروجی، بلوتوث و DLNA دست‌نخورده می‌مانند. این تنظیم، اندازه‌گیری اختصاصی هدفون نیست.") },
+                        text = { Text(if (uiLanguage == "fa") "پیشنهاد: ${candidate.title}\n\n${candidate.description}\n\nاین پیشنهاد فقط اکولایزر را تغییر می‌دهد و Preamp را برای ایجاد فضای امن تنظیم می‌کند. مسیر خروجی، بلوتوث و DLNA دست‌نخورده می‌مانند. این تنظیم، اندازه‌گیری اختصاصی هدفون نیست." else "Suggestion: ${candidate.title}\n\n${candidate.description}\n\nThis changes only the EQ and adjusts the preamp to create headroom. Output routing, Bluetooth and DLNA remain unchanged. This is not a headphone measurement.") },
                         confirmButton = {
                             TextButton(onClick = {
                                 BuiltInEqPresets.apply(candidate, dsp)
