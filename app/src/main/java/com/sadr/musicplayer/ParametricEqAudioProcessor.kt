@@ -278,7 +278,7 @@ class ParametricEqAudioProcessor : AudioProcessor {
             (dynamicsSampleRate.coerceAtLeast(8000) * 0.080))
         val smoothing = exp(-1.0 / (sampleRate.coerceAtLeast(1) * 0.015))
         val gainStep = 1.0 - smoothing
-         while (inputBuffer.remaining() >= bytesPerFrame) {
+        while (inputBuffer.remaining() >= bytesPerFrame) {
             for (channel in 0 until channelCount) {
                 val sample = if (inputFormat.encoding == C.ENCODING_PCM_16BIT) {
                     inputBuffer.short.toDouble() / 32768.0
