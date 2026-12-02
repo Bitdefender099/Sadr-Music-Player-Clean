@@ -132,3 +132,5 @@ The resampler tracks input and output frame counts per source-rate segment. When
 - These changes reduce temporary objects and repeated float-array allocation. They do not change the local playback PCM path or the fixed DLNA wire format.
 - CI run 86 passed the first direct-byte-output change. CI run 87 passed exact-sized FIR output allocation. Wider sample-rate and scratch-reuse regression tests were added afterward and remain subject to their own CI result.
 - This is allocation reduction, not yet a measured CPU or garbage-collection benchmark. Device profiling and Sony playback validation remain outstanding.
+
+- Follow-up CI verification completed: run 88 passed the 10-rate exact-output-allocation regression test, and run 91 passed the reusable stereo scratch-buffer regression test along with the project unit suite. See [run 88](https://github.com/Bitdefender099/Sadr-Music-Player-Clean/actions/runs/46933830292) and [run 91](https://github.com/Bitdefender099/Sadr-Music-Player-Clean/actions/runs/46933872821).
