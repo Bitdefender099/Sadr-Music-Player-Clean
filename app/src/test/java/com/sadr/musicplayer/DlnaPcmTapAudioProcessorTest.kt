@@ -6,6 +6,7 @@ import androidx.media3.common.util.UnstableApi
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -72,4 +73,35 @@ class DlnaPcmTapAudioProcessorTest {
         assertEquals((-3_000).toShort(), output.short)
         assertTrue(tap.takePacket(0) == null)
     }
+    @Test
+    fun fullNetworkQueueFailsDlnaWithoutBlockingOrDroppingLocalPcm() {
+        val tap = DlnaPcmTapAudioProcessor(queueCapacity = 1).apply {
+            configure(AudioProcessor.AudioFormat(48_000, 2, C.ENCODING_PCM_16BIT))
+            flush()
+            streamingEnabled = true
+        }
+
+        fun input(left: Short, right: Short) = ByteBuffer.allocateDirect(4)
+            .order(ByteOrder.nativeOrder())
+            .putShort(left)
+            .putShort(right)
+            .apply { flip() }
+
+        tap.queueInput(input(1_000, -1_000))
+        val firstLocal = tap.getOutput().order(ByteOrder.nativeOrder())
+        assertEquals(1_000.toShort(), firstLocal.short)
+        assertEquals((-1_000).toShort(), firstLocal.short)
+
+        // The queue is intentionally not drained. This second packet must not
+        // wait for a network consumer, and local PCM must still pass through.
+        tap.queueInput(input(2_000, -2_000))
+        val secondLocal = tap.getOutput().order(ByteOrder.nativeOrder())
+        assertEquals(2_000.toShort(), secondLocal.short)
+        assertEquals((-2_000).toShort(), secondLocal.short)
+
+        assertTrue(tap.hasOverflowed())
+        assertFalse(tap.streamingEnabled)
+        assertTrue(tap.isStreamEnded())
+    }
+
 }
