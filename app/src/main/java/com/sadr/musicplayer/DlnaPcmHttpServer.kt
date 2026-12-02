@@ -1,0 +1,186 @@
+package com.sadr.musicplayer
+
+import java.io.BufferedInputStream
+import java.net.Inet4Address
+import java.net.InetAddress
+import java.net.NetworkInterface
+import java.net.ServerSocket
+import java.net.Socket
+import java.net.SocketException
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.concurrent.thread
+
+/**
+ * Streams the already-processed PCM tap as a live WAV response.
+ *
+ * The WAV data and RIFF lengths use the streaming sentinel 0xFFFFFFFF because
+ * the byte count is not known until playback ends. Renderer compatibility with
+ * this live-WAV convention must be verified on the target device.
+ */
+class DlnaPcmHttpServer(
+    private val tap: DlnaPcmTapAudioProcessor
+) : AutoCloseable {
+    private val running = AtomicBoolean(false)
+    @Volatile private var serverSocket: ServerSocket? = null
+    @Volatile private var worker: Thread? = null
+    @Volatile private var requestPath = ""
+
+    fun start(): String {
+        check(running.compareAndSet(false, true)) { "PCM server is already running" }
+        try {
+            val format = waitForFormat()
+            val address = findLocalIpv4()
+                ?: error("آدرس IPv4 شبکهٔ Wi-Fi پیدا نشد")
+            val socket = ServerSocket().apply {
+                reuseAddress = true
+                bind(java.net.InetSocketAddress(InetAddress.getByName(address), 0), 4)
+            }
+            serverSocket = socket
+            requestPath = "/" + UUID.randomUUID().toString().replace("-", "")
+            worker = thread(name = "Nova-DLNA-PCM", isDaemon = true) {
+                while (running.get()) {
+                    try {
+                        socket.accept().use { client -> serve(client, format) }
+                        break
+                    } catch (_: SocketException) {
+                        break
+                    } catch (_: Exception) {
+                        if (!running.get()) break
+                    }
+                }
+                running.set(false)
+            }
+            return "http://$address:${socket.localPort}$requestPath"
+        } catch (failure: Exception) {
+            close()
+            throw failure
+        }
+    }
+
+    private fun waitForFormat(): DlnaPcmTapAudioProcessor.PcmFormat {
+        val deadline = System.currentTimeMillis() + 5000L
+        while (System.currentTimeMillis() < deadline) {
+            tap.currentFormat()?.let { return it }
+            Thread.sleep(50)
+        }
+        error("فرمت خروجی پردازندهٔ صوتی هنوز آماده نیست؛ ابتدا یک آهنگ را پخش و آماده کنید")
+    }
+
+    private fun serve(client: Socket, format: DlnaPcmTapAudioProcessor.PcmFormat) {
+        client.soTimeout = 15000
+        val input = BufferedInputStream(client.getInputStream())
+        val request = input.readLineAscii() ?: return
+        val parts = request.trim().split(Regex("\\s+"))
+        if (parts.size < 2 || (parts[0] != "GET" && parts[0] != "HEAD")) {
+            writeError(client, 405, "Method Not Allowed")
+            return
+        }
+        if (parts[1] != requestPath) {
+            writeError(client, 404, "Not Found")
+            return
+        }
+        var headerBytes = 0
+        while (true) {
+            val line = input.readLineAscii() ?: break
+            headerBytes += line.length
+            if (headerBytes > 16384) {
+                writeError(client, 431, "Request Header Fields Too Large")
+                return
+            }
+            if (line.isEmpty()) break
+        }
+
+        val headers = "HTTP/1.1 200 OK\\r\\n" +
+            "Content-Type: audio/wav\\r\\n" +
+            "Connection: close\\r\\n" +
+            "transferMode.dlna.org: Streaming\\r\\n" +
+            "contentFeatures.dlna.org: DLNA.ORG_OP=00;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000\\r\\n\\r\\n"
+        val output = client.getOutputStream()
+        output.write(headers.toByteArray(Charsets.US_ASCII))
+        output.flush()
+        if (parts[0] == "HEAD") return
+
+        output.write(wavHeader(format.sampleRate, format.channelCount))
+        output.flush()
+        while (running.get()) {
+            val packet = tap.takePacket(1500L)
+            if (packet == null) {
+                if (tap.isStreamEnded()) break
+                continue
+            }
+            if (packet.isEmpty()) break
+            output.write(packet)
+        }
+        output.flush()
+    }
+
+    private fun wavHeader(sampleRate: Int, channels: Int): ByteArray {
+        val bytesPerSample = 2
+        val blockAlign = channels * bytesPerSample
+        val byteRate = sampleRate * blockAlign
+        return java.nio.ByteBuffer.allocate(44)
+            .order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            .put("RIFF".toByteArray(Charsets.US_ASCII))
+            .putInt(-1)
+            .put("WAVE".toByteArray(Charsets.US_ASCII))
+            .put("fmt ".toByteArray(Charsets.US_ASCII))
+            .putInt(16)
+            .putShort(1)
+            .putShort(channels.toShort())
+            .putInt(sampleRate)
+            .putInt(byteRate)
+            .putShort(blockAlign.toShort())
+            .putShort(16)
+            .put("data".toByteArray(Charsets.US_ASCII))
+            .putInt(-1)
+            .array()
+    }
+
+    private fun writeError(client: Socket, code: Int, reason: String) {
+        val body = "HTTP/1.1 $code $reason\\r\\nConnection: close\\r\\nContent-Length: 0\\r\\n\\r\\n"
+        client.getOutputStream().write(body.toByteArray(Charsets.US_ASCII))
+    }
+
+    private fun findLocalIpv4(): String? {
+        val interfaces = NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()
+            .filter { runCatching { it.isUp && !it.isLoopback }.getOrDefault(false) }
+            .sortedBy { network ->
+                when {
+                    network.name.startsWith("wlan", true) -> 0
+                    network.name.startsWith("wifi", true) -> 1
+                    else -> 2
+                }
+            }
+        for (network in interfaces) {
+            val addresses = network.inetAddresses
+            while (addresses.hasMoreElements()) {
+                val address = addresses.nextElement()
+                if (address is Inet4Address && !address.isLoopbackAddress && !address.isLinkLocalAddress) {
+                    return address.hostAddress
+                }
+            }
+        }
+        return null
+    }
+
+    override fun close() {
+        running.set(false)
+        runCatching { serverSocket?.close() }
+        serverSocket = null
+        worker = null
+        requestPath = ""
+    }
+}
+
+private fun BufferedInputStream.readLineAscii(): String? {
+    val bytes = ArrayList<Byte>()
+    while (true) {
+        val value = read()
+        if (value < 0) return if (bytes.isEmpty()) null else String(bytes.toByteArray(), Charsets.US_ASCII)
+        if (value == 10) break
+        if (value != 13) bytes.add(value.toByte())
+        if (bytes.size > 8192) return null
+    }
+    return String(bytes.toByteArray(), Charsets.US_ASCII)
+}
