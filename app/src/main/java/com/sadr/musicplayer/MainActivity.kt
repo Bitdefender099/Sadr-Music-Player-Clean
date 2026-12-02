@@ -689,6 +689,11 @@ private fun SadrPlayer() {
                                     coroutineScope.launch { runCatching { DlnaDiscovery.stop(renderer) } }
                                 }
                                 dlnaPlaybackActive = false
+                                dlnaPcmTap.streamingEnabled = false
+                                dlnaPcmTap.clearStream()
+                                dlnaHttpServer?.close()
+                                dlnaHttpServer = null
+                                player.volume = volumeBeforeDlna
                             }
                             player.stop()
                             player.seekTo(0)
@@ -916,7 +921,10 @@ private fun SadrPlayer() {
                                         val server = DlnaPcmHttpServer(dlnaPcmTap)
                                         val mediaUrl = withContext(Dispatchers.IO) { server.start() }
                                         dlnaHttpServer = server
-                                        player.seekTo(selectedIndex, player.currentPosition.coerceAtLeast(0L))
+                                        val startPosition = if (player.currentMediaItemIndex == selectedIndex) {
+                                            player.currentPosition.coerceAtLeast(0L)
+                                        } else 0L
+                                        player.seekTo(selectedIndex, startPosition)
                                         player.play()
                                         delay(700)
                                         val title = track.name.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
