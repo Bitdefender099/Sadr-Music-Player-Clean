@@ -35,9 +35,20 @@ class ParametricEqAudioProcessor : AudioProcessor {
     private var x2 = Array(0) { DoubleArray(0) }
     private var y1 = Array(0) { DoubleArray(0) }
     private var y2 = Array(0) { DoubleArray(0) }
+    // A second, preallocated state bank lets coefficient updates crossfade
+    // without allocating filter state on the audio thread.
+    private var oldX1 = Array(0) { DoubleArray(0) }
+    private var oldX2 = Array(0) { DoubleArray(0) }
+    private var oldY1 = Array(0) { DoubleArray(0) }
+    private var oldY2 = Array(0) { DoubleArray(0) }
 
     @Volatile private var settings: Array<EqBandSettings> = createDefaultBands()
     @Volatile private var coefficients: Array<Coefficients> = emptyArray()
+    private var activeCoefficients: Array<Coefficients> = emptyArray()
+    private var transitionOldCoefficients: Array<Coefficients>? = null
+    private var transitionFramePosition = 0
+    private var transitionFrameCount = 1
+    private var transitionMix = 0.0
 
     @Volatile var enabled: Boolean = true
 
@@ -161,7 +172,14 @@ class ParametricEqAudioProcessor : AudioProcessor {
         x2 = Array(bandCount) { DoubleArray(channelCount) }
         y1 = Array(bandCount) { DoubleArray(channelCount) }
         y2 = Array(bandCount) { DoubleArray(channelCount) }
+        oldX1 = Array(bandCount) { DoubleArray(channelCount) }
+        oldX2 = Array(bandCount) { DoubleArray(channelCount) }
+        oldY1 = Array(bandCount) { DoubleArray(channelCount) }
+        oldY2 = Array(bandCount) { DoubleArray(channelCount) }
+        transitionFrameCount = (sampleRate * 0.020).toInt().coerceAtLeast(1)
         rebuildCoefficients()
+        activeCoefficients = coefficients
+        transitionOldCoefficients = null
         return outputFormat
     }
 
@@ -179,7 +197,25 @@ class ParametricEqAudioProcessor : AudioProcessor {
             return
         }
         val output = ByteBuffer.allocateDirect(bytes).order(ByteOrder.nativeOrder())
-        val filterSnapshot = coefficients
+        val latestCoefficients = coefficients
+        if (latestCoefficients !== activeCoefficients) {
+            // A new immutable coefficient snapshot arrived from the UI.
+            // Preserve the currently audible bank as the old side of a short
+            // crossfade; the active state bank becomes the new side.
+            for (band in 0 until bandCount) {
+                for (channel in 0 until channelCount) {
+                    oldX1[band][channel] = x1[band][channel]
+                    oldX2[band][channel] = x2[band][channel]
+                    oldY1[band][channel] = y1[band][channel]
+                    oldY2[band][channel] = y2[band][channel]
+                }
+            }
+            transitionOldCoefficients = activeCoefficients
+            activeCoefficients = latestCoefficients
+            transitionFramePosition = 0
+        }
+        var oldFilterSnapshot = transitionOldCoefficients
+        val filterSnapshot = activeCoefficients
         val targetPreampGain = 10.0.pow(preampDb.toDouble() / 20.0)
         // Gain is advanced once per audio frame (left/right share one value),
         // preserving stereo balance while smoothing over roughly 15 ms.
@@ -192,17 +228,27 @@ class ParametricEqAudioProcessor : AudioProcessor {
                 val channel = ((output.position() / 2) % channelCount)
                 // One gain step per complete frame for both PCM16 and float.
                 if (channel == 0) currentPreampGain += (targetPreampGain - currentPreampGain) * gainStep
-                var value = sample * currentPreampGain
-                for (band in 0 until bands) {
-                    val c = filterSnapshot[band]
-                    val out = c.b0 * value + c.b1 * x1[band][channel] +
-                        c.b2 * x2[band][channel] - c.a1 * y1[band][channel] -
-                        c.a2 * y2[band][channel]
-                    x2[band][channel] = x1[band][channel]
-                    x1[band][channel] = value
-                    y2[band][channel] = y1[band][channel]
-                    y1[band][channel] = out
-                    value = out
+                val preFiltered = sample * currentPreampGain
+                var value = processFilter(
+                    preFiltered, channel, filterSnapshot, bands, x1, x2, y1, y2
+                )
+                if (oldFilterSnapshot != null) {
+                    if (channel == 0) {
+                        transitionMix = (transitionFramePosition.toDouble() /
+                            transitionFrameCount).coerceIn(0.0, 1.0)
+                    }
+                    val oldValue = processFilter(
+                        preFiltered, channel, oldFilterSnapshot!!, bands,
+                        oldX1, oldX2, oldY1, oldY2
+                    )
+                    value = oldValue * (1.0 - transitionMix) + value * transitionMix
+                    if (channel == channelCount - 1) {
+                        transitionFramePosition++
+                        if (transitionFramePosition >= transitionFrameCount) {
+                            transitionOldCoefficients = null
+                            oldFilterSnapshot = null
+                        }
+                    }
                 }
                 val processed = processDynamics(value, channel)
                 output.putShort((processed.coerceIn(-1.0, 0.999969) * 32768.0).toInt().toShort())
@@ -217,17 +263,27 @@ class ParametricEqAudioProcessor : AudioProcessor {
                 if (channel == 0) {
                     currentPreampGain += (targetPreampGain - currentPreampGain) * gainStep
                 }
-                var value = sample * currentPreampGain
-                for (band in 0 until bands) {
-                    val c = filterSnapshot[band]
-                    val out = c.b0 * value + c.b1 * x1[band][channel] +
-                        c.b2 * x2[band][channel] - c.a1 * y1[band][channel] -
-                        c.a2 * y2[band][channel]
-                    x2[band][channel] = x1[band][channel]
-                    x1[band][channel] = value
-                    y2[band][channel] = y1[band][channel]
-                    y1[band][channel] = out
-                    value = out
+                val preFiltered = sample * currentPreampGain
+                var value = processFilter(
+                    preFiltered, channel, filterSnapshot, bands, x1, x2, y1, y2
+                )
+                if (oldFilterSnapshot != null) {
+                    if (channel == 0) {
+                        transitionMix = (transitionFramePosition.toDouble() /
+                            transitionFrameCount).coerceIn(0.0, 1.0)
+                    }
+                    val oldValue = processFilter(
+                        preFiltered, channel, oldFilterSnapshot!!, bands,
+                        oldX1, oldX2, oldY1, oldY2
+                    )
+                    value = oldValue * (1.0 - transitionMix) + value * transitionMix
+                    if (channel == channelCount - 1) {
+                        transitionFramePosition++
+                        if (transitionFramePosition >= transitionFrameCount) {
+                            transitionOldCoefficients = null
+                            oldFilterSnapshot = null
+                        }
+                    }
                 }
                 val processed = processDynamics(value, channel)
                 output.putFloat(processed.coerceIn(-1.0, 1.0).toFloat())
@@ -251,6 +307,10 @@ class ParametricEqAudioProcessor : AudioProcessor {
     override fun flush() {
         outputBuffer = AudioProcessor.EMPTY_BUFFER
         ended = false
+        activeCoefficients = coefficients
+        transitionOldCoefficients = null
+        transitionFramePosition = 0
+        transitionMix = 0.0
         // Start each flushed playback segment at the selected gain. Live
         // parameter changes after playback begins are smoothed in queueInput.
         currentPreampGain = 10.0.pow(preampDb.toDouble() / 20.0)
@@ -262,6 +322,10 @@ class ParametricEqAudioProcessor : AudioProcessor {
                 x2[band][channel] = 0.0
                 y1[band][channel] = 0.0
                 y2[band][channel] = 0.0
+                oldX1[band][channel] = 0.0
+                oldX2[band][channel] = 0.0
+                oldY1[band][channel] = 0.0
+                oldY2[band][channel] = 0.0
             }
         }
     }
@@ -276,10 +340,41 @@ class ParametricEqAudioProcessor : AudioProcessor {
         limiterEnvelope = DoubleArray(0)
         channelCount = 0
         coefficients = emptyArray()
+        activeCoefficients = emptyArray()
+        transitionOldCoefficients = null
         x1 = Array(0) { DoubleArray(0) }
         x2 = Array(0) { DoubleArray(0) }
         y1 = Array(0) { DoubleArray(0) }
         y2 = Array(0) { DoubleArray(0) }
+        oldX1 = Array(0) { DoubleArray(0) }
+        oldX2 = Array(0) { DoubleArray(0) }
+        oldY1 = Array(0) { DoubleArray(0) }
+        oldY2 = Array(0) { DoubleArray(0) }
+    }
+
+    private fun processFilter(
+        input: Double,
+        channel: Int,
+        filterCoefficients: Array<Coefficients>,
+        bands: Int,
+        stateX1: Array<DoubleArray>,
+        stateX2: Array<DoubleArray>,
+        stateY1: Array<DoubleArray>,
+        stateY2: Array<DoubleArray>
+    ): Double {
+        var value = input
+        for (band in 0 until minOf(bands, filterCoefficients.size)) {
+            val c = filterCoefficients[band]
+            val out = c.b0 * value + c.b1 * stateX1[band][channel] +
+                c.b2 * stateX2[band][channel] - c.a1 * stateY1[band][channel] -
+                c.a2 * stateY2[band][channel]
+            stateX2[band][channel] = stateX1[band][channel]
+            stateX1[band][channel] = value
+            stateY2[band][channel] = stateY1[band][channel]
+            stateY1[band][channel] = out
+            value = out
+        }
+        return value
     }
 
     @Synchronized
