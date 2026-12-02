@@ -42,8 +42,53 @@ class ParametricEqAudioProcessor : AudioProcessor {
     @Volatile var enabled: Boolean = true
     @Volatile var preampDb: Float = 0f
 
+    // Optional dynamics stages run after the EQ.
+    @Volatile var compressorEnabled: Boolean = false
+    @Volatile var compressorThresholdDb: Float = -18f
+    @Volatile var compressorRatio: Float = 2f
+    @Volatile var limiterEnabled: Boolean = true
+    @Volatile var limiterCeilingDb: Float = -1f
+    private var dynamicsEnvelope = DoubleArray(0)
+    private var limiterEnvelope = DoubleArray(0)
+    private var dynamicsSampleRate = 0
+
     fun updatePreampDb(value: Float) {
         preampDb = value.coerceIn(-18f, 6f)
+    }
+
+    fun updateCompressor(thresholdDb: Float, ratio: Float, enabled: Boolean) {
+        compressorThresholdDb = thresholdDb.coerceIn(-36f, 0f)
+        compressorRatio = ratio.coerceIn(1f, 10f)
+        compressorEnabled = enabled
+    }
+
+    fun updateLimiter(ceilingDb: Float, enabled: Boolean) {
+        limiterCeilingDb = ceilingDb.coerceIn(-6f, 0f)
+        limiterEnabled = enabled
+    }
+
+    private fun processDynamics(input: Double, channel: Int): Double {
+        val absInput = kotlin.math.abs(input)
+        val rate = dynamicsSampleRate.coerceAtLeast(8000)
+        val release = exp(-1.0 / (rate * 0.080))
+        val compEnv = maxOf(absInput, dynamicsEnvelope[channel] * release)
+        dynamicsEnvelope[channel] = compEnv
+        var value = input
+        if (compressorEnabled && compEnv > 0.0) {
+            val threshold = 10.0.pow(compressorThresholdDb.toDouble() / 20.0)
+            if (compEnv > threshold) {
+                val ratio = compressorRatio.toDouble().coerceAtLeast(1.0)
+                val compressed = threshold * (compEnv / threshold).pow(1.0 / ratio)
+                value *= compressed / compEnv
+            }
+        }
+        if (limiterEnabled) {
+            val ceiling = 10.0.pow(limiterCeilingDb.toDouble() / 20.0)
+            val peak = maxOf(kotlin.math.abs(value), limiterEnvelope[channel] * release)
+            limiterEnvelope[channel] = peak
+            if (peak > ceiling && peak > 0.0) value *= ceiling / peak
+        }
+        return value
     }
     val bandCount: Int get() = settings.size
 
@@ -83,6 +128,9 @@ class ParametricEqAudioProcessor : AudioProcessor {
         outputFormat = inputAudioFormat
         sampleRate = inputAudioFormat.sampleRate
         channelCount = inputAudioFormat.channelCount
+        dynamicsSampleRate = sampleRate
+        dynamicsEnvelope = DoubleArray(channelCount)
+        limiterEnvelope = DoubleArray(channelCount)
         x1 = Array(bandCount) { DoubleArray(channelCount) }
         x2 = Array(bandCount) { DoubleArray(channelCount) }
         y1 = Array(bandCount) { DoubleArray(channelCount) }
@@ -124,7 +172,8 @@ class ParametricEqAudioProcessor : AudioProcessor {
                     y1[band][channel] = out
                     value = out
                 }
-                output.putShort((value.coerceIn(-1.0, 0.999969) * 32768.0).toInt().toShort())
+                val processed = processDynamics(value, channel)
+                output.putShort((processed.coerceIn(-1.0, 0.999969) * 32768.0).toInt().toShort())
             }
         } else {
             while (inputBuffer.remaining() >= 4) {
@@ -142,7 +191,8 @@ class ParametricEqAudioProcessor : AudioProcessor {
                     y1[band][channel] = out
                     value = out
                 }
-                output.putFloat(value.coerceIn(-1.0, 1.0).toFloat())
+                val processed = processDynamics(value, channel)
+                output.putFloat(processed.coerceIn(-1.0, 1.0).toFloat())
             }
         }
         inputBuffer.position(inputBuffer.limit())
@@ -163,6 +213,8 @@ class ParametricEqAudioProcessor : AudioProcessor {
     override fun flush() {
         outputBuffer = AudioProcessor.EMPTY_BUFFER
         ended = false
+        dynamicsEnvelope.fill(0.0)
+        limiterEnvelope.fill(0.0)
         for (band in 0 until bandCount) {
             for (channel in 0 until channelCount) {
                 x1[band][channel] = 0.0
@@ -178,6 +230,9 @@ class ParametricEqAudioProcessor : AudioProcessor {
         inputFormat = AudioProcessor.AudioFormat.NOT_SET
         outputFormat = AudioProcessor.AudioFormat.NOT_SET
         sampleRate = 0
+        dynamicsSampleRate = 0
+        dynamicsEnvelope = DoubleArray(0)
+        limiterEnvelope = DoubleArray(0)
         channelCount = 0
         coefficients = emptyArray()
         x1 = Array(0) { DoubleArray(0) }
