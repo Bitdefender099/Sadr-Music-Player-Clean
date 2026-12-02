@@ -102,6 +102,7 @@ class DlnaPcmTapAudioProcessorTest {
         assertTrue(tap.hasOverflowed())
         assertFalse(tap.streamingEnabled)
         assertTrue(tap.isStreamEnded())
+        assertFalse(tap.isEnded())
     }
 
 }
