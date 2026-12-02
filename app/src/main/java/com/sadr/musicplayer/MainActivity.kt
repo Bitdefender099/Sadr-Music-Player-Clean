@@ -930,12 +930,13 @@ private fun SadrPlayer() {
                                         dlnaPcmTap.streamingEnabled = true
                                         volumeBeforeDlna = player.volume
                                         player.volume = 0f
-                                        val server = DlnaPcmHttpServer(dlnaPcmTap, player.duration.coerceAtLeast(0L))
-                                        val mediaUrl = withContext(Dispatchers.IO) { server.start() }
-                                        dlnaHttpServer = server
                                         val startPosition = if (player.currentMediaItemIndex == selectedIndex) {
                                             player.currentPosition.coerceAtLeast(0L)
                                         } else 0L
+                                        val remainingDuration = (player.duration - startPosition).coerceAtLeast(0L)
+                                        val server = DlnaPcmHttpServer(dlnaPcmTap, remainingDuration)
+                                        val mediaUrl = withContext(Dispatchers.IO) { server.start() }
+                                        dlnaHttpServer = server
                                         player.seekTo(selectedIndex, startPosition)
                                         player.play()
                                         delay(700)
