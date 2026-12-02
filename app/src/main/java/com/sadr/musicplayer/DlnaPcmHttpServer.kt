@@ -24,7 +24,6 @@ class DlnaPcmHttpServer(
     private val tap: DlnaPcmTapAudioProcessor,
     private val expectedDurationMs: Long
 ) : AutoCloseable {
-    @Volatile private var expectedPcmBytes: Long = -1L
     private val running = AtomicBoolean(false)
     @Volatile private var serverSocket: ServerSocket? = null
     @Volatile private var worker: Thread? = null
@@ -106,14 +105,9 @@ class DlnaPcmHttpServer(
 
         val output = client.getOutputStream()
         if (parts[0] == "HEAD") {
-            val probeFormat = waitForFormat()
-            expectedPcmBytes = estimatePcmBytes(probeFormat)
-            val probeLength = if (expectedPcmBytes >= 0L) {
-                "Content-Length: ${44L + expectedPcmBytes}\r\n"
-            } else ""
+            // HEAD is only a capability probe. Avoid returning stale track metadata.
             val probeHeaders = "HTTP/1.1 200 OK\r\n" +
                 "Content-Type: audio/wav\r\n" +
-                probeLength +
                 "Connection: close\r\n\r\n"
             output.write(probeHeaders.toByteArray(Charsets.US_ASCII))
             output.flush()
@@ -132,16 +126,16 @@ class DlnaPcmHttpServer(
             writeError(client, 503, "PCM Format Not Ready")
             return false
         }
-        expectedPcmBytes = estimatePcmBytes(format)
+        val expectedPcmBytes = estimatePcmBytes(format)
         val knownLengthHeader = if (expectedPcmBytes >= 0L) {
-            "Content-Length: ${44L + expectedPcmBytes}\\r\\n"
+            "Content-Length: ${44L + expectedPcmBytes}\r\n"
         } else ""
-        val headers = "HTTP/1.1 200 OK\\r\\n" +
-            "Content-Type: audio/wav\\r\\n" +
+        val headers = "HTTP/1.1 200 OK\r\n" +
+            "Content-Type: audio/wav\r\n" +
             knownLengthHeader +
-            "Connection: close\\r\\n" +
-            "transferMode.dlna.org: Streaming\\r\\n" +
-            "contentFeatures.dlna.org: DLNA.ORG_OP=00;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000\\r\\n\\r\\n"
+            "Connection: close\r\n" +
+            "transferMode.dlna.org: Streaming\r\n" +
+            "contentFeatures.dlna.org: DLNA.ORG_OP=00;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000\r\n\r\n"
         output.write(headers.toByteArray(Charsets.US_ASCII))
         output.flush()
 
