@@ -120,23 +120,27 @@ class ParametricEqAudioProcessor : AudioProcessor {
         }
 
         var commonGain = 1.0
-        if (compressorActive) {
-            val envelope = maxOf(framePeak, compressorEnvelope * envelopeRelease)
-            compressorEnvelope = envelope
-            if (envelope > compressorThreshold && envelope > 0.0) {
-                val compressed = compressorThreshold *
-                    (envelope / compressorThreshold).pow(compressorRatioInverse)
-                commonGain *= compressed / envelope
-            }
+        val compressorLevel = if (compressorActive) {
+            maxOf(framePeak, compressorEnvelope * envelopeRelease)
+        } else {
+            0.0
+        }
+        compressorEnvelope = compressorLevel
+        if (compressorActive && compressorLevel > compressorThreshold && compressorLevel > 0.0) {
+            val compressed = compressorThreshold *
+                (compressorLevel / compressorThreshold).pow(compressorRatioInverse)
+            commonGain *= compressed / compressorLevel
         }
 
-        var postCompressorPeak = framePeak * commonGain
-        if (limiterActive) {
-            val envelope = maxOf(postCompressorPeak, limiterEnvelope * envelopeRelease)
-            limiterEnvelope = envelope
-            if (envelope > limiterCeiling && envelope > 0.0) {
-                commonGain *= limiterCeiling / envelope
-            }
+        val postCompressorPeak = framePeak * commonGain
+        val limiterLevel = if (limiterActive) {
+            maxOf(postCompressorPeak, limiterEnvelope * envelopeRelease)
+        } else {
+            0.0
+        }
+        limiterEnvelope = limiterLevel
+        if (limiterActive && limiterLevel > limiterCeiling && limiterLevel > 0.0) {
+            commonGain *= limiterCeiling / limiterLevel
         }
 
         for (channel in frame.indices) {
