@@ -109,5 +109,9 @@ internal val englishUiText: Map<String, String> = mapOf(
     "کمی وضوح بیشتر در صداهای زیر؛ در صورت تیزی یا خستگی گوش استفاده نکن" to "Adds some treble clarity. Avoid it if the sound becomes sharp or fatiguing.",
     "کاهش ملایم صداهای تیز برای شنیدن آرام‌تر" to "Gently softens sharp highs for a more relaxed listen.",
     "ارتباط گیرنده قطع شد؛ پخش محلی بازیابی شد" to "The receiver disconnected. Local playback has been restored.",
-    "هنرمند نامشخص" to "Unknown artist"
+    "هنرمند نامشخص" to "Unknown artist",
+    "Online album artwork" to "Online album artwork",
+    "On" to "On",
+    "Off" to "Off",
+    "Embedded covers are always preferred. Online lookup is optional." to "Embedded covers are always preferred. Online lookup is optional."
 )
