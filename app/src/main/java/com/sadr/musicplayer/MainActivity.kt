@@ -433,6 +433,7 @@ private fun SadrPlayer(
     // The playback service outlives this screen. If the screen is removed
     // (for example during Activity recreation), do not leave the service muted
     // or a LAN HTTP server streaming without an owner.
+    val dlnaMuteApplied = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
     val latestDlnaPlaybackActive = rememberUpdatedState(dlnaPlaybackActive)
     val latestDlnaStreaming = rememberUpdatedState(dlnaStreaming)
     val latestDlnaServer = rememberUpdatedState(dlnaHttpServer)
@@ -444,12 +445,14 @@ private fun SadrPlayer(
             if (latestDlnaPlaybackActive.value ||
                 latestDlnaStreaming.value ||
                 latestDlnaServer.value != null ||
-                dlnaPcmTap.streamingEnabled
+                dlnaPcmTap.streamingEnabled ||
+                dlnaMuteApplied.get()
             ) {
                 dlnaPcmTap.streamingEnabled = false
                 dlnaPcmTap.clearStream()
                 latestDlnaServer.value?.close()
                 player.volume = latestVolumeBeforeDlna.value
+                dlnaMuteApplied.set(false)
             }
         }
     }
@@ -619,6 +622,7 @@ private fun SadrPlayer(
                 dlnaHttpServer?.close()
                 dlnaHttpServer = null
                 player.volume = volumeBeforeDlna
+                                            dlnaMuteApplied.set(false)
                 dlnaStatus = tx("سرعت دریافت گیرنده کافی نبود؛ پخش محلی بازیابی شد")
                 if (renderer != null) {
                     coroutineScope.launch { runCatching { DlnaDiscovery.stop(renderer) } }
@@ -1284,6 +1288,7 @@ private fun SadrPlayer(
                                 dlnaHttpServer?.close()
                                 dlnaHttpServer = null
                                 player.volume = volumeBeforeDlna
+                                            dlnaMuteApplied.set(false)
                             }
                             player.stop()
                             player.seekTo(0)
@@ -1523,6 +1528,7 @@ private fun SadrPlayer(
                                         pausedByZeroVolume = false
                                         dlnaPausedByZeroVolume = false
                                         volumeBeforeDlna = player.volume
+                                        dlnaMuteApplied.set(true)
                                         player.volume = 0f
                                         dlnaPcmTap.streamingEnabled = true
                                         val startPosition = if (
@@ -1543,6 +1549,7 @@ private fun SadrPlayer(
                                                     dlnaStreaming = false
                                                     dlnaHttpServer = null
                                                     player.volume = volumeBeforeDlna
+                                            dlnaMuteApplied.set(false)
                                                     dlnaStatus = tx("پخش آهنگ در گیرنده به پایان رسید")
                                                 }
                                             },
@@ -1557,6 +1564,7 @@ private fun SadrPlayer(
                                                     dlnaStreaming = false
                                                     dlnaHttpServer = null
                                                     player.volume = volumeBeforeDlna
+                                            dlnaMuteApplied.set(false)
                                                     dlnaStatus = tx("ارتباط گیرنده قطع شد؛ پخش محلی بازیابی شد")
                                                     // Tell the renderer to release a URI whose HTTP stream failed.
                                                     runCatching { DlnaDiscovery.stop(renderer) }
@@ -1602,6 +1610,7 @@ private fun SadrPlayer(
                                             dlnaHttpServer?.close()
                                             dlnaHttpServer = null
                                             player.volume = volumeBeforeDlna
+                                            dlnaMuteApplied.set(false)
                                             dlnaStatus = tx("خطای پخش پردازش‌شده DLNA: ${error.message}")
                                         }
                                     }
@@ -1650,6 +1659,7 @@ private fun SadrPlayer(
                                 dlnaHttpServer?.close()
                                 dlnaHttpServer = null
                                 player.volume = volumeBeforeDlna
+                                            dlnaMuteApplied.set(false)
                                 dlnaStatus = tx("ارسال DLNA متوقف شد")
                                 coroutineScope.launch {
                                     renderer?.let { runCatching { DlnaDiscovery.stop(it) } }
