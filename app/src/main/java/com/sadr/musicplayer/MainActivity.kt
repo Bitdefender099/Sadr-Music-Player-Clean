@@ -890,7 +890,7 @@ private fun SadrPlayer() {
                     AlertDialog(
                         onDismissRequest = { pendingSmartPreset = null },
                         title = { Text("پیشنهاد Smart Tune") },
-                        text = { Text("پیشنهاد: \${candidate.title}\n\n\${candidate.description}\n\nاین پیشنهاد فقط اکولایزر را تغییر می‌دهد و Preamp را برای ایجاد فضای امن تنظیم می‌کند. مسیر خروجی، بلوتوث و DLNA دست‌نخورده می‌مانند. این تنظیم، اندازه‌گیری اختصاصی هدفون نیست.") },
+                        text = { Text("پیشنهاد: ${candidate.title}\n\n${candidate.description}\n\nاین پیشنهاد فقط اکولایزر را تغییر می‌دهد و Preamp را برای ایجاد فضای امن تنظیم می‌کند. مسیر خروجی، بلوتوث و DLNA دست‌نخورده می‌مانند. این تنظیم، اندازه‌گیری اختصاصی هدفون نیست.") },
                         confirmButton = {
                             TextButton(onClick = {
                                 BuiltInEqPresets.apply(candidate, dsp)
@@ -939,7 +939,7 @@ private fun SadrPlayer() {
                             }
                             Box {
                                 OutlinedButton(onClick = { presetMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) {
-                                    Text("\${BuiltInEqPresets.find(selectedEqPreset)?.title ?: "Custom"}  ▾")
+                                    Text("${BuiltInEqPresets.find(selectedEqPreset)?.title ?: "Custom"}  ▾")
                                 }
                                 DropdownMenu(expanded = presetMenuExpanded, onDismissRequest = { presetMenuExpanded = false }) {
                                     BuiltInEqPresets.all.forEach { preset ->
