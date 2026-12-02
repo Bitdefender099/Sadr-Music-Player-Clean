@@ -195,6 +195,9 @@ class ParametricEqAudioProcessor : AudioProcessor {
         ) {
             throw AudioProcessor.UnhandledAudioFormatException(inputAudioFormat)
         }
+        if (inputAudioFormat.sampleRate <= 0 || inputAudioFormat.channelCount <= 0) {
+            throw AudioProcessor.UnhandledAudioFormatException(inputAudioFormat)
+        }
         inputFormat = inputAudioFormat
         outputFormat = inputAudioFormat
         sampleRate = inputAudioFormat.sampleRate
