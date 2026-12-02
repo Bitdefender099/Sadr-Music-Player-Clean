@@ -933,7 +933,10 @@ private fun SadrPlayer() {
                                         val startPosition = if (player.currentMediaItemIndex == selectedIndex) {
                                             player.currentPosition.coerceAtLeast(0L)
                                         } else 0L
-                                        val remainingDuration = (player.duration - startPosition).coerceAtLeast(0L)
+                                        val trackDuration = player.duration
+                                        val remainingDuration = if (trackDuration > 0L) {
+                                            (trackDuration - startPosition).coerceAtLeast(0L)
+                                        } else 0L
                                         val server = DlnaPcmHttpServer(dlnaPcmTap, remainingDuration)
                                         val mediaUrl = withContext(Dispatchers.IO) { server.start() }
                                         dlnaHttpServer = server
