@@ -930,9 +930,12 @@ private fun SadrPlayer() {
                                         dlnaPcmTap.streamingEnabled = true
                                         volumeBeforeDlna = player.volume
                                         player.volume = 0f
-                                        val startPosition = if (player.currentMediaItemIndex == selectedIndex) {
-                                            player.currentPosition.coerceAtLeast(0L)
-                                        } else 0L
+                                        val currentPosition = player.currentPosition.coerceAtLeast(0L)
+                                        val currentDuration = player.duration
+                                        val startPosition = if (
+                                            player.currentMediaItemIndex == selectedIndex &&
+                                            (currentDuration <= 0L || currentPosition < currentDuration)
+                                        ) currentPosition else 0L
                                         val trackDuration = player.duration
                                         val remainingDuration = if (trackDuration > 0L) {
                                             (trackDuration - startPosition).coerceAtLeast(0L)
