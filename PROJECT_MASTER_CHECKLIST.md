@@ -31,7 +31,7 @@ Never mark hardware-dependent playback, audio quality, codec negotiation, or rec
 - [ ] Verify notification, lock-screen metadata, play/pause/next/previous and headset controls.
 - [ ] Verify audio focus, noisy-route pause, Bluetooth connect/disconnect and route changes.
 - [ ] Verify queue, seek, repeat, shuffle, gapless transitions and metadata updates.
-- [ ] Ensure UI does not depend on a nullable in-process Service singleton; expose DSP and DLNA engine controls through a lifecycle-safe service API/binder.
+- [~] Replace the nullable Service singleton with observable `StateFlow` service state; Activity releases `MediaController` on stop. Process recreation and full service/UI integration still need device tests.
 - [ ] Handle audio errors, decoder failures, storage permission revocation and service shutdown cleanly.
 
 ## 3. DSP and sound engine
@@ -72,7 +72,7 @@ Never mark hardware-dependent playback, audio quality, codec negotiation, or rec
 - [~] Experimental post-DSP PCM tap and local WAV-over-HTTP stream.
 - [ ] Validate processor order: decoder -> DSP -> PCM tap -> network stream.
 - [x] Replace blocking DLNA PCM queue writes with non-blocking offers; CI regression test passed, confirming local PCM remains available on overflow. Physical disconnect/reconnect tests remain pending.
-- [ ] Add cancellation, client disconnect detection, stream timeout and reliable phone-volume restoration.
+- [~] Non-blocking queue overflow fails remote DLNA without blocking local PCM; screen disposal now disables the tap, clears packets, closes the HTTP server and restores local volume. Explicit stream-stall timeout and physical disconnect/reconnect tests remain.
 - [ ] Add explicit negotiated/output format selection, beginning with 16-bit stereo 48 kHz for Sony BDV-E880 testing.
 - [ ] Implement high-quality resampling to selected DLNA output format before PCM tap.
 - [ ] Test HEAD/GET probing, WAV framing, short tracks, long tracks, seeking, pause/resume and receiver reconnect.
@@ -153,9 +153,9 @@ Never mark hardware-dependent playback, audio quality, codec negotiation, or rec
 
 ## Current known release blockers
 1. CI passes Kotlin compilation and JVM unit tests on the current main commit `0fc3f559c77fef6b95f9c92cca9d43119d4306a6` using AGP 8.10.1, Kotlin 2.2.0 and Gradle 8.11.1. The earlier Cast metadata/toolchain failures are resolved.
-2. Activity now observes the MediaSessionService lifecycle through a StateFlow registry and releases MediaController on stop; CI passes, but process recreation and real-device lifecycle still need testing.
+2. Activity observes MediaSessionService lifecycle through a StateFlow registry and releases MediaController on stop. A DisposableEffect now closes an active DLNA server, disables/clears the PCM tap and restores local volume if the screen is disposed. CI passes; process recreation and real-device lifecycle still need testing.
 3. No verified proof that DSP is audible over Sony DLNA.
-4. DLNA backpressure regression test passes in CI; socket-level timeout and physical Sony disconnect/reconnect tests remain pending.
+4. DLNA queue-overflow and post-overflow local-PCM regression tests pass in CI. Screen disposal also cleans up the HTTP server and restores local volume. Socket-level timeout and physical Sony disconnect/reconnect tests remain pending.
 5. Chromecast route discovery/picker and Wi-Fi Direct peer discovery are now in code but not compiled or device-tested; Cast media transfer and Wi-Fi Direct audio transport remain unimplemented.
 6. Bluetooth metadata is preliminary; active codec/negotiated format reporting is not complete.
 7. No final release APK; do not build until blockers are resolved and the project is near release.
