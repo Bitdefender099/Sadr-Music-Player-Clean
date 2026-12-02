@@ -129,7 +129,11 @@ internal object AlbumArtRepository {
         val json = httpGet(endpoint, "application/json") ?: return null
         return runCatching {
             val recordings = JSONObject(String(json, Charsets.UTF_8)).optJSONArray("recordings")
-            val credit = recordings?.optJSONObject(0)?.optJSONArray("artist-credit")
+            val bestMatch = recordings?.optJSONObject(0)
+                ?: return@runCatching null
+            // Avoid silently replacing tags on weak/ambiguous title matches.
+            if (bestMatch.optInt("score", 0) < 90) return@runCatching null
+            val credit = bestMatch.optJSONArray("artist-credit")
             (0 until (credit?.length() ?: 0)).firstNotNullOfOrNull { index ->
                 val item = credit?.optJSONObject(index) ?: return@firstNotNullOfOrNull null
                 item.optString("name").takeIf { it.isNotBlank() }
