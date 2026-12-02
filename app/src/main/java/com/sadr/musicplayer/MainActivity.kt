@@ -23,6 +23,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -221,7 +222,7 @@ private fun SadrPlayer() {
             ) {
                 selectedIndex = player.currentMediaItemIndex
                 if (selectedIndex in songs.indices) {
-                    selectedName = songs[selectedIndex].name
+                    selectedName = songs[selectedIndex].title?.takeIf(String::isNotBlank) ?: songs[selectedIndex].name
                 }
                 positionMs = 0L
             }
@@ -592,7 +593,7 @@ private fun SadrPlayer() {
                     )
 
                     val visibleSongs = songs.withIndex().filter {
-                        (selectedArtist == null || it.value.artist == selectedArtist) &&
+                        (selectedArtist == null || (it.value.artist?.takeIf(String::isNotBlank) ?: "هنرمند نامشخص") == selectedArtist) &&
                             (it.value.name.contains(searchQuery, ignoreCase = true) ||
                              it.value.artist.orEmpty().contains(searchQuery, ignoreCase = true) ||
                              it.value.album.orEmpty().contains(searchQuery, ignoreCase = true))
@@ -619,7 +620,7 @@ private fun SadrPlayer() {
                                     )
                                     .clickable {
                                         selectedIndex = index
-                                        selectedName = song.name
+                                        selectedName = song.title?.takeIf(String::isNotBlank) ?: song.name
                                         player.seekTo(index, 0L)
                                         player.play()
                                     }
@@ -634,14 +635,28 @@ private fun SadrPlayer() {
 
                                 Spacer(Modifier.width(12.dp))
 
-                                Text(
-                                    song.title?.takeIf { it.isNotBlank() } ?: song.name,
-                                    color = Color.White,
-                                    fontSize = 13.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
-                                )
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        song.title?.takeIf { it.isNotBlank() } ?: song.name,
+                                        color = Color.White,
+                                        fontSize = 13.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    val subtitle = listOfNotNull(
+                                        song.artist?.takeIf { it.isNotBlank() },
+                                        song.album?.takeIf { it.isNotBlank() }
+                                    ).joinToString(" • ")
+                                    if (subtitle.isNotBlank()) {
+                                        Text(
+                                            subtitle,
+                                            color = Color(0xFF9BA4BA),
+                                            fontSize = 10.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
 
                                 if (index == selectedIndex) {
                                     Text(
