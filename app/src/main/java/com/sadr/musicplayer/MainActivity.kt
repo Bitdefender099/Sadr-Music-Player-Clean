@@ -943,10 +943,8 @@ private fun SadrPlayer() {
                                             isCurrentTrack &&
                                             (currentDuration <= 0L || currentPosition < currentDuration)
                                         ) currentPosition else 0L
-                                        val remainingDuration = if (isCurrentTrack && currentDuration > 0L) {
-                                            (currentDuration - startPosition).coerceAtLeast(0L)
-                                        } else 0L
-                                        val server = DlnaPcmHttpServer(dlnaPcmTap, remainingDuration)
+                                        // Live WAV length is finalized by decoder EOS, not estimated from track duration.
+                                        val server = DlnaPcmHttpServer(dlnaPcmTap)
                                         val mediaUrl = withContext(Dispatchers.IO) { server.start() }
                                         dlnaHttpServer = server
                                         player.seekTo(selectedIndex, startPosition)
