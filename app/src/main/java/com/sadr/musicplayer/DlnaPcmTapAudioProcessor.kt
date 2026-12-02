@@ -21,7 +21,10 @@ class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor {
     private val packets = ArrayBlockingQueue<ByteArray>(queueCapacity)
     // Bound retained queue memory independently of decoder buffer size.
     // 16 KiB is frame-aligned for stereo PCM16 (4 bytes per frame).
-    private companion object { const val MAX_PACKET_BYTES = 16 * 1024 }
+    private companion object {
+        const val MAX_PACKET_BYTES = 16 * 1024
+        const val MAX_RESAMPLE_INPUT_FRAMES = 2_048
+    }
     private val resampler = DlnaPcmResampler()
     private val closed = AtomicBoolean(false)
     private val overflowed = AtomicBoolean(false)
@@ -132,41 +135,54 @@ class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor {
 
         source.limit(source.position() + alignedBytes)
         val frameCount = alignedBytes / frameBytes
-        val requiredSamples = frameCount * 2
-        if (stereoScratch.size < requiredSamples) {
-            val grownSize = maxOf(requiredSamples, (stereoScratch.size * 2).coerceAtLeast(256))
-            stereoScratch = FloatArray(grownSize)
+        if (stereoScratch.size < MAX_RESAMPLE_INPUT_FRAMES * 2) {
+            stereoScratch = FloatArray(MAX_RESAMPLE_INPUT_FRAMES * 2)
         }
         val stereo = stereoScratch
-        var frame = 0
-        while (frame < frameCount) {
-            val left: Float
-            val right: Float
+        var processedFrames = 0
+        source.order(
             if (inputFormat.encoding == C.ENCODING_PCM_16BIT) {
-                source.order(ByteOrder.LITTLE_ENDIAN)
-                left = source.short.toFloat() / 32768f
-                right = if (inputFormat.channelCount == 2) {
-                    source.short.toFloat() / 32768f
-                } else left
+                ByteOrder.LITTLE_ENDIAN
             } else {
-                val rawLeft = source.float
-                left = if (rawLeft.isFinite()) rawLeft.coerceIn(-1f, 1f) else 0f
-                if (inputFormat.channelCount == 2) {
-                    val rawRight = source.float
-                    right = if (rawRight.isFinite()) rawRight.coerceIn(-1f, 1f) else 0f
-                } else right = left
+                ByteOrder.nativeOrder()
             }
-            stereo[frame * 2] = left
-            stereo[frame * 2 + 1] = right
-            frame++
-        }
+        )
+        while (processedFrames < frameCount && streamingEnabled) {
+            val chunkFrames = minOf(
+                MAX_RESAMPLE_INPUT_FRAMES,
+                frameCount - processedFrames
+            )
+            var frame = 0
+            while (frame < chunkFrames) {
+                val left: Float
+                val right: Float
+                if (inputFormat.encoding == C.ENCODING_PCM_16BIT) {
+                    left = source.short.toFloat() / 32768f
+                    right = if (inputFormat.channelCount == 2) {
+                        source.short.toFloat() / 32768f
+                    } else left
+                } else {
+                    val rawLeft = source.float
+                    left = if (rawLeft.isFinite()) rawLeft.coerceIn(-1f, 1f) else 0f
+                    if (inputFormat.channelCount == 2) {
+                        val rawRight = source.float
+                        right = if (rawRight.isFinite()) rawRight.coerceIn(-1f, 1f) else 0f
+                    } else right = left
+                }
+                stereo[frame * 2] = left
+                stereo[frame * 2 + 1] = right
+                frame++
+            }
 
-        applyPendingResamplerReset()
-        val pcm16 = resampler.process(stereo, inputFormat.sampleRate, frameCount)
-        // Tiny decoder buffers may not yet produce a complete resampled frame.
-        // offer() is non-blocking: never wait for the DLNA socket consumer here.
-        if (pcm16.isNotEmpty() && !offerPcmPackets(pcm16)) {
-            streamEnded = true
+            applyPendingResamplerReset()
+            val pcm16 = resampler.process(stereo, inputFormat.sampleRate, chunkFrames)
+            // Tiny decoder buffers may not yet produce a complete resampled frame.
+            // offer() is non-blocking: never wait for the DLNA socket consumer here.
+            if (pcm16.isNotEmpty() && !offerPcmPackets(pcm16)) {
+                streamEnded = true
+                break
+            }
+            processedFrames += chunkFrames
         }
         outputBuffer = copyForPlayback(inputBuffer, alignedBytes)
     }
