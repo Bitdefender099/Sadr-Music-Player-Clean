@@ -54,8 +54,8 @@ class DlnaPcmTapAudioProcessor(
             throw AudioProcessor.UnhandledAudioFormatException(inputAudioFormat)
         }
         require(inputAudioFormat.sampleRate in 8000..192000)
-        require(inputAudioFormat.channelCount in 1..2) {
-            "DLNA PCM streaming currently supports mono or stereo only"
+        require(inputAudioFormat.channelCount in 1..8) {
+            "Unsupported channel count for PCM streaming"
         }
         inputFormat = inputAudioFormat
         outputFormat = inputAudioFormat
@@ -73,6 +73,16 @@ class DlnaPcmTapAudioProcessor(
         val alignedBytes = source.remaining() - (source.remaining() % frameBytes)
         if (alignedBytes <= 0) {
             inputBuffer.position(inputBuffer.limit())
+            return
+        }
+        if (!streamingEnabled) {
+            val passthrough = ByteBuffer.allocateDirect(alignedBytes).order(ByteOrder.nativeOrder())
+            val passSource = inputBuffer.duplicate()
+            passSource.limit(passSource.position() + alignedBytes)
+            passthrough.put(passSource)
+            passthrough.flip()
+            inputBuffer.position(inputBuffer.position() + alignedBytes)
+            outputBuffer = passthrough
             return
         }
         source.limit(source.position() + alignedBytes)
@@ -109,7 +119,15 @@ class DlnaPcmTapAudioProcessor(
 
     override fun queueEndOfStream() {
         ended = true
-        packets.offer(END_MARKER)
+        if (streamingEnabled) {
+            try {
+                while (!closed.get() && streamingEnabled &&
+                    !packets.offer(END_MARKER, 250, TimeUnit.MILLISECONDS)
+                ) { /* wait for the network reader to make room */ }
+            } catch (interrupted: InterruptedException) {
+                Thread.currentThread().interrupt()
+            }
+        }
     }
 
     override fun getOutput(): ByteBuffer {
