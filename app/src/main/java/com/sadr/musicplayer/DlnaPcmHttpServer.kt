@@ -21,8 +21,10 @@ import kotlin.concurrent.thread
  */
 @OptIn(UnstableApi::class)
 class DlnaPcmHttpServer(
-    private val tap: DlnaPcmTapAudioProcessor
+    private val tap: DlnaPcmTapAudioProcessor,
+    private val expectedDurationMs: Long
 ) : AutoCloseable {
+    @Volatile private var expectedPcmBytes: Long = -1L
     private val running = AtomicBoolean(false)
     @Volatile private var serverSocket: ServerSocket? = null
     @Volatile private var worker: Thread? = null
@@ -32,6 +34,13 @@ class DlnaPcmHttpServer(
         check(running.compareAndSet(false, true)) { "PCM server is already running" }
         try {
             val format = waitForFormat()
+            val estimatedBytes = if (expectedDurationMs > 0L) {
+                expectedDurationMs * format.sampleRate.toLong() *
+                    format.channelCount.toLong() * 2L / 1000L
+            } else -1L
+            expectedPcmBytes = estimatedBytes.takeIf {
+                it > 0L && it <= 0xFFFFFFFFL - 36L
+            } ?: -1L
             val address = findLocalIpv4()
                 ?: error("آدرس IPv4 شبکهٔ Wi-Fi پیدا نشد")
             val socket = ServerSocket().apply {
@@ -93,8 +102,12 @@ class DlnaPcmHttpServer(
             if (line.isEmpty()) break
         }
 
+        val knownLengthHeader = if (expectedPcmBytes >= 0L) {
+            "Content-Length: ${44L + expectedPcmBytes}\r\n"
+        } else ""
         val headers = "HTTP/1.1 200 OK\r\n" +
             "Content-Type: audio/wav\r\n" +
+            knownLengthHeader +
             "Connection: close\r\n" +
             "transferMode.dlna.org: Streaming\r\n" +
             "contentFeatures.dlna.org: DLNA.ORG_OP=00;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000\r\n\r\n"
@@ -103,29 +116,45 @@ class DlnaPcmHttpServer(
         output.flush()
         if (parts[0] == "HEAD") return false
 
-        output.write(wavHeader(format.sampleRate, format.channelCount))
+        output.write(wavHeader(format.sampleRate, format.channelCount, expectedPcmBytes))
         output.flush()
-        while (running.get()) {
+        var remaining = expectedPcmBytes
+        val silence = ByteArray(8192)
+        while (running.get() && (remaining < 0L || remaining > 0L)) {
             val packet = tap.takePacket(1500L)
             if (packet == null) {
-                if (tap.isStreamEnded()) break
+                if (tap.isStreamEnded()) {
+                    if (remaining > 0L) {
+                        val count = minOf(silence.size.toLong(), remaining).toInt()
+                        output.write(silence, 0, count)
+                        remaining -= count
+                        continue
+                    }
+                    break
+                }
                 continue
             }
             if (packet.isEmpty()) break
-            output.write(packet)
+            if (remaining >= 0L) {
+                val count = minOf(packet.size.toLong(), remaining).toInt()
+                if (count > 0) output.write(packet, 0, count)
+                remaining -= count
+            } else {
+                output.write(packet)
+            }
         }
         output.flush()
         return true
     }
 
-    private fun wavHeader(sampleRate: Int, channels: Int): ByteArray {
+    private fun wavHeader(sampleRate: Int, channels: Int, pcmBytes: Long): ByteArray {
         val bytesPerSample = 2
         val blockAlign = channels * bytesPerSample
         val byteRate = sampleRate * blockAlign
         return java.nio.ByteBuffer.allocate(44)
             .order(java.nio.ByteOrder.LITTLE_ENDIAN)
             .put("RIFF".toByteArray(Charsets.US_ASCII))
-            .putInt(-1)
+            .putInt(if (pcmBytes >= 0L) (pcmBytes + 36L).toInt() else -1)
             .put("WAVE".toByteArray(Charsets.US_ASCII))
             .put("fmt ".toByteArray(Charsets.US_ASCII))
             .putInt(16)
@@ -136,7 +165,7 @@ class DlnaPcmHttpServer(
             .putShort(blockAlign.toShort())
             .putShort(16)
             .put("data".toByteArray(Charsets.US_ASCII))
-            .putInt(-1)
+            .putInt(if (pcmBytes >= 0L) pcmBytes.toInt() else -1)
             .array()
     }
 
