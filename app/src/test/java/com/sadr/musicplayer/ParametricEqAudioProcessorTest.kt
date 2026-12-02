@@ -461,4 +461,68 @@ class ParametricEqAudioProcessorTest {
         assertEquals(12f, band.gainDb, 0.01f)
         assertEquals(0.1f, band.q, 0.001f)
     }
+
+    private fun measureToneGainDb(
+        processor: ParametricEqAudioProcessor,
+        frequencyHz: Double
+    ): Double {
+        val frameCount = 9_600
+        val input = ByteBuffer.allocateDirect(frameCount * 2 * 2)
+            .order(ByteOrder.nativeOrder())
+        val source = DoubleArray(frameCount)
+        repeat(frameCount) { frame ->
+            val sample = kotlin.math.sin(
+                2.0 * Math.PI * frequencyHz * frame / 48_000.0
+            ) * 5_000.0
+            val pcmSample = sample.toInt().toShort()
+            source[frame] = pcmSample.toDouble()
+            input.putShort(pcmSample)
+            input.putShort(pcmSample)
+        }
+        input.flip()
+
+        processor.queueInput(input)
+        val output = readSamples(processor.getOutput())
+        assertEquals(frameCount * 2, output.size)
+
+        // Ignore the initial filter settling and 20 ms coefficient crossfade.
+        val start = frameCount - 4_800
+        var inputEnergy = 0.0
+        var outputEnergy = 0.0
+        for (frame in start until frameCount) {
+            inputEnergy += source[frame] * source[frame]
+            val rendered = output[frame * 2].toDouble()
+            outputEnergy += rendered * rendered
+            assertEquals(
+                "Identical stereo input must remain identical after EQ",
+                output[frame * 2],
+                output[frame * 2 + 1]
+            )
+        }
+        val gain = kotlin.math.sqrt(outputEnergy / inputEnergy)
+        return 20.0 * kotlin.math.log10(gain)
+    }
+
+    @Test
+    fun parametricEqBoostsSelectedCenterFrequencyWithoutBoostingDistantBand() {
+        val processor = configuredProcessor()
+        processor.setBand(index = 32, frequencyHz = 1_000f, gainDb = 12f, q = 1f)
+
+        val centerGainDb = measureToneGainDb(processor, 1_000.0)
+        val distantGainDb = measureToneGainDb(processor, 8_000.0)
+
+        assertTrue("A +12 dB peaking band should measurably boost its center", centerGainDb in 10.5..13.0)
+        assertTrue("A distant frequency should remain close to unity gain", kotlin.math.abs(distantGainDb) < 1.0)
+    }
+
+    @Test
+    fun parametricEqCutsSelectedCenterFrequency() {
+        val processor = configuredProcessor()
+        processor.setBand(index = 32, frequencyHz = 1_000f, gainDb = -12f, q = 1f)
+
+        val centerGainDb = measureToneGainDb(processor, 1_000.0)
+
+        assertTrue("A -12 dB peaking band should measurably cut its center", centerGainDb in -13.0..-10.5)
+    }
+
 }
