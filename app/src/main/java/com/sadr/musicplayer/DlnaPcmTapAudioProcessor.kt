@@ -60,7 +60,20 @@ class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor {
         packets.clear()
     }
 
-    fun finishStream() { streamEnded = true }
+    fun finishStream() { finishNetworkStream() }
+
+    private fun finishNetworkStream() {
+        if (streamEnded) return
+        if (streamingEnabled && !closed.get()) {
+            val tail = resampler.finish()
+            if (tail.isNotEmpty() && !packets.offer(tail)) {
+                overflowed.set(true)
+                streamingEnabled = false
+                packets.clear()
+            }
+        }
+        streamEnded = true
+    }
     fun isStreamEnded(): Boolean = streamEnded && packets.isEmpty()
 
     override fun configure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
@@ -159,7 +172,7 @@ class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor {
 
     override fun queueEndOfStream() {
         ended = true
-        streamEnded = true
+        finishNetworkStream()
     }
 
     override fun getOutput(): ByteBuffer {
