@@ -111,7 +111,7 @@ class LocalMediaHttpServer(
         val input = BufferedInputStream(client.getInputStream())
         val requestLine = input.readLineAscii() ?: return
         val requestParts = requestLine.trim().split(Regex("\\s+"))
-        if (requestParts.size < 2) {
+        if (requestParts.size != 3 || requestParts[2] !in setOf("HTTP/1.0", "HTTP/1.1")) {
             writeError(client.getOutputStream(), 400, "Bad Request")
             return
         }
@@ -128,17 +128,25 @@ class LocalMediaHttpServer(
 
         var rangeHeader: String? = null
         var headerBytes = 0
+        var headersTerminated = false
         while (true) {
             val line = input.readLineAscii() ?: break
-            headerBytes += line.length
+            headerBytes += line.length + 2 // Include CRLF in the aggregate limit.
             if (headerBytes > 16384) {
                 writeError(client.getOutputStream(), 431, "Request Header Fields Too Large")
                 return
             }
-            if (line.isEmpty()) break
+            if (line.isEmpty()) {
+                headersTerminated = true
+                break
+            }
             if (line.startsWith("Range:", true)) {
                 rangeHeader = line.substringAfter(':').trim()
             }
+        }
+        if (!headersTerminated) {
+            writeError(client.getOutputStream(), 400, "Incomplete Request Headers")
+            return
         }
 
         val length = resourceLength
