@@ -38,7 +38,10 @@ class LocalMediaHttpServer(
 
     private val activeClients = ConcurrentHashMap.newKeySet<Socket>()
 
+    @Synchronized
     fun start(): String {
+        check(worker?.isAlive != true) { "Previous HTTP server worker is still stopping" }
+        if (worker?.isAlive == false) worker = null
         check(running.compareAndSet(false, true)) { "HTTP server is already running" }
         try {
             val descriptor = resolver.openAssetFileDescriptor(mediaUri, "r")
@@ -256,16 +259,27 @@ class LocalMediaHttpServer(
         return null
     }
 
+    @Synchronized
     override fun close() {
         running.set(false)
         runCatching { serverSocket?.close() }
         serverSocket = null
-        worker = null
         activeClients.forEach { client -> runCatching { client.close() } }
         activeClients.clear()
         clientExecutor?.shutdownNow()
         clientExecutor = null
         requestPath = ""
+
+        // Wait for the accept loop to exit before allowing an immediate restart.
+        // Otherwise an old worker could observe the new running=true flag and
+        // accidentally stop the newly created server after its socket closes.
+        val stoppingWorker = worker
+        if (stoppingWorker != null && stoppingWorker !== Thread.currentThread()) {
+            runCatching { stoppingWorker.join(1500L) }
+        }
+        if (worker === stoppingWorker && stoppingWorker?.isAlive != true) {
+            worker = null
+        }
     }
 }
 
