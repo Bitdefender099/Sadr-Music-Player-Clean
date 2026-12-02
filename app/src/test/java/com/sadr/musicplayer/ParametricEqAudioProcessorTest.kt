@@ -114,6 +114,28 @@ class ParametricEqAudioProcessorTest {
     }
 
     @Test
+    fun disabledDspStagesPreserveOriginalPcmBits() {
+        val processor = configuredProcessor().apply {
+            compressorEnabled = false
+            limiterEnabled = false
+            preampDb = 0f
+        }
+        val samples = listOf(
+            Short.MIN_VALUE, Short.MAX_VALUE, 0, 1, -1, 12_345, -23_456, 7
+        )
+        val input = ByteBuffer.allocateDirect(samples.size * 2)
+            .order(ByteOrder.nativeOrder())
+            .apply {
+                samples.forEach(::putShort)
+                flip()
+            }
+
+        processor.queueInput(input)
+
+        assertEquals(samples, readSamples(processor.getOutput()))
+    }
+
+    @Test
     fun bypassPreservesPcmSamples() {
         val processor = configuredProcessor()
         processor.enabled = false
