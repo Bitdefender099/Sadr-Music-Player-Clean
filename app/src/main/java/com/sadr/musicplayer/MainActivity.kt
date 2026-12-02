@@ -309,6 +309,9 @@ private fun SadrPlayer() {
     // every subsequent edit locally so settings survive app restarts.
     LaunchedEffect(uiLanguage) {
         if (selectedIndex < 0) selectedName = tx("هنوز آهنگی انتخاب نشده")
+        if (dlnaRenderers.isEmpty() && !dlnaSearching) {
+            dlnaStatus = tx("گیرنده‌ای جست‌وجو نشده")
+        }
     }
 
     LaunchedEffect(dspPreferences, dsp) {
@@ -1514,7 +1517,12 @@ private fun HeartLikeButton(
             )
         }
         Text(
-            text = if (language == "fa") { if (liked) "پسندیدم" else "لایک آهنگ" } else { if (liked) "Liked" else "Like track" },
+            text = when (language) {
+                "fa" -> if (liked) "پسندیدم" else "لایک آهنگ"
+                "ru" -> if (liked) "Нравится" else "Нравится трек"
+                "ar" -> if (liked) "أعجبني" else "إعجاب بالمقطع"
+                else -> if (liked) "Liked" else "Like track"
+            },
             color = if (liked) Color(0xFFFF8CB1) else Color(0xFFB9B2C9),
             fontSize = 12.sp,
             modifier = Modifier.clickable(enabled = enabled) {
