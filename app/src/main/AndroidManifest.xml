@@ -10,9 +10,6 @@
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <application
-        <meta-data
-            android:name="com.google.android.gms.cast.framework.OPTIONS_PROVIDER_CLASS_NAME"
-            android:value="com.sadr.musicplayer.NovaCastOptionsProvider" />
         android:usesCleartextTraffic="true"
         android:allowBackup="true"
         android:label="@string/app_name"
@@ -20,13 +17,11 @@
         android:roundIcon="@mipmap/ic_launcher"
         android:theme="@android:style/Theme.Material.NoActionBar"
         android:supportsRtl="true">
-        <service
-            android:name=".NovaPlaybackService"
-            android:exported="true"
+        <meta-data android:name="com.google.android.gms.cast.framework.OPTIONS_PROVIDER_CLASS_NAME"
+            android:value="com.sadr.musicplayer.NovaCastOptionsProvider" />
+        <service android:name=".NovaPlaybackService" android:exported="true"
             android:foregroundServiceType="mediaPlayback">
-            <intent-filter>
-                <action android:name="androidx.media3.session.MediaSessionService" />
-            </intent-filter>
+            <intent-filter><action android:name="androidx.media3.session.MediaSessionService" /></intent-filter>
         </service>
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
