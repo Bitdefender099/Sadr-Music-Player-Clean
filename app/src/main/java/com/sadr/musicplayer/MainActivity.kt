@@ -49,6 +49,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -1023,8 +1024,11 @@ private fun DspParameterControl(
     onSliderValue: ((Float) -> Unit)? = null
 ) {
     var typedValue by remember { mutableStateOf(String.format(java.util.Locale.US, "%.${decimals}f", value)) }
-    LaunchedEffect(value) {
-        typedValue = String.format(java.util.Locale.US, "%.${decimals}f", value)
+    var isTyping by remember { mutableStateOf(false) }
+    LaunchedEffect(value, isTyping) {
+        if (!isTyping) {
+            typedValue = String.format(java.util.Locale.US, "%.${decimals}f", value)
+        }
     }
     Column(
         modifier = Modifier
@@ -1044,10 +1048,16 @@ private fun DspParameterControl(
                 OutlinedTextField(
                     value = typedValue,
                     onValueChange = { text ->
+                        isTyping = true
                         typedValue = text
                         text.toFloatOrNull()?.takeIf { it.isFinite() && it in valueRange }?.let(onValueChange)
                     },
-                    modifier = Modifier.width(104.dp),
+                    modifier = Modifier.width(104.dp).onFocusChanged { focus ->
+                        if (!focus.isFocused && isTyping) {
+                            isTyping = false
+                            typedValue = String.format(java.util.Locale.US, "%.${decimals}f", value)
+                        }
+                    },
                     enabled = enabled,
                     singleLine = true,
                     textStyle = androidx.compose.ui.text.TextStyle(
