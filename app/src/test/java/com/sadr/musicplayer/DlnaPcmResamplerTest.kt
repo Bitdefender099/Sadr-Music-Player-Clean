@@ -302,19 +302,14 @@ class DlnaPcmResamplerTest {
     @Test
     fun clipsFiniteInputSamplesToNormalizedPcmRange() {
         val input = FloatArray(256 * 2) { index ->
-            when (index % 4) {
-                0 -> 1.5f
-                1 -> -1.5f
-                2 -> 0.25f
-                else -> -0.25f
-            }
+            if (index % 2 == 0) 1.5f else -1.5f
         }
         val resampler = DlnaPcmResampler()
         val pcm = resampler.process(input, 48_000) + resampler.finish()
         val samples = ByteBuffer.wrap(pcm).order(ByteOrder.LITTLE_ENDIAN)
-        while (samples.remaining() >= 2) {
-            val value = samples.short.toInt()
-            assertTrue("PCM16 output must remain in the signed 16-bit range", value in -32_768..32_767)
+        while (samples.remaining() >= 4) {
+            assertEquals("Positive over-range input must saturate to PCM16 maximum", 32_767, samples.short.toInt())
+            assertEquals("Negative over-range input must saturate to PCM16 minimum", -32_768, samples.short.toInt())
         }
     }
 
