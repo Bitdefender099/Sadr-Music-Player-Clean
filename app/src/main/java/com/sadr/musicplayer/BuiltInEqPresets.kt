@@ -10,7 +10,18 @@ data class EqPreset(
     val description: String,
     val anchorsDb: List<Pair<Float, Float>>
 ) {
+    init {
+        require(anchorsDb.size >= 2) { "An EQ preset needs at least two frequency anchors" }
+        require(anchorsDb.all { (frequency, gain) -> frequency.isFinite() && frequency > 0f && gain.isFinite() }) {
+            "EQ preset anchors must contain finite positive frequencies and finite gains"
+        }
+        require(anchorsDb.zipWithNext().all { (left, right) -> left.first < right.first }) {
+            "EQ preset anchor frequencies must be strictly increasing"
+        }
+    }
+
     fun gainAt(frequencyHz: Float): Float {
+        if (!frequencyHz.isFinite()) return 0f
         val f = frequencyHz.coerceAtLeast(20f)
         if (f <= anchorsDb.first().first) return anchorsDb.first().second
         if (f >= anchorsDb.last().first) return anchorsDb.last().second
