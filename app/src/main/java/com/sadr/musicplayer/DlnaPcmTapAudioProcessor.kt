@@ -10,19 +10,17 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Pass-through tap placed after the app DSP in the Media3 audio processor chain.
- * The queue is bounded and applies back-pressure instead of silently dropping
- * audio. Samples are converted to interleaved signed 16-bit little-endian PCM
- * for the network renderer.
+ * Post-DSP PCM tap. The local playback audio thread never waits for a network
+ * receiver. If the bounded queue fills, the remote stream is failed and local
+ * playback continues without interruption.
  */
 @UnstableApi
-class DlnaPcmTapAudioProcessor(
-    queueCapacity: Int = 192
-) : AudioProcessor {
+class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor {
     data class PcmFormat(val sampleRate: Int, val channelCount: Int)
 
     private val packets = ArrayBlockingQueue<ByteArray>(queueCapacity)
     private val closed = AtomicBoolean(false)
+    private val overflowed = AtomicBoolean(false)
     @Volatile private var format: PcmFormat? = null
     @Volatile var streamingEnabled: Boolean = false
     private var inputFormat = AudioProcessor.AudioFormat.NOT_SET
@@ -31,27 +29,22 @@ class DlnaPcmTapAudioProcessor(
     @Volatile private var ended = false
 
     fun currentFormat(): PcmFormat? = format
-
-    fun takePacket(timeoutMs: Long = 1500L): ByteArray? =
-        packets.poll(timeoutMs, TimeUnit.MILLISECONDS)
+    fun takePacket(timeoutMs: Long = 1500L): ByteArray? = packets.poll(timeoutMs, TimeUnit.MILLISECONDS)
+    fun hasOverflowed(): Boolean = overflowed.get()
 
     fun clearStream() {
         packets.clear()
+        overflowed.set(false)
         ended = false
     }
 
-    fun finishStream() {
-        ended = true
-    }
-
+    fun finishStream() { ended = true }
     fun isStreamEnded(): Boolean = ended && packets.isEmpty()
 
     override fun configure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
         if (inputAudioFormat.encoding != C.ENCODING_PCM_16BIT &&
             inputAudioFormat.encoding != C.ENCODING_PCM_FLOAT
-        ) {
-            throw AudioProcessor.UnhandledAudioFormatException(inputAudioFormat)
-        }
+        ) throw AudioProcessor.UnhandledAudioFormatException(inputAudioFormat)
         require(inputAudioFormat.sampleRate > 0)
         require(inputAudioFormat.channelCount > 0)
         inputFormat = inputAudioFormat
@@ -73,50 +66,44 @@ class DlnaPcmTapAudioProcessor(
             return
         }
         if (!streamingEnabled) {
-            val passthrough = ByteBuffer.allocateDirect(alignedBytes).order(ByteOrder.nativeOrder())
-            val passSource = inputBuffer.duplicate()
-            passSource.limit(passSource.position() + alignedBytes)
-            passthrough.put(passSource)
-            passthrough.flip()
-            inputBuffer.position(inputBuffer.position() + alignedBytes)
-            outputBuffer = passthrough
+            outputBuffer = copyForPlayback(inputBuffer, alignedBytes)
             return
         }
+
         source.limit(source.position() + alignedBytes)
         val pcm16 = ByteArray((alignedBytes / bytesPerSample) * 2)
-        val out = ByteBuffer.wrap(pcm16).order(ByteOrder.LITTLE_ENDIAN)
+        val networkOutput = ByteBuffer.wrap(pcm16).order(ByteOrder.LITTLE_ENDIAN)
         if (inputFormat.encoding == C.ENCODING_PCM_16BIT) {
             source.order(ByteOrder.LITTLE_ENDIAN)
-            while (source.remaining() >= 2) out.putShort(source.short)
+            while (source.remaining() >= 2) networkOutput.putShort(source.short)
         } else {
             while (source.remaining() >= 4) {
                 val sample = source.float.coerceIn(-1f, 0.9999695f)
-                out.putShort((sample * 32768f).toInt().toShort())
-            }
-        }
-        if (streamingEnabled) {
-            try {
-                // Bounded back-pressure: do not discard audio when the receiver is slow.
-                while (!closed.get() && streamingEnabled) {
-                    if (packets.offer(pcm16, 250, TimeUnit.MILLISECONDS)) break
-                }
-            } catch (interrupted: InterruptedException) {
-                Thread.currentThread().interrupt()
+                networkOutput.putShort((sample * 32768f).toInt().toShort())
             }
         }
 
-        val passthrough = ByteBuffer.allocateDirect(alignedBytes).order(ByteOrder.nativeOrder())
+        // offer() is non-blocking: never wait for the DLNA socket consumer here.
+        if (!closed.get() && streamingEnabled && !packets.offer(pcm16)) {
+            overflowed.set(true)
+            streamingEnabled = false
+            ended = true
+            packets.clear()
+        }
+        outputBuffer = copyForPlayback(inputBuffer, alignedBytes)
+    }
+
+    private fun copyForPlayback(inputBuffer: ByteBuffer, byteCount: Int): ByteBuffer {
+        val passthrough = ByteBuffer.allocateDirect(byteCount).order(ByteOrder.nativeOrder())
         val passSource = inputBuffer.duplicate()
-        passSource.limit(passSource.position() + alignedBytes)
+        passSource.limit(passSource.position() + byteCount)
         passthrough.put(passSource)
         passthrough.flip()
-        inputBuffer.position(inputBuffer.position() + alignedBytes)
-        outputBuffer = passthrough
+        inputBuffer.position(inputBuffer.position() + byteCount)
+        return passthrough
     }
 
-    override fun queueEndOfStream() {
-        ended = true
-    }
+    override fun queueEndOfStream() { ended = true }
 
     override fun getOutput(): ByteBuffer {
         val result = outputBuffer
@@ -130,6 +117,7 @@ class DlnaPcmTapAudioProcessor(
         outputBuffer = AudioProcessor.EMPTY_BUFFER
         ended = false
         packets.clear()
+        overflowed.set(false)
     }
 
     override fun reset() {
@@ -141,7 +129,7 @@ class DlnaPcmTapAudioProcessor(
 
     fun close() {
         closed.set(true)
+        streamingEnabled = false
         packets.clear()
     }
-
 }
