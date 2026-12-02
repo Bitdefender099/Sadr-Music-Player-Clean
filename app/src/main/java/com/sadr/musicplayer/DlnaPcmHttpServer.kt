@@ -15,9 +15,9 @@ import kotlin.concurrent.thread
 /**
  * Streams the already-processed PCM tap as a live WAV response.
  *
- * The WAV data and RIFF lengths use the streaming sentinel 0xFFFFFFFF because
- * the byte count is not known until playback ends. Renderer compatibility with
- * this live-WAV convention must be verified on the target device.
+ * When the selected track duration is known, the server advertises exact WAV
+ * and HTTP lengths. Unknown-duration streams fall back to the 0xFFFFFFFF
+ * streaming sentinel, whose renderer compatibility must be verified.
  */
 @OptIn(UnstableApi::class)
 class DlnaPcmHttpServer(
