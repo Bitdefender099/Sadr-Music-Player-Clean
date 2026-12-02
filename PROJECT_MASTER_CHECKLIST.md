@@ -199,3 +199,11 @@ Never mark hardware-dependent playback, audio quality, codec negotiation, or rec
 - [ ] Verify CI compilation and JVM tests for resampler implementation commit `323cbec50f92f276b5c4e7bbe53e8361f024dbf2`, test commit `d6966991e8c6da5d43265d1eaf5c6f5e5dbab4be` and cutoff correction commit `b467a13b880c44ab5ca0504454faa90b4482d156`.
 - [ ] Measure CPU, allocation rate, startup latency and long-track stability on Galaxy S20 FE.
 - [ ] Verify actual 48 kHz stereo output, audible DSP effect, and no artifacts on Sony BDV-E880.
+
+
+## FIR stream transition hardening (2026-12-02)
+- [x] Flush the previous FIR tail before changing decoder sample rate within the same fixed-format DLNA WAV stream.
+- [x] Preserve the fixed 48 kHz stereo PCM16 output format across source-rate transitions.
+- [x] Adapt tap tests to FIR startup latency instead of assuming two-frame input immediately creates a network packet.
+- [x] Add/retain regression coverage for queue overflow, local playback continuity, stop/restart, EOS tail delivery and 44.1-to-48 kHz transitions.
+- [ ] Verify latest CI run for test correction commit `592e4cfda4e80fe706cc4f6e29b49a83ebd002ae`; prior run `0bbc707b3f97bb7f98be12e09754f6578103c82f` still failed only because the EOS test had not consumed the local Media3 output buffer.
