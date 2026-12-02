@@ -14,9 +14,9 @@ This is the canonical project backlog. Keep it updated in every development phas
 Never mark hardware-dependent playback, audio quality, codec negotiation, or receiver compatibility as verified without testing on the actual route/device. Keep code, compile, automated-test, and physical-device status separate.
 
 ## 1. Build, project hygiene and release
-- [ ] Run Gradle Kotlin compilation and all unit tests on current main.
+- [x] Run Gradle Kotlin compilation and unit tests on current main; passed on commit `29ae0eda266638c1eaf9ee6c5f220c57d6076454` (GitHub Actions run [46926487375](https://github.com/Bitdefender099/Sadr-Music-Player-Clean/actions/runs/46926487375)).
 - [ ] Resolve every compile warning/error and test failure.
-- [~] Add compile/unit-test CI workflow with manual dispatch and push/PR triggers; it does not assemble or upload APKs (first run still pending).
+- [x] Add compile/unit-test CI workflow with manual dispatch and push/PR triggers; latest run passed and does not assemble or upload APKs.
 - [ ] Keep APK build workflow manual-only; do not create intermediate APKs during development.
 - [ ] Verify app versioning, signing/release configuration, min/target SDK and permissions.
 - [ ] Verify clean install, upgrade install, app data migration and uninstall/reinstall behavior.
@@ -71,7 +71,7 @@ Never mark hardware-dependent playback, audio quality, codec negotiation, or rec
 - [~] Discover DLNA/UPnP renderers.
 - [~] Experimental post-DSP PCM tap and local WAV-over-HTTP stream.
 - [ ] Validate processor order: decoder -> DSP -> PCM tap -> network stream.
-- [~] Replace blocking DLNA PCM queue writes with non-blocking offers; overflow now fails the remote stream while preserving local PCM, with a regression test added (test run pending).
+- [x] Replace blocking DLNA PCM queue writes with non-blocking offers; CI regression test passed, confirming local PCM remains available on overflow. Physical disconnect/reconnect tests remain pending.
 - [ ] Add cancellation, client disconnect detection, stream timeout and reliable phone-volume restoration.
 - [ ] Add explicit negotiated/output format selection, beginning with 16-bit stereo 48 kHz for Sony BDV-E880 testing.
 - [ ] Implement high-quality resampling to selected DLNA output format before PCM tap.
@@ -152,10 +152,10 @@ Never mark hardware-dependent playback, audio quality, codec negotiation, or rec
 - [ ] Record Android version, app commit, device firmware, route, format and test result for every test.
 
 ## Current known release blockers
-1. Latest CI run failed at AAR metadata validation: Cast 23.0.0 pulled MediaRouter 1.9.0-beta01 / AndroidX Core 1.17.0, incompatible with AGP 8.6.1 and compileSdk 35. Dependencies were pinned back to Cast 22.3.1 + MediaRouter 1.8.1; rerun is pending.
-2. No physical-device validation of MediaSessionService.
+1. CI now passes Kotlin compilation and JVM unit tests on commit `29ae0eda266638c1eaf9ee6c5f220c57d6076454` using AGP 8.10.1, Kotlin 2.2.0 and Gradle 8.11.1. The earlier Cast metadata/toolchain failures are resolved.
+2. Activity now observes the MediaSessionService lifecycle through a StateFlow registry and releases MediaController on stop; CI passes, but process recreation and real-device lifecycle still need testing.
 3. No verified proof that DSP is audible over Sony DLNA.
-4. DLNA backpressure code has been changed to fail the remote stream without blocking local audio; CI regression test and socket/disconnect device tests remain pending.
+4. DLNA backpressure regression test passes in CI; socket-level timeout and physical Sony disconnect/reconnect tests remain pending.
 5. Chromecast route discovery/picker and Wi-Fi Direct peer discovery are now in code but not compiled or device-tested; Cast media transfer and Wi-Fi Direct audio transport remain unimplemented.
 6. Bluetooth metadata is preliminary; active codec/negotiated format reporting is not complete.
 7. No final release APK; do not build until blockers are resolved and the project is near release.
