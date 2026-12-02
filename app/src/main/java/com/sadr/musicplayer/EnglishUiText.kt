@@ -119,8 +119,7 @@ internal val englishUiText: Map<String, String> = mapOf(
     "خاموش" to "Off",
     "برای جست‌وجوی جلد، نام آلبوم و هنرمند به MusicBrainz فرستاده می‌شود؛ جست‌وجوی آنلاین اختیاری است." to "Embedded covers are always preferred. Online lookup is optional.",
     "شناسایی آنلاین هنرمند" to "Online artist matching",
-    "عنوان آهنگ یا نام فایل فقط برای تطبیق به MusicBrainz ارسال می‌شود." to "Only the track title or file name is sent to MusicBrainz for a possible artist match."
-,
+    "عنوان آهنگ یا نام فایل فقط برای تطبیق به MusicBrainz ارسال می‌شود." to "Only the track title or file name is sent to MusicBrainz for a possible artist match.",
     "ابتدا یک آهنگ انتخاب کن" to "Select a track first",
     "ابتدا Chromecast را از فهرست دستگاه‌ها متصل کن" to "Connect a Chromecast receiver first",
     "نوع فایل برای ارسال به Chromecast مشخص نیست" to "The file type is unknown; cannot send it to Chromecast",
