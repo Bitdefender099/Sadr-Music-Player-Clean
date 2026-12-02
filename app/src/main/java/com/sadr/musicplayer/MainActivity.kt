@@ -354,12 +354,11 @@ private fun SadrPlayer() {
     }
     LaunchedEffect(selectedIndex, songs, onlineArtistMatchingEnabled) {
         val track = songs.getOrNull(selectedIndex) ?: return@LaunchedEffect
-        if (!onlineArtistMatchingEnabled) return@LaunchedEffect
         val uriKey = track.uri.toString()
         val cachedArtist = artistIdentityPreferences.getString(uriKey, null)
         if (!cachedArtist.isNullOrBlank()) {
             artistOverrides = artistOverrides + (uriKey to cachedArtist)
-        } else {
+        } else if (onlineArtistMatchingEnabled) {
             val matchedArtist = AlbumArtRepository.lookupArtist(track.title, track.name)
             if (!matchedArtist.isNullOrBlank()) {
                 artistIdentityPreferences.edit().putString(uriKey, matchedArtist).apply()
