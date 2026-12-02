@@ -96,8 +96,14 @@ class DlnaPcmHttpServer(
 
         val output = client.getOutputStream()
         if (parts[0] == "HEAD") {
+            val probeFormat = waitForFormat()
+            expectedPcmBytes = estimatePcmBytes(probeFormat)
+            val probeLength = if (expectedPcmBytes >= 0L) {
+                "Content-Length: ${44L + expectedPcmBytes}\r\n"
+            } else ""
             val probeHeaders = "HTTP/1.1 200 OK\r\n" +
                 "Content-Type: audio/wav\r\n" +
+                probeLength +
                 "Connection: close\r\n\r\n"
             output.write(probeHeaders.toByteArray(Charsets.US_ASCII))
             output.flush()
@@ -108,13 +114,7 @@ class DlnaPcmHttpServer(
         // the format here so a different selected track cannot inherit the
         // previous track's sample rate in its WAV header.
         val format = waitForFormat()
-        val estimatedBytes = if (expectedDurationMs > 0L) {
-            expectedDurationMs * format.sampleRate.toLong() *
-                format.channelCount.toLong() * 2L / 1000L
-        } else -1L
-        expectedPcmBytes = estimatedBytes.takeIf {
-            it > 0L && it <= 0xFFFFFFFFL - 36L
-        } ?: -1L
+        expectedPcmBytes = estimatePcmBytes(format)
         val knownLengthHeader = if (expectedPcmBytes >= 0L) {
             "Content-Length: ${44L + expectedPcmBytes}\r\n"
         } else ""
@@ -156,6 +156,13 @@ class DlnaPcmHttpServer(
         }
         output.flush()
         return true
+    }
+
+    private fun estimatePcmBytes(format: DlnaPcmTapAudioProcessor.PcmFormat): Long {
+        if (expectedDurationMs <= 0L) return -1L
+        val estimated = expectedDurationMs * format.sampleRate.toLong() *
+            format.channelCount.toLong() * 2L / 1000L
+        return estimated.takeIf { it > 0L && it <= 0xFFFFFFFFL - 36L } ?: -1L
     }
 
     private fun wavHeader(sampleRate: Int, channels: Int, pcmBytes: Long): ByteArray {
