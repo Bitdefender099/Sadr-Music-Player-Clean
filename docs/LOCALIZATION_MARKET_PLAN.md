@@ -85,3 +85,8 @@ This is an initial implementation, not the final localization architecture:
 - Screenshot QA is still required for RTL alignment, mixed Latin technical terms, long translated labels and font coverage.
 
 The next localization engineering step is to migrate the dictionaries to Android resource bundles and use Android's per-app locale APIs where appropriate, while retaining the English-first default and in-app language choice.
+
+
+## Optional album artwork lookup
+
+Nova AI now displays embedded artwork from the selected audio file. If the user explicitly enables **Online album artwork**, and only when no embedded cover is available, the app may query MusicBrainz and Cover Art Archive. Results are cached locally. The setting is off by default; disabling it prevents future online lookup. Track audio is never uploaded for this artwork lookup.
