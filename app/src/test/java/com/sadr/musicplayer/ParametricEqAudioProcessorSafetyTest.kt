@@ -88,6 +88,25 @@ class ParametricEqAudioProcessorSafetyTest {
         assertTrue(validOutput.float.isFinite())
     }
 
+
+    @Test
+    fun disabledDspStillSilencesNonFiniteFloatSamplesAndPreservesFiniteSamples() {
+        val processor = ParametricEqAudioProcessor()
+        processor.enabled = false
+        processor.configure(AudioProcessor.AudioFormat(48_000, 2, C.ENCODING_PCM_FLOAT))
+
+        val input = ByteBuffer.allocateDirect(16).order(ByteOrder.nativeOrder())
+        input.putFloat(Float.NaN).putFloat(0.375f)
+            .putFloat(Float.NEGATIVE_INFINITY).putFloat(-0.625f).flip()
+
+        processor.queueInput(input)
+        val output = processor.output
+        assertEquals(0f, output.float, 0f)
+        assertEquals(0.375f, output.float, 0f)
+        assertEquals(0f, output.float, 0f)
+        assertEquals(-0.625f, output.float, 0f)
+    }
+
     @Test
     fun nonFiniteBulkGainValuesAreReplacedWithFlatGain() {
         val processor = ParametricEqAudioProcessor()
