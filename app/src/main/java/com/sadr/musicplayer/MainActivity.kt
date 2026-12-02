@@ -1540,6 +1540,7 @@ private fun SadrPlayer(
                                                     dlnaPcmTap.streamingEnabled = false
                                                     dlnaPcmTap.clearStream()
                                                     dlnaPlaybackActive = false
+                                                    dlnaStreaming = false
                                                     dlnaHttpServer = null
                                                     player.volume = volumeBeforeDlna
                                                     dlnaStatus = tx("پخش آهنگ در گیرنده به پایان رسید")
@@ -1553,9 +1554,12 @@ private fun SadrPlayer(
                                                     dlnaPcmTap.streamingEnabled = false
                                                     dlnaPcmTap.clearStream()
                                                     dlnaPlaybackActive = false
+                                                    dlnaStreaming = false
                                                     dlnaHttpServer = null
                                                     player.volume = volumeBeforeDlna
                                                     dlnaStatus = tx("ارتباط گیرنده قطع شد؛ پخش محلی بازیابی شد")
+                                                    // Tell the renderer to release a URI whose HTTP stream failed.
+                                                    runCatching { DlnaDiscovery.stop(renderer) }
                                                 }
                                             }
                                         )
