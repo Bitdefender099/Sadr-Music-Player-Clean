@@ -1,5 +1,11 @@
 name: Verify Android Code
 
+# Keep only the newest verification run for a branch; rapid commits should not
+# leave a long queue of obsolete builds consuming Actions minutes.
+concurrency:
+  group: verify-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     branches: [ main ]
