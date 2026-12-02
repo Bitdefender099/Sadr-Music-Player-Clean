@@ -15,11 +15,17 @@ The distinction is:
 
 ## Current implementation audit (2026-12-02)
 
-The current local ExoPlayer path creates a `ParametricEqAudioProcessor` and installs it through `DefaultAudioSink.Builder.setAudioProcessors(arrayOf(dsp))`. Therefore local Android playback can use this processor.
+The local ExoPlayer audio sink installs the processors in this order:
 
-The current DLNA path is different: `MainActivity.kt` creates `LocalMediaHttpServer(resolver, track.uri)`, obtains a URL, and passes that URL to `DlnaDiscovery.setAvTransportUri(...)`. `LocalMediaHttpServer` reads the original `ContentResolver` URI. This serves the source file unchanged. The local ExoPlayer AudioSink is not in this DLNA data path. Consequently, local DSP settings do not currently affect DLNA audio.
+`ParametricEqAudioProcessor -> DlnaPcmTapAudioProcessor`
 
-Do not describe DLNA DSP as implemented until this data path has actually been replaced and verified.
+The tap therefore receives PCM after the current shared DSP stage. It accepts PCM 16-bit and float, converts the network copy to interleaved signed 16-bit little-endian PCM, and places bounded packets in a queue. The original PCM continues to the Android audio sink for local/Bluetooth output.
+
+For processed DLNA, MainActivity starts the local ExoPlayer decoder at the selected track and position, enables the tap, mutes the local player output to prevent double playback, and exposes the tapped PCM through `DlnaPcmHttpServer` as a live WAV stream. The WAV response uses connection-close framing and a streaming-size sentinel because the exact decoded PCM byte count is not known in advance. The renderer receives this generated WAV URL, not the original source URI.
+
+The server handles HEAD capability probes separately from GET streaming. If the renderer disconnects or the PCM stream cannot start, the tap is disabled, its queue is cleared, and local phone playback volume is restored. This prevents a disconnected receiver from leaving the ExoPlayer audio thread blocked indefinitely.
+
+**Implementation status:** the decoded -> DSP -> PCM tap -> WAV HTTP path exists in code. It is not yet validated on the Sony BDV-E880. Do not describe it as physically tested or production-compatible until the acceptance tests below pass.
 
 ## Required DLNA processing architecture
 
@@ -69,4 +75,10 @@ Do not describe DLNA DSP as implemented until this data path has actually been r
 
 ## Honest release status
 
-As of this audit, local playback has an ExoPlayer AudioProcessor path, but DLNA serves the original source URI. The DLNA processed-audio pipeline described above is a required implementation task and is **not yet implemented or verified**. Do not claim otherwise in release notes or the UI.
+- Local playback has an ExoPlayer DSP AudioProcessor path.
+- Processed DLNA is implemented in code using a PCM tap and live WAV HTTP server; it is **not yet physically verified** on the Sony BDV-E880.
+- The current tap preserves the decoder's sample rate. It does not yet guarantee conversion to 48 kHz, so high-rate source files may still be incompatible with the receiver.
+- Live WAV sentinel handling, HTTP connection-close behavior, HEAD probing and disconnect cleanup need real-device validation.
+- DLNA seek/restart behavior, mid-track DSP changes, background playback, and network interruption recovery require further acceptance testing.
+- A successful UPnP Play response is not evidence that the receiver rendered the expected processed audio.
+
