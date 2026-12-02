@@ -176,20 +176,62 @@ private fun SadrPlayer() {
     var languageMenuExpanded by remember { mutableStateOf(false) }
     fun tx(persian: String): String {
         if (uiLanguage == "fa") return persian
-        englishUiText[persian]?.let { return it }
-        return when {
-            persian.startsWith("خطا در پخش: ") -> "Playback error: " + persian.removePrefix("خطا در پخش: ")
-            persian.startsWith("ادامهٔ خودکار DLNA ناموفق بود: ") -> "DLNA auto-resume failed: " + persian.substringAfter(": ")
-            persian.startsWith("مکث گیرنده ناموفق بود: ") -> "Could not pause renderer: " + persian.substringAfter(": ")
-            persian.startsWith("ادامهٔ پخش گیرنده ناموفق بود: ") -> "Could not resume renderer: " + persian.substringAfter(": ")
-            persian.startsWith("خطای جست‌وجو: ") -> "Search error: " + persian.substringAfter(": ")
-            persian.startsWith("خطای پخش پردازش‌شده DLNA: ") -> "Processed DLNA playback error: " + persian.substringAfter(": ")
-            persian.startsWith("صدای پردازش‌شده برای ") -> "Processed audio sent to " + persian.removePrefix("صدای پردازش‌شده برای ").substringBefore(" ارسال شد") + ". Live WAV compatibility still needs to be verified on the renderer."
-            persian.startsWith("راهنمای ") -> persian.removePrefix("راهنمای ") + " Guide"
-            persian.matches(Regex("\\d+ آهنگ در کتابخانه")) -> persian.substringBefore(" آهنگ") + " tracks in library"
-            persian.matches(Regex("\\d+ گیرنده پیدا شد")) -> persian.substringBefore(" گیرنده") + " renderers found"
-            else -> persian
+        val direct = when (uiLanguage) {
+            "ru" -> russianUiText[persian]
+            "ar" -> arabicUiText[persian]
+            else -> englishUiText[persian]
+        } ?: englishUiText[persian]
+        if (direct != null) return direct
+        val detail = persian.substringAfter(": ", "")
+        return when (uiLanguage) {
+            "ru" -> when {
+                persian.startsWith("خطا در پخش: ") -> "Ошибка воспроизведения: " + detail
+                persian.startsWith("ادامهٔ خودکار DLNA ناموفق بود: ") -> "Не удалось возобновить DLNA: " + detail
+                persian.startsWith("مکث گیرنده ناموفق بود: ") -> "Не удалось приостановить устройство: " + detail
+                persian.startsWith("ادامهٔ پخش گیرنده ناموفق بود: ") -> "Не удалось продолжить воспроизведение: " + detail
+                persian.startsWith("خطای جست‌وجو: ") -> "Ошибка поиска: " + detail
+                persian.startsWith("خطای پخش پردازش‌شده DLNA: ") -> "Ошибка обработанного воспроизведения DLNA: " + detail
+                persian.startsWith("صدای پردازش‌شده برای ") -> "Обработанный звук передан на " + persian.removePrefix("صدای پردازش‌شده برای ").substringBefore(" ارسال شد") + ". Совместимость с потоковым WAV требует проверки."
+                persian.startsWith("راهنمای ") -> "Справка: " + persian.removePrefix("راهنمای ")
+                persian.matches(Regex("\\d+ آهنگ در کتابخانه")) -> "Треков в библиотеке: " + persian.substringBefore(" ")
+                persian.matches(Regex("\\d+ گیرنده پیدا شد")) -> "Найдено устройств: " + persian.substringBefore(" ")
+                else -> persian
+            }
+            "ar" -> when {
+                persian.startsWith("خطا در پخش: ") -> "خطأ في التشغيل: " + detail
+                persian.startsWith("ادامهٔ خودکار DLNA ناموفق بود: ") -> "تعذرت متابعة DLNA: " + detail
+                persian.startsWith("مکث گیرنده ناموفق بود: ") -> "تعذر إيقاف جهاز الاستقبال مؤقتًا: " + detail
+                persian.startsWith("ادامهٔ پخش گیرنده ناموفق بود: ") -> "تعذرت متابعة التشغيل: " + detail
+                persian.startsWith("خطای جست‌وجو: ") -> "خطأ في البحث: " + detail
+                persian.startsWith("خطای پخش پردازش‌شده DLNA: ") -> "خطأ في تشغيل DLNA المعالج: " + detail
+                persian.startsWith("صدای پردازش‌شده برای ") -> "تم إرسال الصوت المعالج إلى " + persian.removePrefix("صدای پردازش‌شده برای ").substringBefore(" ارسال شد") + ". يجب التحقق من توافق WAV المباشر."
+                persian.startsWith("راهنمای ") -> "دليل: " + persian.removePrefix("راهنمای ")
+                persian.matches(Regex("\\d+ آهنگ در کتابخانه")) -> "عدد المقاطع في المكتبة: " + persian.substringBefore(" ")
+                persian.matches(Regex("\\d+ گیرنده پیدا شد")) -> "الأجهزة التي تم العثور عليها: " + persian.substringBefore(" ")
+                else -> persian
+            }
+            else -> when {
+                persian.startsWith("خطا در پخش: ") -> "Playback error: " + detail
+                persian.startsWith("ادامهٔ خودکار DLNA ناموفق بود: ") -> "DLNA auto-resume failed: " + detail
+                persian.startsWith("مکث گیرنده ناموفق بود: ") -> "Could not pause renderer: " + detail
+                persian.startsWith("ادامهٔ پخش گیرنده ناموفق بود: ") -> "Could not resume renderer: " + detail
+                persian.startsWith("خطای جست‌وجو: ") -> "Search error: " + detail
+                persian.startsWith("خطای پخش پردازش‌شده DLNA: ") -> "Processed DLNA playback error: " + detail
+                persian.startsWith("صدای پردازش‌شده برای ") -> "Processed audio sent to " + persian.removePrefix("صدای پردازش‌شده برای ").substringBefore(" ارسال شد") + ". Live WAV compatibility still needs to be verified on the renderer."
+                persian.startsWith("راهنمای ") -> persian.removePrefix("راهنمای ") + " Guide"
+                persian.matches(Regex("\\d+ آهنگ در کتابخانه")) -> persian.substringBefore(" آهنگ") + " tracks in library"
+                persian.matches(Regex("\\d+ گیرنده پیدا شد")) -> persian.substringBefore(" گیرنده") + " renderers found"
+                else -> persian
+            }
         }
+    }
+    fun presetTitle(id: String, fallback: String): String {
+        val titles = when (uiLanguage) {
+            "ru" -> mapOf("flat" to "Плоский / нейтральный", "rock" to "Рок", "pop" to "Поп", "jazz" to "Джаз", "classical" to "Классика", "hip_hop" to "Хип-хоп", "electronic" to "Электронная музыка", "acoustic" to "Акустика", "vocal" to "Вокал / подкаст", "bass_boost" to "Усиление баса", "treble_clarity" to "Чёткость высоких частот", "soft" to "Мягкое звучание")
+            "ar" -> mapOf("flat" to "مسطح / محايد", "rock" to "روك", "pop" to "بوب", "jazz" to "جاز", "classical" to "كلاسيكي", "hip_hop" to "هيب هوب", "electronic" to "موسيقى إلكترونية", "acoustic" to "أكوستيك", "vocal" to "غناء / بودكاست", "bass_boost" to "تعزيز الجهير", "treble_clarity" to "وضوح الترددات العالية", "soft" to "صوت ناعم")
+            else -> emptyMap()
+        }
+        return titles[id] ?: fallback
     }
     val dsp = remember { ParametricEqAudioProcessor() }
     val dlnaPcmTap = remember { DlnaPcmTapAudioProcessor() }
@@ -450,7 +492,7 @@ private fun SadrPlayer() {
     }
 
     CompositionLocalProvider(
-        LocalLayoutDirection provides if (uiLanguage == "fa") LayoutDirection.Rtl else LayoutDirection.Ltr
+        LocalLayoutDirection provides if (uiLanguage == "fa" || uiLanguage == "ar") LayoutDirection.Rtl else LayoutDirection.Ltr
     ) {
     MaterialTheme(
         colorScheme = darkColorScheme(
@@ -501,7 +543,12 @@ private fun SadrPlayer() {
 
                 Box {
                     OutlinedButton(onClick = { languageMenuExpanded = true }) {
-                        Text(if (uiLanguage == "fa") "Settings • زبان: فارسی" else "Settings • Language: English")
+                        Text(when (uiLanguage) {
+                            "fa" -> "تنظیمات • زبان: فارسی"
+                            "ru" -> "Настройки • Язык: Русский"
+                            "ar" -> "الإعدادات • اللغة: العربية"
+                            else -> "Settings • Language: English"
+                        })
                     }
                     DropdownMenu(
                         expanded = languageMenuExpanded,
@@ -520,6 +567,22 @@ private fun SadrPlayer() {
                             onClick = {
                                 uiLanguage = "fa"
                                 languagePreferences.edit().putString("language", "fa").apply()
+                                languageMenuExpanded = false
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Русский") },
+                            onClick = {
+                                uiLanguage = "ru"
+                                languagePreferences.edit().putString("language", "ru").apply()
+                                languageMenuExpanded = false
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("العربية") },
+                            onClick = {
+                                uiLanguage = "ar"
+                                languagePreferences.edit().putString("language", "ar").apply()
                                 languageMenuExpanded = false
                             }
                         )
@@ -1101,7 +1164,7 @@ private fun SadrPlayer() {
                     AlertDialog(
                         onDismissRequest = { pendingSmartPreset = null },
                         title = { Text(tx("پیشنهاد Smart Tune")) },
-                        text = { Text(if (uiLanguage == "fa") "پیشنهاد: ${candidate.title}\n\n${candidate.description}\n\nاین پیشنهاد فقط اکولایزر را تغییر می‌دهد و Preamp را برای ایجاد فضای امن تنظیم می‌کند. مسیر خروجی، بلوتوث و DLNA دست‌نخورده می‌مانند. این تنظیم، اندازه‌گیری اختصاصی هدفون نیست." else "Suggestion: ${candidate.title}\n\n${candidate.description}\n\nThis changes only the EQ and adjusts the preamp to create headroom. Output routing, Bluetooth and DLNA remain unchanged. This is not a headphone measurement.") },
+                        text = { Text(if (uiLanguage == "fa") "پیشنهاد: ${candidate.title}\n\n${candidate.description}\n\nاین پیشنهاد فقط اکولایزر را تغییر می‌دهد و Preamp را برای ایجاد فضای امن تنظیم می‌کند. مسیر خروجی، بلوتوث و DLNA دست‌نخورده می‌مانند. این تنظیم، اندازه‌گیری اختصاصی هدفون نیست." else tx("پیشنهاد Smart Tune") + ": ${presetTitle(candidate.id, candidate.title)}\n\n${tx(candidate.description)}\n\n" + when (uiLanguage) { "ru" -> "Меняется только эквалайзер и предусиление для запаса по уровню. Маршрутизация, Bluetooth и DLNA не меняются. Это не измерение наушников."; "ar" -> "يتم تغيير المعادل ومستوى Preamp فقط لإنشاء هامش صوتي. لا يتغير مسار الإخراج أو Bluetooth أو DLNA. هذا ليس قياسًا للسماعات."; else -> "This changes only the EQ and adjusts the preamp to create headroom. Output routing, Bluetooth and DLNA remain unchanged. This is not a headphone measurement." }) },
                         confirmButton = {
                             TextButton(onClick = {
                                 BuiltInEqPresets.apply(candidate, dsp)
@@ -1150,12 +1213,12 @@ private fun SadrPlayer() {
                             }
                             Box {
                                 OutlinedButton(onClick = { presetMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) {
-                                    Text("${BuiltInEqPresets.find(selectedEqPreset)?.title ?: "Custom"}  ▾")
+                                    Text("${BuiltInEqPresets.find(selectedEqPreset)?.let { presetTitle(it.id, it.title) } ?: "Custom"}  ▾")
                                 }
                                 DropdownMenu(expanded = presetMenuExpanded, onDismissRequest = { presetMenuExpanded = false }) {
                                     BuiltInEqPresets.all.forEach { preset ->
                                         DropdownMenuItem(
-                                            text = { Column { Text(preset.title, fontWeight = FontWeight.SemiBold); Text(tx(preset.description), fontSize = 10.sp, color = Color(0xFF9BA4BA)) } },
+                                            text = { Column { Text(presetTitle(preset.id, preset.title), fontWeight = FontWeight.SemiBold); Text(tx(preset.description), fontSize = 10.sp, color = Color(0xFF9BA4BA)) } },
                                             onClick = {
                                                 BuiltInEqPresets.apply(preset, dsp)
                                                 val maxBoost = (0 until dsp.bandCount).maxOf { dsp.bandSettings(it).gainDb }.coerceAtLeast(0f)
