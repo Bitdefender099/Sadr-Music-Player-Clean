@@ -27,6 +27,7 @@ class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor {
     private var outputFormat = AudioProcessor.AudioFormat.NOT_SET
     private var outputBuffer: ByteBuffer = AudioProcessor.EMPTY_BUFFER
     @Volatile private var ended = false
+    @Volatile private var streamEnded = false
 
     fun currentFormat(): PcmFormat? = format
     fun takePacket(timeoutMs: Long = 1500L): ByteArray? = packets.poll(timeoutMs, TimeUnit.MILLISECONDS)
@@ -35,11 +36,11 @@ class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor {
     fun clearStream() {
         packets.clear()
         overflowed.set(false)
-        ended = false
+        streamEnded = false
     }
 
-    fun finishStream() { ended = true }
-    fun isStreamEnded(): Boolean = ended && packets.isEmpty()
+    fun finishStream() { streamEnded = true }
+    fun isStreamEnded(): Boolean = streamEnded && packets.isEmpty()
 
     override fun configure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
         if (inputAudioFormat.encoding != C.ENCODING_PCM_16BIT &&
@@ -87,7 +88,7 @@ class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor {
         if (!closed.get() && streamingEnabled && !packets.offer(pcm16)) {
             overflowed.set(true)
             streamingEnabled = false
-            ended = true
+            streamEnded = true
             packets.clear()
         }
         outputBuffer = copyForPlayback(inputBuffer, alignedBytes)
@@ -103,7 +104,10 @@ class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor {
         return passthrough
     }
 
-    override fun queueEndOfStream() { ended = true }
+    override fun queueEndOfStream() {
+        ended = true
+        streamEnded = true
+    }
 
     override fun getOutput(): ByteBuffer {
         val result = outputBuffer
@@ -116,6 +120,7 @@ class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor {
     override fun flush() {
         outputBuffer = AudioProcessor.EMPTY_BUFFER
         ended = false
+        streamEnded = false
         packets.clear()
         overflowed.set(false)
     }
