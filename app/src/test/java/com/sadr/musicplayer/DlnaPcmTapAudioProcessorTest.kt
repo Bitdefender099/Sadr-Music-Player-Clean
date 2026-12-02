@@ -186,6 +186,31 @@ class DlnaPcmTapAudioProcessorTest {
     }
 
     @Test
+    fun decoderRateTransitionPreservesOldFirTailInFixed48kDlnaStream() {
+        val tap = configuredTap()
+        fun constantFrames(frameCount: Int, sampleRate: Int, value: Short): ByteBuffer {
+            val buffer = ByteBuffer.allocateDirect(frameCount * 4).order(ByteOrder.nativeOrder())
+            repeat(frameCount) { buffer.putShort(value).putShort(value) }
+            buffer.flip()
+            tap.configure(AudioProcessor.AudioFormat(sampleRate, 2, C.ENCODING_PCM_16BIT))
+            return buffer
+        }
+
+        tap.queueInput(constantFrames(441, 44_100, 1_000))
+        tap.queueInput(constantFrames(480, 48_000, 2_000))
+        tap.queueEndOfStream()
+
+        var totalFrames = 0
+        while (true) {
+            val packet = tap.takePacket(0) ?: break
+            assertEquals(0, packet.size % 4)
+            totalFrames += packet.size / 4
+        }
+        assertEquals(960, totalFrames)
+        assertEquals(DlnaPcmTapAudioProcessor.PcmFormat(48_000, 2), tap.currentFormat())
+    }
+
+    @Test
     fun sourceSampleRateChangeKeepsFixedNetworkWavFormat() {
         val tap = configuredTap()
         tap.configure(AudioProcessor.AudioFormat(44_100, 2, C.ENCODING_PCM_16BIT))
