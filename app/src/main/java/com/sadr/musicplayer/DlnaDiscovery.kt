@@ -337,7 +337,7 @@ internal fun isValidRendererLocation(location: String): Boolean = runCatching {
 }.getOrDefault(false)
 
 /** Read a bounded UTF-8 response so malformed devices cannot exhaust app memory. */
-private fun readBoundedUtf8(input: InputStream, maxBytes: Int): String {
+internal fun readBoundedUtf8(input: InputStream, maxBytes: Int): String {
     val output = ByteArrayOutputStream()
     val buffer = ByteArray(8192)
     var total = 0
