@@ -225,6 +225,43 @@ class DlnaPcmTapAudioProcessorTest {
     }
 
     @Test
+    fun chunkedDlnaConversionMatchesSinglePassFirOutputExactly() {
+        val frameCount = 12_000
+        val input = ByteBuffer.allocateDirect(frameCount * 4).order(ByteOrder.nativeOrder())
+        val floatInput = FloatArray(frameCount * 2)
+        repeat(frameCount) { frame ->
+            val sample = (kotlin.math.sin(frame * 2.0 * Math.PI * 997.0 / 48_000.0) * 16_000.0)
+                .toInt().toShort()
+            input.putShort(sample).putShort(sample)
+            floatInput[frame * 2] = sample.toFloat() / 32_768f
+            floatInput[frame * 2 + 1] = sample.toFloat() / 32_768f
+        }
+        input.flip()
+
+        val expectedResampler = DlnaPcmResampler()
+        val expected = expectedResampler.process(floatInput, 48_000) + expectedResampler.finish()
+
+        val tap = configuredTap()
+        tap.queueInput(input)
+        tap.getOutput()
+        tap.queueEndOfStream()
+
+        val packets = ArrayList<ByteArray>()
+        while (true) packets += tap.takePacket(0) ?: break
+        val actual = ByteArray(packets.sumOf { it.size })
+        var offset = 0
+        for (packet in packets) {
+            packet.copyInto(actual, offset)
+            offset += packet.size
+        }
+
+        assertTrue(
+            "Chunk boundaries must not change the final resampled PCM stream",
+            expected.contentEquals(actual)
+        )
+    }
+
+    @Test
     fun largeDecoderBuffersAreSplitIntoBoundedFrameAlignedNetworkPackets() {
         val tap = configuredTap()
         // Larger than several scratch chunks to exercise bounded conversion.
