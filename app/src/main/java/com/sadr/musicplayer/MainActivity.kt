@@ -944,7 +944,19 @@ private fun SadrPlayer() {
                                             (currentDuration <= 0L || currentPosition < currentDuration)
                                         ) currentPosition else 0L
                                         // Live WAV length is finalized by decoder EOS, not estimated from track duration.
-                                        val server = DlnaPcmHttpServer(dlnaPcmTap)
+                                        val server = DlnaPcmHttpServer(dlnaPcmTap) {
+                                            // Return audio control to the phone when the renderer consumes the final PCM frame.
+                                            coroutineScope.launch {
+                                                if (dlnaPlaybackActive) {
+                                                    dlnaPcmTap.streamingEnabled = false
+                                                    dlnaPcmTap.clearStream()
+                                                    dlnaPlaybackActive = false
+                                                    dlnaHttpServer = null
+                                                    player.volume = volumeBeforeDlna
+                                                    dlnaStatus = "پخش آهنگ در گیرنده به پایان رسید"
+                                                }
+                                            }
+                                        }
                                         val mediaUrl = withContext(Dispatchers.IO) { server.start() }
                                         dlnaHttpServer = server
                                         player.seekTo(selectedIndex, startPosition)
