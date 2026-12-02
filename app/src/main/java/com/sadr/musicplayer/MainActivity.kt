@@ -1167,6 +1167,59 @@ private fun SadrPlayer(
                         )
                     }
                     if (castMediaServer != null) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    val remote = castContext.sessionManager.currentCastSession?.remoteMediaClient
+                                    if (remote == null) {
+                                        castStatus = tx("ابتدا Chromecast را از فهرست دستگاه‌ها متصل کن")
+                                    } else {
+                                        remote.pause().setResultCallback { result ->
+                                            castStatus = if (result.status.isSuccess) {
+                                                tx("پخش Chromecast متوقف شد")
+                                            } else {
+                                                tx("توقف پخش Chromecast ناموفق بود")
+                                            }
+                                        }
+                                    }
+                                }
+                            ) {
+                                Text(when (uiLanguage) {
+                                    "fa" -> "مکث"
+                                    "ru" -> "Пауза"
+                                    "ar" -> "إيقاف مؤقت"
+                                    else -> "Pause"
+                                })
+                            }
+                            OutlinedButton(
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    val remote = castContext.sessionManager.currentCastSession?.remoteMediaClient
+                                    if (remote == null) {
+                                        castStatus = tx("ابتدا Chromecast را از فهرست دستگاه‌ها متصل کن")
+                                    } else {
+                                        remote.play().setResultCallback { result ->
+                                            castStatus = if (result.status.isSuccess) {
+                                                tx("پخش Chromecast از سر گرفته شد")
+                                            } else {
+                                                tx("ادامه پخش Chromecast ناموفق بود")
+                                            }
+                                        }
+                                    }
+                                }
+                            ) {
+                                Text(when (uiLanguage) {
+                                    "fa" -> "ادامه پخش"
+                                    "ru" -> "Продолжить"
+                                    "ar" -> "استئناف"
+                                    else -> "Resume"
+                                })
+                            }
+                        }
                         OutlinedButton(
                             onClick = {
                                 castRequestGeneration++

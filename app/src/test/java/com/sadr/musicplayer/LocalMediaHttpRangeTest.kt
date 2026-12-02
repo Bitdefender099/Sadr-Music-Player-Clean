@@ -35,6 +35,10 @@ class LocalMediaHttpRangeTest {
         }
         assertNull(parseSingleByteRange("bytes=0-1", 0L))
         assertNull(parseSingleByteRange(null, 100L))
+        assertNull(parseSingleByteRange("bytes=9223372036854775808-", 100L))
+        assertNull(parseSingleByteRange("bytes=-9223372036854775808", 100L))
+        assertNull(parseSingleByteRange("bytes=9223372036854775807-", 100L))
+        assertEquals(0L..99L, parseSingleByteRange("bytes=-9223372036854775807", 100L))
     }
     @Test
     fun acceptsValidMimeTypesAndRejectsHeaderInjection() {

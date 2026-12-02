@@ -126,5 +126,9 @@ internal val englishUiText: Map<String, String> = mapOf(
     "فایل اصلی برای Chromecast ارسال شد؛ DSP گوشی روی این مسیر اعمال نمی‌شود" to "Original file sent to Chromecast; phone DSP is not applied on this route",
     "Chromecast فایل را نپذیرفت؛ قالب رسانه یا ارتباط شبکه را بررسی کن" to "Chromecast rejected the file; check the media format or network connection",
     "ارسال فایل به Chromecast ناموفق بود" to "Could not send the file to Chromecast",
-    "ارسال Chromecast متوقف شد" to "Chromecast streaming stopped"
+    "ارسال Chromecast متوقف شد" to "Chromecast streaming stopped",
+    "پخش Chromecast متوقف شد" to "Chromecast playback paused",
+    "توقف پخش Chromecast ناموفق بود" to "Could not pause Chromecast playback",
+    "پخش Chromecast از سر گرفته شد" to "Chromecast playback resumed",
+    "ادامه پخش Chromecast ناموفق بود" to "Could not resume Chromecast playback"
 )
