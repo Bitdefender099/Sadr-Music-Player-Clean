@@ -233,6 +233,12 @@ private fun SadrPlayer() {
         }
         return titles[id] ?: fallback
     }
+    fun customPresetTitle(): String = when (uiLanguage) {
+        "ru" -> "Пользовательский"
+        "ar" -> "مخصص"
+        "fa" -> "سفارشی"
+        else -> "Custom"
+    }
     val dsp = remember { ParametricEqAudioProcessor() }
     val dlnaPcmTap = remember { DlnaPcmTapAudioProcessor() }
     val dspPreferences = remember(context) {
@@ -1216,7 +1222,7 @@ private fun SadrPlayer() {
                             }
                             Box {
                                 OutlinedButton(onClick = { presetMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) {
-                                    Text("${BuiltInEqPresets.find(selectedEqPreset)?.let { presetTitle(it.id, it.title) } ?: "Custom"}  ▾")
+                                    Text("${BuiltInEqPresets.find(selectedEqPreset)?.let { presetTitle(it.id, it.title) } ?: customPresetTitle()}  ▾")
                                 }
                                 DropdownMenu(expanded = presetMenuExpanded, onDismissRequest = { presetMenuExpanded = false }) {
                                     BuiltInEqPresets.all.forEach { preset ->
