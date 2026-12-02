@@ -14,7 +14,7 @@ This is the canonical project backlog. Keep it updated in every development phas
 Never mark hardware-dependent playback, audio quality, codec negotiation, or receiver compatibility as verified without testing on the actual route/device. Keep code, compile, automated-test, and physical-device status separate.
 
 ## 1. Build, project hygiene and release
-- [x] Run Gradle Kotlin compilation and unit tests on current main; passed on commit `29ae0eda266638c1eaf9ee6c5f220c57d6076454` (GitHub Actions run [46926487375](https://github.com/Bitdefender099/Sadr-Music-Player-Clean/actions/runs/46926487375)).
+- [x] Run Gradle Kotlin compilation and unit tests on current main; passed on commit `0fc3f559c77fef6b95f9c92cca9d43119d4306a6` (GitHub Actions run [46926888923](https://github.com/Bitdefender099/Sadr-Music-Player-Clean/actions/runs/46926888923)).
 - [ ] Resolve every compile warning/error and test failure.
 - [x] Add compile/unit-test CI workflow with manual dispatch and push/PR triggers; latest run passed and does not assemble or upload APKs.
 - [ ] Keep APK build workflow manual-only; do not create intermediate APKs during development.
@@ -152,7 +152,7 @@ Never mark hardware-dependent playback, audio quality, codec negotiation, or rec
 - [ ] Record Android version, app commit, device firmware, route, format and test result for every test.
 
 ## Current known release blockers
-1. CI now passes Kotlin compilation and JVM unit tests on commit `29ae0eda266638c1eaf9ee6c5f220c57d6076454` using AGP 8.10.1, Kotlin 2.2.0 and Gradle 8.11.1. The earlier Cast metadata/toolchain failures are resolved.
+1. CI passes Kotlin compilation and JVM unit tests on the current main commit `0fc3f559c77fef6b95f9c92cca9d43119d4306a6` using AGP 8.10.1, Kotlin 2.2.0 and Gradle 8.11.1. The earlier Cast metadata/toolchain failures are resolved.
 2. Activity now observes the MediaSessionService lifecycle through a StateFlow registry and releases MediaController on stop; CI passes, but process recreation and real-device lifecycle still need testing.
 3. No verified proof that DSP is audible over Sony DLNA.
 4. DLNA backpressure regression test passes in CI; socket-level timeout and physical Sony disconnect/reconnect tests remain pending.
