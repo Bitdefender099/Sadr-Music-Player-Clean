@@ -1,0 +1,75 @@
+package com.sadr.musicplayer
+
+import androidx.media3.common.C
+import androidx.media3.common.audio.AudioProcessor
+import androidx.media3.common.util.UnstableApi
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+@OptIn(UnstableApi::class)
+class DlnaPcmTapAudioProcessorTest {
+
+    private fun configuredTap(encoding: Int = C.ENCODING_PCM_16BIT): DlnaPcmTapAudioProcessor {
+        return DlnaPcmTapAudioProcessor().apply {
+            configure(AudioProcessor.AudioFormat(48_000, 2, encoding))
+            flush()
+            streamingEnabled = true
+        }
+    }
+
+    @Test
+    fun pcm16IsCopiedToNetworkPacketAsLittleEndian() {
+        val tap = configuredTap()
+        val input = ByteBuffer.allocateDirect(8).order(ByteOrder.nativeOrder())
+            .putShort(1_000).putShort((-1_000).toShort())
+            .putShort(2_000).putShort((-2_000).toShort())
+            .apply { flip() }
+
+        tap.queueInput(input)
+
+        val packet = tap.takePacket(0)
+        assertNotNull(packet)
+        val networkPcm = ByteBuffer.wrap(packet!!).order(ByteOrder.LITTLE_ENDIAN)
+        assertEquals(1_000.toShort(), networkPcm.short)
+        assertEquals((-1_000).toShort(), networkPcm.short)
+        assertEquals(2_000.toShort(), networkPcm.short)
+        assertEquals((-2_000).toShort(), networkPcm.short)
+        assertEquals(DlnaPcmTapAudioProcessor.PcmFormat(48_000, 2), tap.currentFormat())
+    }
+
+    @Test
+    fun floatPcmIsConvertedToSigned16BitForNetwork() {
+        val tap = configuredTap(C.ENCODING_PCM_FLOAT)
+        val input = ByteBuffer.allocateDirect(8).order(ByteOrder.nativeOrder())
+            .putFloat(0.5f).putFloat(-0.5f)
+            .apply { flip() }
+
+        tap.queueInput(input)
+
+        val packet = tap.takePacket(0)
+        assertNotNull(packet)
+        val networkPcm = ByteBuffer.wrap(packet!!).order(ByteOrder.LITTLE_ENDIAN)
+        assertTrue(kotlin.math.abs(networkPcm.short.toInt() - 16_384) <= 1)
+        assertTrue(kotlin.math.abs(networkPcm.short.toInt() + 16_384) <= 1)
+    }
+
+    @Test
+    fun localAudioPassesThroughWhenDlnaTapIsDisabled() {
+        val tap = configuredTap()
+        tap.streamingEnabled = false
+        val input = ByteBuffer.allocateDirect(4).order(ByteOrder.nativeOrder())
+            .putShort(3_000).putShort((-3_000).toShort())
+            .apply { flip() }
+
+        tap.queueInput(input)
+
+        val output = tap.getOutput().order(ByteOrder.nativeOrder())
+        assertEquals(3_000.toShort(), output.short)
+        assertEquals((-3_000).toShort(), output.short)
+        assertEquals(null, tap.takePacket(0))
+    }
+}
