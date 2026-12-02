@@ -24,6 +24,7 @@ class DlnaPcmTapAudioProcessor(
     private val packets = ArrayBlockingQueue<ByteArray>(queueCapacity)
     private val closed = AtomicBoolean(false)
     @Volatile private var format: PcmFormat? = null
+    @Volatile var streamingEnabled: Boolean = false
     private var inputFormat = AudioProcessor.AudioFormat.NOT_SET
     private var outputFormat = AudioProcessor.AudioFormat.NOT_SET
     private var outputBuffer: ByteBuffer = AudioProcessor.EMPTY_BUFFER
@@ -86,13 +87,15 @@ class DlnaPcmTapAudioProcessor(
                 out.putShort((sample * 32768f).toInt().toShort())
             }
         }
-        try {
-            // Bounded back-pressure: do not discard audio when the receiver is slow.
-            while (!closed.get()) {
-                if (packets.offer(pcm16, 250, TimeUnit.MILLISECONDS)) break
+        if (streamingEnabled) {
+            try {
+                // Bounded back-pressure: do not discard audio when the receiver is slow.
+                while (!closed.get() && streamingEnabled) {
+                    if (packets.offer(pcm16, 250, TimeUnit.MILLISECONDS)) break
+                }
+            } catch (interrupted: InterruptedException) {
+                Thread.currentThread().interrupt()
             }
-        } catch (interrupted: InterruptedException) {
-            Thread.currentThread().interrupt()
         }
 
         val passthrough = ByteBuffer.allocateDirect(alignedBytes).order(ByteOrder.nativeOrder())
