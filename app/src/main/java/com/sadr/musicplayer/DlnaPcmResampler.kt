@@ -1,7 +1,5 @@
 package com.sadr.musicplayer
 
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import kotlin.math.PI
 import kotlin.math.floor
 import kotlin.math.round
@@ -83,7 +81,10 @@ internal class DlnaPcmResampler {
         }
 
         val outputCapacityFrames = (frameCount.toDouble() / step).toInt() + TAPS * 2 + 8
-        val output = ByteBuffer.allocate(outputCapacityFrames * 4).order(ByteOrder.LITTLE_ENDIAN)
+        // Write directly into the owned byte array instead of a ByteBuffer
+        // followed by a second array allocation and copy.
+        val output = ByteArray(outputCapacityFrames * 4)
+        var outputBytesWritten = 0
 
         var frame = 0
         while (frame < frameCount) {
@@ -103,16 +104,14 @@ internal class DlnaPcmResampler {
             totalInputFrames++
 
             while (canProduceWithoutPadding()) {
-                writeOutput(output, paddedAtEnd = false)
+                writeOutput(output, outputBytesWritten, paddedAtEnd = false)
+                outputBytesWritten += 4
             }
             frame++
         }
 
-        totalOutputFrames += (output.position() / 4).toLong()
-        val currentSegmentOutput = ByteArray(output.position()).also {
-            output.flip()
-            output.get(it)
-        }
+        totalOutputFrames += (outputBytesWritten / 4).toLong()
+        val currentSegmentOutput = output.copyOf(outputBytesWritten)
         if (previousSegmentTail.isEmpty()) return currentSegmentOutput
         return ByteArray(previousSegmentTail.size + currentSegmentOutput.size).also {
             previousSegmentTail.copyInto(it)
@@ -134,12 +133,14 @@ internal class DlnaPcmResampler {
         if (remaining == 0L) return ByteArray(0)
 
         val safeCount = remaining.coerceAtMost(Int.MAX_VALUE.toLong() / 4).toInt()
-        val output = ByteBuffer.allocate(safeCount * 4).order(ByteOrder.LITTLE_ENDIAN)
+        val output = ByteArray(safeCount * 4)
+        var outputBytesWritten = 0
         repeat(safeCount) {
-            writeOutput(output, paddedAtEnd = true)
+            writeOutput(output, outputBytesWritten, paddedAtEnd = true)
+            outputBytesWritten += 4
         }
         totalOutputFrames += safeCount.toLong()
-        return output.array()
+        return output
     }
 
     private fun canProduceWithoutPadding(): Boolean {
@@ -149,7 +150,7 @@ internal class DlnaPcmResampler {
         return center + HALF_TAPS < totalInputFrames
     }
 
-    private fun writeOutput(output: ByteBuffer, paddedAtEnd: Boolean) {
+    private fun writeOutput(output: ByteArray, outputOffset: Int, paddedAtEnd: Boolean) {
         val sourcePosition = nextOutputFrame * step
         val center = floor(sourcePosition).toLong()
         val fraction = sourcePosition - center
@@ -183,8 +184,12 @@ internal class DlnaPcmResampler {
             right += sampleRight * coefficient
         }
 
-        output.putShort(toPcm16(left.toFloat()))
-        output.putShort(toPcm16(right.toFloat()))
+        val leftPcm = toPcm16(left.toFloat()).toInt()
+        val rightPcm = toPcm16(right.toFloat()).toInt()
+        output[outputOffset] = leftPcm.toByte()
+        output[outputOffset + 1] = (leftPcm ushr 8).toByte()
+        output[outputOffset + 2] = rightPcm.toByte()
+        output[outputOffset + 3] = (rightPcm ushr 8).toByte()
         nextOutputFrame++
     }
 
