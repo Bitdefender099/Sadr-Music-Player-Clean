@@ -219,8 +219,17 @@ object DlnaDiscovery {
         }
         val xml = try {
             connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
-            val stream = if (connection.responseCode in 200..299) connection.inputStream else connection.errorStream
-            stream.use { readBoundedUtf8(it, MAX_DESCRIPTION_BYTES) }
+            val code = connection.responseCode
+            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            val response = stream?.use { readBoundedUtf8(it, MAX_DESCRIPTION_BYTES) }.orEmpty()
+            if (code !in 200..299) {
+                val detail = describeSoapFault(response) ?: response.take(512)
+                throw IllegalStateException("DLNA GetProtocolInfo failed (HTTP $code): $detail")
+            }
+            describeSoapFault(response)?.let { fault ->
+                throw IllegalStateException("DLNA GetProtocolInfo SOAP fault: $fault")
+            }
+            response
         } finally {
             connection.disconnect()
         }
@@ -302,11 +311,15 @@ object DlnaDiscovery {
         try {
             connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
             val code = connection.responseCode
+            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            val response = stream?.use { readBoundedUtf8(it, MAX_DESCRIPTION_BYTES) }.orEmpty()
             if (code !in 200..299) {
-                val detail = connection.errorStream?.use { readBoundedUtf8(it, MAX_DESCRIPTION_BYTES) }.orEmpty()
+                val detail = describeSoapFault(response) ?: response.take(512)
                 error("DLNA $action ناموفق بود (HTTP $code): $detail")
             }
-            connection.inputStream?.close()
+            describeSoapFault(response)?.let { fault ->
+                error("DLNA $action با خطای SOAP مواجه شد: $fault")
+            }
         } finally {
             connection.disconnect()
         }
@@ -339,6 +352,47 @@ object DlnaDiscovery {
         resolveRendererEndpoint(base, relative)
 }
 
+
+
+/** Return a readable UPnP SOAP Fault, or null when the response has no Fault element. */
+internal fun describeSoapFault(xml: String): String? = runCatching {
+    val parser = Xml.newPullParser()
+    parser.setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL, false)
+    parser.setInput(ByteArrayInputStream(xml.toByteArray(Charsets.UTF_8)), "UTF-8")
+    val fields = linkedMapOf<String, String>()
+    val interesting = setOf("faultcode", "faultstring", "errorcode", "errordescription")
+    var inFault = false
+    var currentField: String? = null
+    val value = StringBuilder()
+    var event = parser.eventType
+    while (event != XmlPullParser.END_DOCUMENT) {
+        when (event) {
+            XmlPullParser.START_TAG -> {
+                val name = parser.name.substringAfter(':').lowercase(java.util.Locale.ROOT)
+                if (name == "fault") inFault = true
+                if (name in interesting) {
+                    currentField = name
+                    value.setLength(0)
+                }
+            }
+            XmlPullParser.TEXT -> if (currentField != null) value.append(parser.text)
+            XmlPullParser.END_TAG -> {
+                val name = parser.name.substringAfter(':').lowercase(java.util.Locale.ROOT)
+                if (currentField == name) {
+                    val text = value.toString().trim()
+                    if (text.isNotEmpty()) fields[name] = text
+                    currentField = null
+                }
+            }
+        }
+        event = parser.next()
+    }
+    if (!inFault) null else listOf("faultstring", "errordescription", "faultcode", "errorcode")
+        .mapNotNull(fields::get)
+        .distinct()
+        .joinToString(" | ")
+        .ifBlank { "Unspecified SOAP Fault" }
+}.getOrNull()
 
 /** Resolve a UPnP control URL while refusing non-HTTP schemes and credentials. */
 internal fun resolveRendererEndpoint(base: String, relative: String): String {
