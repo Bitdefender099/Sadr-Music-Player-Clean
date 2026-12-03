@@ -5,8 +5,6 @@ import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.util.UnstableApi
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import java.util.concurrent.ArrayBlockingQueue
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -18,7 +16,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor, DlnaPcmStreamSource {
     data class PcmFormat(val sampleRate: Int, val channelCount: Int)
 
-    private val packets = ArrayBlockingQueue<ByteArray>(queueCapacity)
+    private val packets = DlnaGenerationPacketQueue(queueCapacity)
     // Bound retained queue memory independently of decoder buffer size.
     // 16 KiB is frame-aligned for stereo PCM16 (4 bytes per frame).
     private companion object {
@@ -57,7 +55,7 @@ class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor, DlnaP
     override fun currentFormat(): PcmFormat? = format
     override fun takePacket(timeoutMs: Long): ByteArray? {
         consumerStarted.set(true)
-        return packets.poll(timeoutMs, TimeUnit.MILLISECONDS)
+        return packets.poll(timeoutMs)
     }
     override fun hasOverflowed(): Boolean = overflowed.get()
 
@@ -92,11 +90,11 @@ class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor, DlnaP
         applyPendingResamplerReset()
         if (streamingEnabled && !closed.get()) {
             val tail = resampler.finish()
-            if (tail.isNotEmpty()) offerPcmPackets(tail)
+            if (tail.isNotEmpty()) offerPcmPackets(tail, packets.currentGeneration())
         }
         streamEnded = true
     }
-    override fun isStreamEnded(): Boolean = streamEnded && packets.isEmpty()
+    override fun isStreamEnded(): Boolean = streamEnded && !packets.hasCurrentPackets()
 
     override fun configure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
         if (inputAudioFormat.encoding != C.ENCODING_PCM_16BIT &&
@@ -154,6 +152,7 @@ class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor, DlnaP
             return
         }
 
+        val packetGeneration = packets.currentGeneration()
         source.limit(source.position() + alignedBytes)
         val frameCount = alignedBytes / frameBytes
         val stereo = stereoScratch
@@ -196,7 +195,7 @@ class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor, DlnaP
             val pcm16 = resampler.process(stereo, inputFormat.sampleRate, chunkFrames)
             // Tiny decoder buffers may not yet produce a complete resampled frame.
             // offer() is non-blocking: never wait for the DLNA socket consumer here.
-            if (pcm16.isNotEmpty() && !offerPcmPackets(pcm16)) {
+            if (pcm16.isNotEmpty() && !offerPcmPackets(pcm16, packetGeneration)) {
                 streamEnded = true
                 break
             }
@@ -210,7 +209,7 @@ class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor, DlnaP
      * The queue therefore has a predictable memory ceiling even if a decoder
      * supplies an unusually large input buffer. This method never blocks.
      */
-    private fun offerPcmPackets(pcm: ByteArray): Boolean {
+    private fun offerPcmPackets(pcm: ByteArray, generation: Long): Boolean {
         if (closed.get() || !streamingEnabled) return false
         var offset = 0
         while (offset < pcm.size) {
@@ -225,15 +224,16 @@ class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor, DlnaP
             }
             val packet = if (offset == 0 && count == pcm.size) pcm
                 else pcm.copyOfRange(offset, offset + count)
-            if (!packets.offer(packet)) {
+            when (packets.offer(packet, generation)) {
+                DlnaGenerationPacketQueue.OfferResult.ACCEPTED -> Unit
+                DlnaGenerationPacketQueue.OfferResult.STALE -> return true
+                DlnaGenerationPacketQueue.OfferResult.FULL -> {
                 // The renderer may spend several seconds processing SetURI/Play
                 // before opening the media URL. Do not fail during that startup
                 // window: evict one stale packet and keep the newest PCM instead.
                 // After the first consumer poll, a full queue means the renderer
                 // cannot keep up and retains the existing fail-fast behavior.
                 val retained = if (!consumerStarted.get()) {
-                    // Replace one pre-roll packet atomically with respect to
-                    // clearStream()/discardQueuedPackets().
                     when (packets.replaceOldestAndOffer(packet, generation)) {
                         DlnaGenerationPacketQueue.OfferResult.ACCEPTED -> true
                         DlnaGenerationPacketQueue.OfferResult.STALE -> return true
@@ -248,6 +248,7 @@ class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor, DlnaP
                     streamEnded = true
                     packets.clear()
                     return false
+                }
                 }
             }
             offset += count
