@@ -2536,108 +2536,60 @@ private fun scanAudioFolder(
     resolver: ContentResolver,
     treeUri: Uri
 ): List<AudioTrack> {
-
     val result = mutableListOf<AudioTrack>()
-    val visited = mutableSetOf<String>()
+    val pendingDirectories = java.util.ArrayDeque<String>()
+    val visitedDirectories = mutableSetOf<String>()
+    pendingDirectories.addLast(DocumentsContract.getTreeDocumentId(treeUri))
 
-    fun scan(documentId: String) {
-        if (!visited.add(documentId)) return
+    val columns = arrayOf(
+        DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+        DocumentsContract.Document.COLUMN_MIME_TYPE,
+        DocumentsContract.Document.COLUMN_DISPLAY_NAME
+    )
 
-        val childrenUri =
-            DocumentsContract.buildChildDocumentsUriUsingTree(
-                treeUri,
-                documentId
-            )
+    // Query one directory at a time. Never open a child-directory cursor while its
+    // parent cursor is still active; some SAF providers cannot handle nested queries.
+    while (pendingDirectories.isNotEmpty()) {
+        val documentId = pendingDirectories.removeFirst()
+        if (!visitedDirectories.add(documentId)) continue
 
-        val columns = arrayOf(
-            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-            DocumentsContract.Document.COLUMN_MIME_TYPE,
-            DocumentsContract.Document.COLUMN_DISPLAY_NAME
+        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(
+            treeUri,
+            documentId
         )
-
-        resolver.query(
-            childrenUri,
-            columns,
-            null,
-            null,
-            null
-        )?.use { cursor ->
-
-            val idColumn = cursor.getColumnIndex(
-                DocumentsContract.Document.COLUMN_DOCUMENT_ID
-            )
-            val mimeColumn = cursor.getColumnIndex(
-                DocumentsContract.Document.COLUMN_MIME_TYPE
-            )
-            val nameColumn = cursor.getColumnIndex(
-                DocumentsContract.Document.COLUMN_DISPLAY_NAME
-            )
-
-            if (idColumn < 0 || mimeColumn < 0 || nameColumn < 0) {
-                return@use
-            }
+        resolver.query(childrenUri, columns, null, null, null)?.use { cursor ->
+            val idColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+            val mimeColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+            val nameColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+            if (idColumn < 0 || mimeColumn < 0 || nameColumn < 0) return@use
 
             while (cursor.moveToNext()) {
-                val id = cursor.getString(idColumn)
-                val mime = cursor.getString(mimeColumn) ?: ""
-                val name = cursor.getString(nameColumn) ?: ""
+                val id = cursor.getString(idColumn) ?: continue
+                val mime = cursor.getString(mimeColumn).orEmpty()
+                val name = cursor.getString(nameColumn).orEmpty()
 
                 if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
-                    scan(id)
-                } else {
-                    val extension = name
-                        .substringAfterLast(".", "")
-                        .lowercase()
-
-                    // Broad audio-library discovery list. Finding a file here does not
-                    // guarantee that the current device/decoder can decode it; playback
-                    // capability must be checked by the Media3/decoder pipeline.
-                    val audioExtensions = setOf(
-                        // Common lossy and lossless formats
-                        "mp3", "flac", "wav", "wave", "m4a", "m4b", "m4p",
-                        "aac", "adts", "ogg", "oga", "opus", "wma", "asf",
-                        "aiff", "aif", "aifc", "ape", "alac", "wv", "wavpack",
-                        "tta", "tak", "mpc", "mpp", "mp+", "shn",
-                        // High-resolution and DSD containers
-                        "dsf", "dff", "dsd",
-                        // Broadcast, surround, and legacy audio
-                        "ac3", "eac3", "ec3", "dts", "dtshd", "thd",
-                        "truehd", "amr", "awb", "3ga", "3gp", "au", "snd",
-                        "caf", "mka", "mkv", "webm",
-                        // Uncompressed/raw and sequenced music formats
-                        "pcm", "raw", "mid", "midi", "xmf", "mxmf",
-                        "rtttl", "rtx", "ota", "imy"
-                    )
-
-                    if (
-                        mime.startsWith("audio/") ||
-                        extension in audioExtensions
-                    ) {
-                        val fileUri =
-                            DocumentsContract.buildDocumentUriUsingTree(
-                                treeUri,
-                                id
-                            )
-
-                        val tags = readAudioTags(context, fileUri)
-                        result.add(
-                            AudioTrack(
-                                name = name,
-                                uri = fileUri,
-                                artist = tags.artist,
-                                album = tags.album,
-                                title = tags.title
-                            )
-                        )
-                    }
+                    if (id !in visitedDirectories) pendingDirectories.addLast(id)
+                    continue
                 }
+                if (!AudioFileDiscovery.isAudioCandidate(name, mime)) continue
+
+                val fileUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, id)
+                val tags = readAudioTags(context, fileUri)
+                result.add(
+                    AudioTrack(
+                        name = name,
+                        uri = fileUri,
+                        artist = tags.artist,
+                        album = tags.album,
+                        title = tags.title
+                    )
+                )
             }
         }
     }
 
-    scan(DocumentsContract.getTreeDocumentId(treeUri))
-
-    return result.sortedBy { it.name.lowercase() }
+    return result.sortedBy { it.name.lowercase(java.util.Locale.ROOT) }
 }
 
 
