@@ -364,8 +364,10 @@ internal fun describeSoapFault(xml: String): String? = runCatching {
         setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
         setFeature("http://xml.org/sax/features/external-general-entities", false)
         setFeature("http://xml.org/sax/features/external-parameter-entities", false)
-        setAttribute(javax.xml.XMLConstants.ACCESS_EXTERNAL_DTD, "")
-        setAttribute(javax.xml.XMLConstants.ACCESS_EXTERNAL_SCHEMA, "")
+        // Android SDK stubs do not expose these XMLConstants fields on all API levels.
+        // Use the portable JAXP property URIs and tolerate parsers that omit the attributes.
+        runCatching { setAttribute("http://javax.xml.XMLConstants/property/accessExternalDTD", "") }
+        runCatching { setAttribute("http://javax.xml.XMLConstants/property/accessExternalSchema", "") }
         isXIncludeAware = false
         isExpandEntityReferences = false
     }
