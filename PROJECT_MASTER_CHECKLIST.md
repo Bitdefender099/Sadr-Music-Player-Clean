@@ -306,3 +306,9 @@ Never mark hardware-dependent playback, audio quality, codec negotiation, or rec
 - [ ] Verify receiver discovery, local-file playback, pause/resume, disconnect/reconnect and supported container/codec combinations on physical Chromecast/Google TV hardware.
 - [ ] Implement a separate processed-PCM Cast transport only after confirming a receiver-compatible live format and validating that the receiver can fetch and play it. Current local-file handoff does not carry phone DSP.
 - [ ] Validate the local HTTP server and byte-range behavior against real renderers; passing JVM tests is not a hardware compatibility claim.
+
+
+## DSP verification batch (2026-12-03)
+- [x] Add a one-second, 48 kHz stereo float regression test for the linked limiter: output remains finite, the configured -1 dB ceiling is respected, and the left/right amplitude ratio is preserved.
+- [ ] Verify the new regression test in GitHub Actions before marking DSP long-run behavior as CI-verified.
+- [x] PR #15 merged: Cast local-file serving now uses AssetFileDescriptor.createInputStream() so provider slice boundaries are honored. Android ContentResolver/provider behavior still requires device validation.
