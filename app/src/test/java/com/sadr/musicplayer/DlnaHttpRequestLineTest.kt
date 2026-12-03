@@ -74,4 +74,29 @@ class DlnaHttpRequestLineTest {
         assertEquals(4_096, header.int)
     }
 
+    @Test(expected = IllegalArgumentException::class)
+    fun wavHeaderRejectsNonPositiveSampleRate() {
+        buildDlnaWavHeader(0, 2, -1L)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun wavHeaderRejectsUnsupportedChannelCount() {
+        buildDlnaWavHeader(48_000, 3, -1L)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun wavHeaderRejectsByteRateOverflow() {
+        buildDlnaWavHeader(Int.MAX_VALUE, 2, -1L)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun wavHeaderRejectsPayloadLengthThatOverflowsRiffFields() {
+        buildDlnaWavHeader(48_000, 2, Int.MAX_VALUE.toLong())
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun wavHeaderRejectsNegativeLengthOtherThanStreamingSentinel() {
+        buildDlnaWavHeader(48_000, 2, -2L)
+    }
+
 }

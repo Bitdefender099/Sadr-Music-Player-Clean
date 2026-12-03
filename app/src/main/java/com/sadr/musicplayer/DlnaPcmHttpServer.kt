@@ -245,8 +245,14 @@ class DlnaPcmHttpServer(
 
 /** Build the 44-byte PCM16 WAV header used by the live DLNA HTTP response. */
 internal fun buildDlnaWavHeader(sampleRate: Int, channels: Int, pcmBytes: Long): ByteArray {
+    require(sampleRate > 0) { "WAV sample rate must be positive" }
+    require(channels in 1..2) { "DLNA WAV output supports one or two channels" }
     val bytesPerSample = 2
     val blockAlign = channels * bytesPerSample
+    require(sampleRate <= Int.MAX_VALUE / blockAlign) { "WAV byte rate exceeds the RIFF field limit" }
+    require(pcmBytes == -1L || pcmBytes in 0L..(Int.MAX_VALUE.toLong() - 36L)) {
+        "WAV payload length must be -1 for streaming or fit in a RIFF chunk"
+    }
     val byteRate = sampleRate * blockAlign
     return java.nio.ByteBuffer.allocate(44)
         .order(java.nio.ByteOrder.LITTLE_ENDIAN)
