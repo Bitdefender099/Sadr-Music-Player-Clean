@@ -219,8 +219,17 @@ object DlnaDiscovery {
         }
         val xml = try {
             connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
-            val stream = if (connection.responseCode in 200..299) connection.inputStream else connection.errorStream
-            stream.use { readBoundedUtf8(it, MAX_DESCRIPTION_BYTES) }
+            val code = connection.responseCode
+            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            val response = stream?.use { readBoundedUtf8(it, MAX_DESCRIPTION_BYTES) }.orEmpty()
+            if (code !in 200..299) {
+                val detail = describeSoapFault(response) ?: response.take(512)
+                throw IllegalStateException("DLNA GetProtocolInfo failed (HTTP $code): $detail")
+            }
+            describeSoapFault(response)?.let { fault ->
+                throw IllegalStateException("DLNA GetProtocolInfo SOAP fault: $fault")
+            }
+            response
         } finally {
             connection.disconnect()
         }
@@ -302,11 +311,15 @@ object DlnaDiscovery {
         try {
             connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
             val code = connection.responseCode
+            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            val response = stream?.use { readBoundedUtf8(it, MAX_DESCRIPTION_BYTES) }.orEmpty()
             if (code !in 200..299) {
-                val detail = connection.errorStream?.use { readBoundedUtf8(it, MAX_DESCRIPTION_BYTES) }.orEmpty()
+                val detail = describeSoapFault(response) ?: response.take(512)
                 error("DLNA $action ناموفق بود (HTTP $code): $detail")
             }
-            connection.inputStream?.close()
+            describeSoapFault(response)?.let { fault ->
+                error("DLNA $action با خطای SOAP مواجه شد: $fault")
+            }
         } finally {
             connection.disconnect()
         }
@@ -339,6 +352,48 @@ object DlnaDiscovery {
         resolveRendererEndpoint(base, relative)
 }
 
+
+
+/** Return a readable UPnP SOAP Fault, or null when the response has no Fault element. */
+internal fun describeSoapFault(xml: String): String? = runCatching {
+    // Use the platform JAXP parser here rather than android.util.Xml: local JVM unit
+    // tests execute outside Android, where android.util.Xml methods are stubbed.
+    val factory = javax.xml.parsers.DocumentBuilderFactory.newInstance().apply {
+        isNamespaceAware = true
+        setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true)
+        setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+        setFeature("http://xml.org/sax/features/external-general-entities", false)
+        setFeature("http://xml.org/sax/features/external-parameter-entities", false)
+        // Android SDK stubs do not expose these XMLConstants fields on all API levels.
+        // Use the portable JAXP property URIs and tolerate parsers that omit the attributes.
+        runCatching { setAttribute("http://javax.xml.XMLConstants/property/accessExternalDTD", "") }
+        runCatching { setAttribute("http://javax.xml.XMLConstants/property/accessExternalSchema", "") }
+        isXIncludeAware = false
+        isExpandEntityReferences = false
+    }
+    val document = factory.newDocumentBuilder().parse(
+        ByteArrayInputStream(xml.toByteArray(Charsets.UTF_8))
+    )
+    val nodes = document.getElementsByTagName("*")
+    val fields = linkedMapOf<String, String>()
+    var inFault = false
+    val interesting = setOf("faultcode", "faultstring", "errorcode", "errordescription")
+    for (index in 0 until nodes.length) {
+        val element = nodes.item(index) as? org.w3c.dom.Element ?: continue
+        val name = (element.localName ?: element.tagName.substringAfter(':'))
+            .lowercase(java.util.Locale.ROOT)
+        if (name == "fault") inFault = true
+        if (name in interesting) {
+            val value = element.textContent?.trim().orEmpty()
+            if (value.isNotEmpty()) fields[name] = value
+        }
+    }
+    if (!inFault) null else listOf("faultstring", "errordescription", "faultcode", "errorcode")
+        .mapNotNull(fields::get)
+        .distinct()
+        .joinToString(" | ")
+        .ifBlank { "Unspecified SOAP Fault" }
+}.getOrNull()
 
 /** Resolve a UPnP control URL while refusing non-HTTP schemes and credentials. */
 internal fun resolveRendererEndpoint(base: String, relative: String): String {
