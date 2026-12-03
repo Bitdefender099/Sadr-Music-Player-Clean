@@ -59,7 +59,7 @@ class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor, DlnaT
     fun currentPacketGeneration(): Long = packets.currentGeneration()
 
     /** Reads only PCM belonging to [expectedGeneration], ending promptly at a track boundary. */
-    internal fun takePacketForGeneration(
+    override fun takePacketForGeneration(
         expectedGeneration: Long,
         timeoutMs: Long
     ): DlnaGenerationPacketQueue.GenerationPollResult {
