@@ -1,0 +1,157 @@
+package com.sadr.musicplayer
+
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
+import java.util.Locale
+
+@Composable
+fun DlnaRoomCalibrationPanel(
+    renderer: DlnaRenderer,
+    dsp: ParametricEqAudioProcessor,
+    onApplied: () -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var positions by remember { mutableIntStateOf(3) }
+    var running by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("برای شروع، گوشی را در محل گوش‌دادن قرار بده.") }
+    var currentPosition by remember { mutableIntStateOf(0) }
+    var result by remember { mutableStateOf<DlnaRoomCalibrationResult?>(null) }
+    val currentBands = remember(dsp.bandCount) {
+        (0 until dsp.bandCount).map(dsp::bandSettings)
+    }
+    val preview = remember(result) {
+        result?.let { RoomCalibrationEqPreview(currentBands, dsp::setBandGains) }
+    }
+
+    val runCalibration: suspend () -> Unit = {
+        running = true
+        result = null
+        currentPosition = 0
+        status = "در حال آماده‌سازی پخش آزمایشی روی گیرنده..."
+        try {
+            val session = DlnaRoomCalibrationSession(renderer)
+            val measured = session.measure(
+                context = context,
+                positions = positions,
+                onPositionStarted = { index, total ->
+                    currentPosition = index
+                    status = "موقعیت $index از $total: نویز پخش می‌شود؛ گوشی را ثابت نگه دار."
+                }
+            )
+            result = measured
+            status = "اندازه‌گیری کامل شد. منحنی پیشنهادی را بررسی کن."
+        } catch (failure: SecurityException) {
+            status = "دسترسی میکروفون داده نشد."
+        } catch (failure: Throwable) {
+            status = "کالیبراسیون ناموفق بود: ${failure.message ?: "خطای نامشخص"}"
+        } finally {
+            running = false
+        }
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) scope.launch { runCalibration() }
+        else status = "برای اندازه‌گیری، مجوز میکروفون لازم است."
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF171B29))
+    ) {
+        Column(
+            Modifier.padding(14.dp).fillMaxWidth().heightIn(max = 520.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(9.dp)
+        ) {
+            Text("کالیبراسیون آکوستیک اتاق", color = Color.White, style = MaterialTheme.typography.titleMedium)
+            Text(
+                "نویز صورتی از گیرنده پخش و با میکروفون گوشی اندازه‌گیری می‌شود. نتیجه به میکروفون گوشی و محل قرارگیری وابسته است و اندازه‌گیری آزمایشگاهی یا SPL دقیق نیست.",
+                color = Color(0xFF9BA4BA), fontSize = 11.sp
+            )
+            Text("تعداد موقعیت‌های اندازه‌گیری: $positions", color = Color.White, fontSize = 12.sp)
+            Slider(
+                value = positions.toFloat(),
+                onValueChange = { positions = it.toInt().coerceIn(1, 5) },
+                valueRange = 1f..5f,
+                steps = 3,
+                enabled = !running
+            )
+            Button(
+                onClick = {
+                    if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
+                        PackageManager.PERMISSION_GRANTED
+                    ) scope.launch { runCalibration() }
+                    else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                },
+                enabled = !running,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(if (running) "در حال اندازه‌گیری..." else "شروع کالیبراسیون با ${renderer.friendlyName}")
+            }
+            if (running) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                Text("موقعیت $currentPosition از $positions", color = Color(0xFF69D8D0), fontSize = 11.sp)
+            }
+            Text(status, color = if (status.contains("ناموفق") || status.contains("لازم")) Color(0xFFFFC078) else Color(0xFF9BE3CE), fontSize = 11.sp)
+            result?.let { measured ->
+                HorizontalDivider(color = Color(0xFF343241))
+                Text("پاسخ اندازه‌گیری‌شده و اصلاح پیشنهادی", color = Color.White)
+                Text("نرخ نمونه‌برداری: ${measured.sampleRate} Hz • موقعیت‌ها: ${measured.positionsMeasured}", color = Color(0xFF9BA4BA), fontSize = 10.sp)
+                measured.correctionDb.forEachIndexed { index, correction ->
+                    val center = RoomCalibrationAnalyzer.octaveBandCentersHz[index]
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(String.format(Locale.US, "%.0f Hz", center), color = Color(0xFF9BA4BA), fontSize = 9.sp, modifier = Modifier.width(54.dp))
+                        Box(Modifier.weight(1f).height(7.dp).background(Color(0xFF30364A), RoundedCornerShape(8.dp))) {
+                            val fraction = ((correction + 6.0) / 9.0).toFloat().coerceIn(0f, 1f)
+                            Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(Color(0xFF69D8D0), RoundedCornerShape(8.dp)))
+                        }
+                        Text(String.format(Locale.US, "%+.1f", correction), color = Color.White, fontSize = 9.sp, modifier = Modifier.width(36.dp))
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = {
+                            preview?.apply()
+                            onApplied()
+                            status = "اصلاحات کالیبراسیون روی اکولایزر اعمال شد."
+                        },
+                        enabled = preview?.state == RoomCalibrationEqPreview.State.PREVIEWING,
+                        modifier = Modifier.weight(1f)
+                    ) { Text("تأیید اصلاحات") }
+                    OutlinedButton(
+                        onClick = {
+                            preview?.cancel()
+                            result = null
+                            status = "منحنی قبلی اکولایزر بازگردانده شد."
+                        },
+                        enabled = preview?.state == RoomCalibrationEqPreview.State.PREVIEWING,
+                        modifier = Modifier.weight(1f)
+                    ) { Text("بازگردانی") }
+                }
+                LaunchedEffect(measured) {
+                    preview?.preview(measured.correctionDb, currentBands)
+                }
+                Text("اصلاحات ابتدا به‌صورت پیش‌نمایش اعمال شده‌اند؛ با تأیید، آن‌ها را نگه دار.", color = Color(0xFF9BA4BA), fontSize = 10.sp)
+            }
+        }
+    }
+}
