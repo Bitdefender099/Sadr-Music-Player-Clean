@@ -322,22 +322,29 @@ object RoomCalibrationRecorder {
             recorder.startRecording()
             // Discard the initial capture interval so AudioRecord startup and
             // the renderer's noise ramp do not contaminate the FFT measurement.
-            val settling = ShortArray(sampleRate.coerceAtMost(48_000))
+            // Short native reads keep cancellation responsive.
+            val chunkSamples = (sampleRate / 4).coerceAtLeast(1)
+            fun checkNotInterrupted() {
+                if (Thread.currentThread().isInterrupted) {
+                    throw InterruptedException("Microphone capture cancelled")
+                }
+            }
+            val settling = ShortArray(chunkSamples)
             var settleRemaining = sampleRate * settleSeconds
             while (settleRemaining > 0) {
+                checkNotInterrupted()
                 val requested = minOf(settling.size, settleRemaining)
                 val count = recorder.read(settling, 0, requested, AudioRecord.READ_BLOCKING)
+                checkNotInterrupted()
                 if (count < 0) throw IOException("Microphone settling read failed: $count")
                 if (count > 0) settleRemaining -= count
             }
             var offset = 0
             while (offset < output.size) {
-                val count = recorder.read(
-                    output,
-                    offset,
-                    output.size - offset,
-                    AudioRecord.READ_BLOCKING
-                )
+                checkNotInterrupted()
+                val requested = minOf(chunkSamples, output.size - offset)
+                val count = recorder.read(output, offset, requested, AudioRecord.READ_BLOCKING)
+                checkNotInterrupted()
                 if (count < 0) throw IOException("Microphone read failed: $count")
                 if (count == 0) continue
                 offset += count

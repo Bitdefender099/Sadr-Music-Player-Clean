@@ -7,6 +7,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.runInterruptible
 
 /**
  * Runs complete, repeatable DLNA microphone measurements.
@@ -77,7 +78,7 @@ class DlnaRoomCalibrationSession(
                     // Restart the finite noise stream for each independent
                     // capture so both recordings include the same startup/fade behavior.
                     delay(startupDelayMs)
-                    val samples = withContext(Dispatchers.IO) {
+                    val samples = runInterruptible(Dispatchers.IO) {
                         RoomCalibrationRecorder.record(
                             context = context.applicationContext,
                             seconds = captureSeconds,
