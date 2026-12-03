@@ -281,13 +281,35 @@ object DlnaDiscovery {
             ?: error("این گیرنده سرویس AVTransport را اعلام نکرده است")
         val endpoint = renderer.avTransportControlUrl
             ?: error("نشانی کنترل AVTransport در دسترس نیست")
-        val escapedUrl = xmlEscape(mediaUrl)
-        val escapedMetadata = xmlEscape(metadata)
         invokeSoap(
             endpoint,
             serviceType,
             "SetAVTransportURI",
-            "<InstanceID>0</InstanceID><CurrentURI>$escapedUrl</CurrentURI><CurrentURIMetaData>$escapedMetadata</CurrentURIMetaData>"
+            buildAvTransportUriArguments(mediaUrl, metadata, next = false)
+        )
+    }
+
+    /**
+     * Queue metadata and a distinct media resource for the following track.
+     * This action is called only when the renderer's SCPD explicitly advertises it.
+     */
+    suspend fun setNextAvTransportUri(
+        renderer: DlnaRenderer,
+        mediaUrl: String,
+        metadata: String = ""
+    ) = withContext(Dispatchers.IO) {
+        check(renderer.supportsAvTransportAction("SetNextAVTransportURI")) {
+            "این گیرنده قابلیت صف‌کردن آهنگ بعدی را اعلام نکرده است"
+        }
+        val serviceType = renderer.avTransportType
+            ?: error("این گیرنده سرویس AVTransport را اعلام نکرده است")
+        val endpoint = renderer.avTransportControlUrl
+            ?: error("نشانی کنترل AVTransport در دسترس نیست")
+        invokeSoap(
+            endpoint,
+            serviceType,
+            "SetNextAVTransportURI",
+            buildAvTransportUriArguments(mediaUrl, metadata, next = true)
         )
     }
 
@@ -504,3 +526,22 @@ internal fun parseUpnpActionNames(xml: String): Set<String> = runCatching {
     }
     actions
 }.getOrDefault(emptySet())
+
+
+/** Build escaped SOAP arguments for current or next AVTransport media resources. */
+internal fun buildAvTransportUriArguments(
+    mediaUrl: String,
+    metadata: String,
+    next: Boolean
+): String {
+    fun escape(value: String): String = value
+        .replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+        .replace("\"", "&quot;")
+        .replace("'", "&apos;")
+    val uriTag = if (next) "NextURI" else "CurrentURI"
+    val metadataTag = if (next) "NextURIMetaData" else "CurrentURIMetaData"
+    return "<InstanceID>0</InstanceID><$uriTag>${escape(mediaUrl)}</$uriTag>" +
+        "<$metadataTag>${escape(metadata)}</$metadataTag>"
+}
