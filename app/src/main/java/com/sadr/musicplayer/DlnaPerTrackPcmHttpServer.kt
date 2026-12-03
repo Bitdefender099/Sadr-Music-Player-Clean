@@ -242,6 +242,9 @@ internal class DlnaPerTrackPcmHttpServer(
     private fun failSession() {
         if (running.compareAndSet(true, false)) {
             onStreamFailed()
+            // Wake any prefetched GET blocked in acquire(); closing its socket
+            // alone does not signal the coordinator's monitor.
+            coordinator.close()
             runCatching { listener?.close() }
             clients.forEach { runCatching { it.close() } }
         }
