@@ -53,4 +53,15 @@ class RoomCalibrationEqPreviewTest {
             )
         }
     }
+    @Test
+    fun absoluteProfilePreviewReplacesCurveAndCancelRestoresCurrentCurve() {
+        val bands = listOf(EqBandSettings(100f, 1f), EqBandSettings(1000f, -2f))
+        var active = bands.map { it.gainDb }
+        val preview = RoomCalibrationEqPreview(bands, setGains = { active = it }, readCurrentGains = { active })
+        preview.previewAbsolute(listOf(4f, -5f), bands)
+        assertEquals(listOf(4f, -5f), active)
+        preview.cancel()
+        assertEquals(bands.map { it.gainDb }, active)
+    }
+
 }
