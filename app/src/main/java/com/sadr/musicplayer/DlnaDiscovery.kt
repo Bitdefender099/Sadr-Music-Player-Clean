@@ -393,7 +393,7 @@ internal fun describeSoapFault(xml: String): String? = runCatching {
             .lowercase(java.util.Locale.ROOT)
         if (name in interesting) {
             val value = element.textContent.orEmpty()
-                .filter { !it.isISOControl() || it == '\\n' || it == '\\r' || it == '\\t' }
+                .filterNot { it.isISOControl() }
                 .replace(Regex("\\s+"), " ")
                 .trim()
                 .take(512)
