@@ -165,6 +165,19 @@ class DlnaGenerationPacketQueueTest {
     }
 
     @Test
+    fun generationPinnedReaderReportsTimeoutWithoutChangingEpoch() {
+        val queue = DlnaGenerationPacketQueue(capacity = 2)
+        val generation = queue.currentGeneration()
+
+        assertEquals(
+            DlnaGenerationPacketQueue.GenerationPollResult.TimedOut,
+            queue.pollForGeneration(generation, 0)
+        )
+        assertEquals(generation, queue.currentGeneration())
+        assertFalse(queue.hasCurrentPackets())
+    }
+
+    @Test
     fun generationPinnedReaderReceivesOnlyItsOwnPackets() {
         val queue = DlnaGenerationPacketQueue(capacity = 2)
         val generation = queue.currentGeneration()
