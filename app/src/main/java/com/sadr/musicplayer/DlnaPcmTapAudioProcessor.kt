@@ -232,12 +232,13 @@ class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor, DlnaP
                 // After the first consumer poll, a full queue means the renderer
                 // cannot keep up and retains the existing fail-fast behavior.
                 val retained = if (!consumerStarted.get()) {
-                    // A concurrent first GET may consume the queue between the
-                    // state check and this eviction. In that case poll() can
-                    // return null even though a slot is already free. Ignore
-                    // the poll result and judge success by offer() itself.
-                    packets.poll()
-                    packets.offer(packet)
+                    // Replace one pre-roll packet atomically with respect to
+                    // clearStream()/discardQueuedPackets().
+                    when (packets.replaceOldestAndOffer(packet, generation)) {
+                        DlnaGenerationPacketQueue.OfferResult.ACCEPTED -> true
+                        DlnaGenerationPacketQueue.OfferResult.STALE -> return true
+                        DlnaGenerationPacketQueue.OfferResult.FULL -> false
+                    }
                 } else {
                     false
                 }
