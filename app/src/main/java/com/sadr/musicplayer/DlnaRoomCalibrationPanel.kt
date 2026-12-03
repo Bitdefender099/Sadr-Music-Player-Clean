@@ -36,6 +36,7 @@ fun DlnaRoomCalibrationPanel(
     var status by remember { mutableStateOf("برای شروع، گوشی را در محل گوش‌دادن قرار بده.") }
     var currentPosition by remember { mutableIntStateOf(0) }
     var result by remember { mutableStateOf<DlnaRoomCalibrationResult?>(null) }
+    var previewReady by remember { mutableStateOf(false) }
     var baselineBands by remember {
         mutableStateOf((0 until dsp.bandCount).map(dsp::bandSettings))
     }
@@ -51,6 +52,7 @@ fun DlnaRoomCalibrationPanel(
     val runCalibration: suspend () -> Unit = {
         running = true
         result = null
+        previewReady = false
         baselineBands = (0 until dsp.bandCount).map(dsp::bandSettings)
         currentPosition = 0
         status = "در حال آماده‌سازی پخش آزمایشی روی گیرنده..."
@@ -146,24 +148,27 @@ fun DlnaRoomCalibrationPanel(
                     Button(
                         onClick = {
                             preview?.apply()
+                            previewReady = false
                             onApplied()
                             status = "اصلاحات کالیبراسیون روی اکولایزر اعمال شد."
                         },
-                        enabled = preview?.state == RoomCalibrationEqPreview.State.PREVIEWING,
+                        enabled = previewReady && preview?.state == RoomCalibrationEqPreview.State.PREVIEWING,
                         modifier = Modifier.weight(1f)
                     ) { Text("تأیید اصلاحات") }
                     OutlinedButton(
                         onClick = {
                             preview?.cancel()
+                            previewReady = false
                             result = null
                             status = "منحنی قبلی اکولایزر بازگردانده شد."
                         },
-                        enabled = preview?.state == RoomCalibrationEqPreview.State.PREVIEWING,
+                        enabled = previewReady && preview?.state == RoomCalibrationEqPreview.State.PREVIEWING,
                         modifier = Modifier.weight(1f)
                     ) { Text("بازگردانی") }
                 }
                 LaunchedEffect(measured) {
                     runCatching { preview?.preview(measured.correctionDb, baselineBands) }
+                        .onSuccess { previewReady = preview?.state == RoomCalibrationEqPreview.State.PREVIEWING }
                         .onFailure {
                             status = "اکولایزر هنگام اندازه‌گیری تغییر کرده است؛ برای جلوگیری از بازنویسی تنظیمات، پیش‌نمایش اعمال نشد."
                         }
