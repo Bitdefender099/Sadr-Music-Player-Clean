@@ -36,8 +36,13 @@ data class DlnaRenderer(
     val controlUrl: String?,
     val sinkProtocols: List<DlnaProtocolInfo>,
     val avTransportType: String? = null,
-    val avTransportControlUrl: String? = null
-)
+    val avTransportControlUrl: String? = null,
+    val avTransportScpdUrl: String? = null,
+    val avTransportActions: Set<String> = emptySet()
+) {
+    fun supportsAvTransportAction(action: String): Boolean =
+        avTransportActions.any { it.equals(action, ignoreCase = true) }
+}
 
 object DlnaDiscovery {
     private val searchTargets = listOf(
@@ -147,6 +152,7 @@ object DlnaDiscovery {
         var connectionManagerControl: String? = null
         var avTransportType: String? = null
         var avTransportControl: String? = null
+        var avTransportScpd: String? = null
         var baseUrl: String? = null
 
         val parser = Xml.newPullParser()
@@ -156,6 +162,7 @@ object DlnaDiscovery {
         var currentTag = ""
         var serviceType: String? = null
         var controlUrl: String? = null
+        var scpdUrl: String? = null
         while (event != XmlPullParser.END_DOCUMENT) {
             when (event) {
                 XmlPullParser.START_TAG -> currentTag = parser.name
@@ -166,6 +173,7 @@ object DlnaDiscovery {
                         "URLBase" -> if (value.isNotEmpty()) baseUrl = value
                         "serviceType" -> serviceType = value
                         "controlURL" -> controlUrl = value
+                        "SCPDURL" -> scpdUrl = value
                     }
                 }
                 XmlPullParser.END_TAG -> {
@@ -177,9 +185,11 @@ object DlnaDiscovery {
                         if (serviceType?.contains("AVTransport", true) == true && controlUrl != null) {
                             avTransportType = serviceType
                             avTransportControl = controlUrl
+                            avTransportScpd = scpdUrl
                         }
                         serviceType = null
                         controlUrl = null
+                        scpdUrl = null
                     }
                     currentTag = ""
                 }
@@ -190,6 +200,10 @@ object DlnaDiscovery {
         val base = baseUrl ?: location
         val connectionEndpoint = connectionManagerControl?.let { resolveUrl(base, it) }
         val avTransportEndpoint = avTransportControl?.let { resolveUrl(base, it) }
+        val avTransportScpdEndpoint = avTransportScpd?.let { resolveUrl(base, it) }
+        val avTransportActions = avTransportScpdEndpoint?.let { scpd ->
+            runCatching { parseUpnpActionNames(httpGet(scpd)) }.getOrDefault(emptySet())
+        } ?: emptySet()
         val sink = if (connectionEndpoint != null && connectionManagerType != null) {
             getProtocolInfo(connectionEndpoint, connectionManagerType!!)
         } else emptyList()
@@ -200,7 +214,9 @@ object DlnaDiscovery {
             controlUrl = connectionEndpoint,
             sinkProtocols = sink,
             avTransportType = avTransportType,
-            avTransportControlUrl = avTransportEndpoint
+            avTransportControlUrl = avTransportEndpoint,
+            avTransportScpdUrl = avTransportScpdEndpoint,
+            avTransportActions = avTransportActions
         )
     }
 
@@ -447,3 +463,44 @@ internal fun readBoundedUtf8(input: InputStream, maxBytes: Int): String {
     }
     return output.toString(Charsets.UTF_8.name())
 }
+
+
+/**
+ * Read action names from a UPnP service description (SCPD).
+ * A missing, malformed, or unsafe description produces an empty capability set;
+ * renderer discovery itself remains usable for the actions already implemented.
+ */
+internal fun parseUpnpActionNames(xml: String): Set<String> = runCatching {
+    val factory = javax.xml.parsers.DocumentBuilderFactory.newInstance().apply {
+        isNamespaceAware = true
+        setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true)
+        setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+        setFeature("http://xml.org/sax/features/external-general-entities", false)
+        setFeature("http://xml.org/sax/features/external-parameter-entities", false)
+        runCatching { setAttribute("http://javax.xml.XMLConstants/property/accessExternalDTD", "") }
+        runCatching { setAttribute("http://javax.xml.XMLConstants/property/accessExternalSchema", "") }
+        isXIncludeAware = false
+        isExpandEntityReferences = false
+    }
+    val document = factory.newDocumentBuilder().parse(
+        ByteArrayInputStream(xml.toByteArray(Charsets.UTF_8))
+    )
+    val elements = document.getElementsByTagName("*")
+    val actions = linkedSetOf<String>()
+    for (index in 0 until elements.length) {
+        val action = elements.item(index) as? org.w3c.dom.Element ?: continue
+        val actionTag = (action.localName ?: action.tagName.substringAfter(':'))
+            .lowercase(java.util.Locale.ROOT)
+        if (actionTag != "action") continue
+        for (childIndex in 0 until action.childNodes.length) {
+            val child = action.childNodes.item(childIndex) as? org.w3c.dom.Element ?: continue
+            val childTag = (child.localName ?: child.tagName.substringAfter(':'))
+                .lowercase(java.util.Locale.ROOT)
+            if (childTag != "name") continue
+            val name = child.textContent.orEmpty().trim()
+            if (name.matches(Regex("[A-Za-z][A-Za-z0-9_]*"))) actions += name
+            break
+        }
+    }
+    actions
+}.getOrDefault(emptySet())
