@@ -14,20 +14,19 @@ internal class DlnaTrackStreamCoordinator(
 ) : AutoCloseable {
 
     internal class Lease internal constructor(
-        val resource: DlnaTrackResourceRegistry.Resource,
-        internal val token: Long
+        val resource: DlnaTrackResourceRegistry.Resource
     )
 
+    private val monitor = java.lang.Object()
     private var activePath: String? = null
     private var activeLease: Lease? = null
-    private var nextToken = 0L
     private var closed = false
 
     fun reserve(
         generation: Long,
         mimeType: String,
         metadata: String
-    ): DlnaTrackResourceRegistry.Resource = synchronized(this) {
+    ): DlnaTrackResourceRegistry.Resource = synchronized(monitor) {
         check(!closed) { "Track stream coordinator is closed" }
         registry.reserve(generation, mimeType, metadata)
     }
@@ -36,13 +35,13 @@ internal class DlnaTrackStreamCoordinator(
      * Activates only a reservation bound to the generation now emitted by the
      * PCM tap. This prevents a stale pre-announced URL from becoming current.
      */
-    fun activate(path: String, currentGeneration: Long): Boolean = synchronized(this) {
+    fun activate(path: String, currentGeneration: Long): Boolean = synchronized(monitor) {
         if (closed) return false
         val resource = registry.resolve(path) ?: return false
         if (resource.generation != currentGeneration) return false
         if (registry.activate(path) == null) return false
         activePath = path
-        (this as java.lang.Object).notifyAll()
+        monitor.notifyAll()
         true
     }
 
@@ -53,27 +52,26 @@ internal class DlnaTrackStreamCoordinator(
     fun acquire(path: String, timeoutMillis: Long): Lease? {
         require(timeoutMillis >= 0L) { "timeoutMillis cannot be negative" }
         val timeoutNanos = java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(timeoutMillis)
-        val deadline = System.nanoTime() + timeoutNanos
-        synchronized(this) {
+        val startedAt = System.nanoTime()
+        synchronized(monitor) {
             while (!closed) {
                 val resource = registry.resolve(path) ?: return null
                 if (activePath == path && registry.isActive(path) && activeLease == null) {
-                    val lease = Lease(resource, ++nextToken)
-                    activeLease = lease
-                    return lease
+                    return Lease(resource).also { activeLease = it }
                 }
-                val remaining = deadline - System.nanoTime()
+                val elapsed = System.nanoTime() - startedAt
+                val remaining = timeoutNanos - elapsed
                 if (remaining <= 0L) return null
                 val millis = remaining / 1_000_000L
                 val nanos = (remaining % 1_000_000L).toInt()
-                (this as java.lang.Object).wait(millis, nanos)
+                monitor.wait(millis, nanos)
             }
         }
         return null
     }
 
     /** False immediately after another track becomes active or the session closes. */
-    fun isCurrent(lease: Lease): Boolean = synchronized(this) {
+    fun isCurrent(lease: Lease): Boolean = synchronized(monitor) {
         !closed &&
             activeLease === lease &&
             activePath == lease.resource.path &&
@@ -81,26 +79,28 @@ internal class DlnaTrackStreamCoordinator(
     }
 
     /** Release is identity-checked so a stale handler cannot release a newer lease. */
-    fun release(lease: Lease): Boolean = synchronized(this) {
+    fun release(lease: Lease): Boolean = synchronized(monitor) {
         if (activeLease !== lease) return false
         activeLease = null
-        (this as java.lang.Object).notifyAll()
+        monitor.notifyAll()
         true
     }
 
-    fun retire(path: String): Boolean = synchronized(this) {
+    fun retire(path: String): Boolean = synchronized(monitor) {
         val removed = registry.retire(path)
         if (activePath == path) activePath = null
-        (this as java.lang.Object).notifyAll()
+        monitor.notifyAll()
         removed
     }
 
-    override fun close() = synchronized(this) {
-        if (closed) return
-        closed = true
-        activePath = null
-        activeLease = null
-        registry.clear()
-        (this as java.lang.Object).notifyAll()
+    override fun close() {
+        synchronized(monitor) {
+            if (closed) return
+            closed = true
+            activePath = null
+            activeLease = null
+            registry.clear()
+            monitor.notifyAll()
+        }
     }
 }
