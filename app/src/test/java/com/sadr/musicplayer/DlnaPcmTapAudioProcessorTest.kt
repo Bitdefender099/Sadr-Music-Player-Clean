@@ -158,6 +158,36 @@ class DlnaPcmTapAudioProcessorTest {
     }
 
     @Test
+    fun preGetBufferKeepsNewestPcmUntilRendererAttachesThenFailsOnRealBackpressure() {
+        val tap = DlnaPcmTapAudioProcessor(queueCapacity = 1).apply {
+            configure(AudioProcessor.AudioFormat(48_000, 2, C.ENCODING_PCM_16BIT))
+            flush()
+            streamingEnabled = true
+        }
+        fun input(value: Short) = ByteBuffer.allocateDirect(64 * 4)
+            .order(ByteOrder.nativeOrder())
+            .apply { repeat(64) { putShort(value).putShort(value) } }
+            .apply { flip() }
+
+        tap.queueInput(input(1_000))
+        tap.getOutput()
+        tap.queueInput(input(2_000))
+        tap.getOutput()
+
+        assertFalse("Pre-GET buffering must not fail while the renderer is setting up", tap.hasOverflowed())
+        assertTrue(tap.streamingEnabled)
+        assertNotNull("The newest pre-GET PCM must remain available", tap.takePacket(0))
+
+        tap.queueInput(input(3_000))
+        tap.getOutput()
+        tap.queueInput(input(4_000))
+        tap.getOutput()
+
+        assertTrue("A full queue after the reader attaches is real backpressure", tap.hasOverflowed())
+        assertFalse(tap.streamingEnabled)
+    }
+
+    @Test
     fun fullNetworkQueueFailsDlnaWithoutBlockingOrDroppingLocalPcm() {
         val tap = DlnaPcmTapAudioProcessor(queueCapacity = 1).apply {
             configure(AudioProcessor.AudioFormat(48_000, 2, C.ENCODING_PCM_16BIT))
@@ -174,11 +204,14 @@ class DlnaPcmTapAudioProcessorTest {
         val firstLocal = tap.getOutput().order(ByteOrder.nativeOrder())
         assertEquals(1_000.toShort(), firstLocal.short)
         assertEquals((-1_000).toShort(), firstLocal.short)
+        assertNotNull("Attach the simulated renderer before testing backpressure", tap.takePacket(0))
 
         tap.queueInput(input(2_000, (-2_000).toShort()))
         val secondLocal = tap.getOutput().order(ByteOrder.nativeOrder())
         assertEquals(2_000.toShort(), secondLocal.short)
         assertEquals((-2_000).toShort(), secondLocal.short)
+        tap.queueInput(input(3_000, (-3_000).toShort()))
+        tap.getOutput()
 
         assertTrue(tap.hasOverflowed())
         assertFalse(tap.streamingEnabled)
@@ -200,7 +233,10 @@ class DlnaPcmTapAudioProcessorTest {
 
         tap.queueInput(input(1_000))
         tap.getOutput()
+        assertNotNull("Attach the simulated renderer before testing backpressure", tap.takePacket(0))
         tap.queueInput(input(2_000))
+        tap.getOutput()
+        tap.queueInput(input(3_000))
         tap.getOutput()
 
         assertTrue(tap.hasOverflowed())
