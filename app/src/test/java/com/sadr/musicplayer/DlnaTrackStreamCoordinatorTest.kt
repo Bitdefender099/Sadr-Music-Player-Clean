@@ -87,6 +87,24 @@ class DlnaTrackStreamCoordinatorTest {
     }
 
     @Test
+    fun httpLookupCanResolvePrefetchedResourceWithoutAcquiringPcmLease() {
+        val coordinator = DlnaTrackStreamCoordinator()
+        val current = coordinator.reserve(20L, "audio/wav", "current metadata")
+        val next = coordinator.reserve(21L, "audio/wav", "next metadata")
+
+        assertEquals(current, coordinator.resolveForHttp(current.path))
+        assertEquals(next, coordinator.resolveForHttp(next.path))
+        assertNull(coordinator.resolveForHttp("/track/00000000000000000000000000000000"))
+
+        // Resolving a URL for HEAD/GET routing must not take the exclusive PCM lease.
+        assertTrue(coordinator.activate(current.path, 20L))
+        val lease = coordinator.acquire(current.path, 100L)!!
+        assertTrue(coordinator.isCurrent(lease))
+        assertTrue(coordinator.release(lease))
+        coordinator.close()
+    }
+
+    @Test
     fun timeoutDoesNotCreateLease() {
         val coordinator = DlnaTrackStreamCoordinator()
         val resource = coordinator.reserve(4L, "audio/wav", "not active")
