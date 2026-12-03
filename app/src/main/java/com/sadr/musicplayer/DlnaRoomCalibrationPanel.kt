@@ -114,7 +114,7 @@ fun DlnaRoomCalibrationPanel(
         ) {
             Text("کالیبراسیون آکوستیک اتاق", color = Color.White, style = MaterialTheme.typography.titleMedium)
             Text(
-                "نویز صورتی از گیرنده پخش و با میکروفون گوشی اندازه‌گیری می‌شود. نتیجه به میکروفون گوشی و محل قرارگیری وابسته است و اندازه‌گیری آزمایشگاهی یا SPL دقیق نیست.",
+                "در هر موقعیت دو ضبط مستقل انجام می‌شود تا ناپایداری اندازه‌گیری شناسایی شود. نویز صورتی از گیرنده پخش و با میکروفون گوشی اندازه‌گیری می‌شود؛ نتیجه SPL آزمایشگاهی نیست.",
                 color = Color(0xFF9BA4BA), fontSize = 11.sp
             )
             Text("تعداد موقعیت‌های اندازه‌گیری: $positions", color = Color.White, fontSize = 12.sp)
@@ -148,7 +148,15 @@ fun DlnaRoomCalibrationPanel(
             result?.let { measured ->
                 Divider(color = Color(0xFF343241))
                 Text("مقایسه پاسخ اتاق قبل و بعد از اصلاح", color = Color.White)
-                Text("نرخ نمونه‌برداری: ${measured.sampleRate} Hz • موقعیت‌ها: ${measured.positionsMeasured}", color = Color(0xFF9BA4BA), fontSize = 10.sp)
+                Text("نرخ نمونه‌برداری: ${measured.sampleRate} Hz • موقعیت‌ها: ${measured.positionsMeasured} • دو ضبط برای هر موقعیت", color = Color(0xFF9BA4BA), fontSize = 10.sp)
+                measured.repeatabilityRmsDb.takeIf { it.isNotEmpty() }?.let { deviations ->
+                    val worst = deviations.maxOrNull() ?: 0.0
+                    Text(
+                        "پایداری ضبط‌ها: بیشترین اختلاف RMS ${String.format(Locale.US, "%.1f", worst)} dB",
+                        color = if (worst <= RoomCalibrationRepeatability.DEFAULT_MAX_RMS_DEVIATION_DB) Color(0xFF9BE3CE) else Color(0xFFFFC078),
+                        fontSize = 10.sp
+                    )
+                }
                 RoomCalibrationResponseGraph(
                     measuredDb = measured.averagedResponseDb,
                     correctionDb = measured.correctionDb,
