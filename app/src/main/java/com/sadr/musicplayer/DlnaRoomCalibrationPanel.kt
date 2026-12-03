@@ -154,6 +154,11 @@ fun DlnaRoomCalibrationPanel(
                     correctionDb = measured.correctionDb,
                     modifier = Modifier.fillMaxWidth()
                 )
+                Text(
+                    "منحنی دوم برآورد ریاضی پاسخ پس از اعمال اصلاحات است، نه اندازه‌گیری مجدد اتاق. برای تأیید اثر واقعی، باید پس از اعمال EQ دوباره اندازه‌گیری شود.",
+                    color = Color(0xFF9BA4BA),
+                    fontSize = 10.sp
+                )
                 Text("میزان اصلاح پیشنهادی هر باند", color = Color(0xFFB8C0D4), fontSize = 11.sp)
                 measured.correctionDb.forEachIndexed { index, correction ->
                     val center = RoomCalibrationAnalyzer.octaveBandCentersHz[index]
