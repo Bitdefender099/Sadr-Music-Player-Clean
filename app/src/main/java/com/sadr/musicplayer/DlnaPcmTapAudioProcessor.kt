@@ -56,7 +56,7 @@ class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor, DlnaT
     }
 
     /** Current queue epoch, captured when a renderer resource is assigned to a track. */
-    fun currentPacketGeneration(): Long = packets.currentGeneration()
+    override fun currentPacketGeneration(): Long = packets.currentGeneration()
 
     /** Reads only PCM belonging to [expectedGeneration], ending promptly at a track boundary. */
     override fun takePacketForGeneration(
