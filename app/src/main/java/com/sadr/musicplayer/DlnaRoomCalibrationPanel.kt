@@ -238,7 +238,7 @@ fun DlnaRoomCalibrationPanel(
                         }
                     }
                 },
-                enabled = result != null && previewReady && profileName.isNotBlank(),
+                enabled = result != null && (previewReady || preview?.state == RoomCalibrationEqPreview.State.APPLIED) && profileName.isNotBlank(),
                 modifier = Modifier.fillMaxWidth()
             ) { Text("ذخیره این اندازه‌گیری") }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
