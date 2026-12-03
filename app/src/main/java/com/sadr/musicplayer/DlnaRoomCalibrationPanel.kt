@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 import java.util.Locale
 
 @Composable
@@ -33,16 +34,22 @@ fun DlnaRoomCalibrationPanel(
     var status by remember { mutableStateOf("برای شروع، گوشی را در محل گوش‌دادن قرار بده.") }
     var currentPosition by remember { mutableIntStateOf(0) }
     var result by remember { mutableStateOf<DlnaRoomCalibrationResult?>(null) }
-    val currentBands = remember(dsp.bandCount) {
-        (0 until dsp.bandCount).map(dsp::bandSettings)
+    var baselineBands by remember {
+        mutableStateOf((0 until dsp.bandCount).map(dsp::bandSettings))
     }
-    val preview = remember(result) {
-        result?.let { RoomCalibrationEqPreview(currentBands, dsp::setBandGains) }
+    val preview = remember(result, baselineBands) {
+        result?.let {
+            RoomCalibrationEqPreview(
+                baselineBands,
+                dsp::setBandGains
+            ) { (0 until dsp.bandCount).map { index -> dsp.bandSettings(index).gainDb } }
+        }
     }
 
     val runCalibration: suspend () -> Unit = {
         running = true
         result = null
+        baselineBands = (0 until dsp.bandCount).map(dsp::bandSettings)
         currentPosition = 0
         status = "در حال آماده‌سازی پخش آزمایشی روی گیرنده..."
         try {
@@ -57,6 +64,9 @@ fun DlnaRoomCalibrationPanel(
             )
             result = measured
             status = "اندازه‌گیری کامل شد. منحنی پیشنهادی را بررسی کن."
+        } catch (cancelled: CancellationException) {
+            status = "کالیبراسیون لغو شد."
+            throw cancelled
         } catch (failure: SecurityException) {
             status = "دسترسی میکروفون داده نشد."
         } catch (failure: Throwable) {
@@ -113,7 +123,7 @@ fun DlnaRoomCalibrationPanel(
             }
             Text(status, color = if (status.contains("ناموفق") || status.contains("لازم")) Color(0xFFFFC078) else Color(0xFF9BE3CE), fontSize = 11.sp)
             result?.let { measured ->
-                HorizontalDivider(color = Color(0xFF343241))
+                Divider(color = Color(0xFF343241))
                 Text("پاسخ اندازه‌گیری‌شده و اصلاح پیشنهادی", color = Color.White)
                 Text("نرخ نمونه‌برداری: ${measured.sampleRate} Hz • موقعیت‌ها: ${measured.positionsMeasured}", color = Color(0xFF9BA4BA), fontSize = 10.sp)
                 measured.correctionDb.forEachIndexed { index, correction ->
@@ -148,7 +158,7 @@ fun DlnaRoomCalibrationPanel(
                     ) { Text("بازگردانی") }
                 }
                 LaunchedEffect(measured) {
-                    preview?.preview(measured.correctionDb, currentBands)
+                    preview?.preview(measured.correctionDb, baselineBands)
                 }
                 Text("اصلاحات ابتدا به‌صورت پیش‌نمایش اعمال شده‌اند؛ با تأیید، آن‌ها را نگه دار.", color = Color(0xFF9BA4BA), fontSize = 10.sp)
             }
