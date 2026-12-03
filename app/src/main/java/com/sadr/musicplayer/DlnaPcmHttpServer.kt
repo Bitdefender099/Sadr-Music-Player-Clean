@@ -13,6 +13,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
 private const val DEFAULT_TRACK_BOUNDARY_GRACE_NANOS = 3_000_000_000L
+private const val FIRST_GET_ACCEPT_POLL_MILLIS = 1_000
+private const val FIRST_GET_TIMEOUT_NANOS = 30_000_000_000L
 
 /**
  * Streams the already-processed PCM tap as a live WAV response.
@@ -30,6 +32,7 @@ class DlnaPcmHttpServer(
     @Volatile private var activeClient: Socket? = null
     @Volatile private var requestPath = ""
     @Volatile private var servingGetRequest = false
+    @Volatile private var mediaGetAccepted = false
 
     @Synchronized
     fun start(): String {
@@ -39,9 +42,12 @@ class DlnaPcmHttpServer(
             val address = findLocalIpv4() ?: error("آدرس IPv4 شبکهٔ Wi-Fi پیدا نشد")
             val socket = ServerSocket().apply {
                 reuseAddress = true
+                soTimeout = FIRST_GET_ACCEPT_POLL_MILLIS
                 bind(java.net.InetSocketAddress(InetAddress.getByName(address), 0), 4)
             }
             serverSocket = socket
+            mediaGetAccepted = false
+            val firstGetDeadline = DlnaFirstGetDeadline(System.nanoTime(), FIRST_GET_TIMEOUT_NANOS)
             requestPath = "/" + UUID.randomUUID().toString().replace("-", "")
             worker = thread(name = "Nova-DLNA-PCM", isDaemon = true) {
                 while (running.get()) {
@@ -58,6 +64,13 @@ class DlnaPcmHttpServer(
                                 break
                             }
                             StreamResult.CONTINUE -> Unit
+                        }
+                    } catch (_: java.net.SocketTimeoutException) {
+                        // A renderer that never requests the media must not leave
+                        // the phone muted and the session marked active forever.
+                        if (running.get() && !mediaGetAccepted && firstGetDeadline.isExpired(System.nanoTime())) {
+                            onStreamFailed()
+                            break
                         }
                     } catch (_: SocketException) {
                         if (running.get() && servingGetRequest) onStreamFailed()
@@ -140,6 +153,7 @@ class DlnaPcmHttpServer(
             return StreamResult.CONTINUE
         }
 
+        mediaGetAccepted = true
         servingGetRequest = true
         var firstPacket: ByteArray? = null
         var attempts = 0
@@ -228,6 +242,7 @@ class DlnaPcmHttpServer(
         runCatching { serverSocket?.close() }
         serverSocket = null
         requestPath = ""
+        mediaGetAccepted = false
 
         // Do not discard the worker reference before it has actually exited.
         // Otherwise an immediate restart could let the old worker observe the
