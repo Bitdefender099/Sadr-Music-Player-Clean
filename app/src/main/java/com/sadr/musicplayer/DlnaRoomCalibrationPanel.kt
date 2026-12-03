@@ -48,6 +48,13 @@ fun DlnaRoomCalibrationPanel(
             ) { (0 until dsp.bandCount).map { index -> dsp.bandSettings(index).gainDb } }
         }
     }
+    DisposableEffect(preview) {
+        onDispose {
+            if (preview?.state == RoomCalibrationEqPreview.State.PREVIEWING) {
+                runCatching { preview.cancel() }
+            }
+        }
+    }
 
     val runCalibration: suspend () -> Unit = {
         running = true
