@@ -12,6 +12,8 @@ import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
+private const val DEFAULT_TRACK_BOUNDARY_GRACE_NANOS = 3_000_000_000L
+
 /**
  * Streams the already-processed PCM tap as a live WAV response.
  * Queue overflow is a failed remote stream, never a reason to block local playback.
@@ -167,14 +169,21 @@ class DlnaPcmHttpServer(
         output.write(wavHeader(format.sampleRate, format.channelCount, -1L))
         output.write(packet)
 
+        // Media3 signals end-of-stream at individual media-item boundaries as
+        // well as at the end of the whole playlist. The tap is reset by the
+        // player transition listener when the next item starts. Wait briefly
+        // before closing the one live WAV response so a normal queue transition
+        // can continue on the same renderer URI.
+        val endGrace = DlnaStreamEndGrace(DEFAULT_TRACK_BOUNDARY_GRACE_NANOS)
         while (running.get()) {
             if (tap.hasOverflowed()) return StreamResult.FAILED
             val nextPacket = tap.takePacket(250L)
             if (nextPacket != null) {
+                endGrace.reset()
                 output.write(nextPacket)
             } else if (tap.hasOverflowed()) {
                 return StreamResult.FAILED
-            } else if (tap.isStreamEnded()) {
+            } else if (endGrace.shouldFinish(tap.isStreamEnded(), System.nanoTime())) {
                 break
             }
         }
