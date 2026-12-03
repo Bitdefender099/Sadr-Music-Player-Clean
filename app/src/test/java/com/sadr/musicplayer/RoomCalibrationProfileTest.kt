@@ -16,7 +16,8 @@ class RoomCalibrationProfileTest {
         averagedResponseDb = DoubleArray(RoomCalibrationAnalyzer.octaveBandCentersHz.size) { -20.0 },
         correctionDb = DoubleArray(RoomCalibrationAnalyzer.octaveBandCentersHz.size) { 0.5 },
         eqFrequenciesHz = listOf(100f, 1000f),
-        calibratedEqGainsDb = listOf(1f, -1f)
+        calibratedEqGainsDb = listOf(1f, -1f),
+        repeatabilityRmsDb = listOf(0.8, 1.1)
     )
 
     @Test
@@ -35,6 +36,25 @@ class RoomCalibrationProfileTest {
     @Test
     fun rejectsPositionCountMismatch() {
         assertFalse(validProfile().copy(positionsMeasured = 3).validate())
+    }
+
+    @Test
+    fun acceptsLegacyProfileWithoutRepeatabilityMetrics() {
+        assertTrue(validProfile().copy(repeatabilityRmsDb = emptyList()).validate())
+    }
+
+    @Test
+    fun rejectsInvalidRepeatabilityMetrics() {
+        assertFalse(validProfile().copy(repeatabilityRmsDb = listOf(0.5)).validate())
+        assertFalse(validProfile().copy(repeatabilityRmsDb = listOf(0.5, Double.NaN)).validate())
+        assertFalse(validProfile().copy(repeatabilityRmsDb = listOf(0.5, -0.1)).validate())
+    }
+
+    @Test
+    fun resultRestoresRepeatabilityMetricsWithoutAliasing() {
+        val profile = validProfile()
+        val result = profile.toResult()
+        assertTrue(result.repeatabilityRmsDb == profile.repeatabilityRmsDb)
     }
 
     @Test

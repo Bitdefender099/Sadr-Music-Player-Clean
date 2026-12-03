@@ -37,7 +37,8 @@ data class RoomCalibrationProfile(
     val averagedResponseDb: DoubleArray,
     val correctionDb: DoubleArray,
     val eqFrequenciesHz: List<Float>,
-    val calibratedEqGainsDb: List<Float>
+    val calibratedEqGainsDb: List<Float>,
+    val repeatabilityRmsDb: List<Double> = emptyList()
 ) {
     fun validate(): Boolean {
         val bandCount = RoomCalibrationAnalyzer.octaveBandCentersHz.size
@@ -50,7 +51,9 @@ data class RoomCalibrationProfile(
             averagedResponseDb.size == bandCount && averagedResponseDb.all(Double::isFinite) &&
             correctionDb.size == bandCount && correctionDb.all(Double::isFinite) &&
             eqFrequenciesHz.isNotEmpty() && eqFrequenciesHz.size == calibratedEqGainsDb.size &&
-            eqFrequenciesHz.all { it.isFinite() && it > 0f } && calibratedEqGainsDb.all(Float::isFinite)
+            eqFrequenciesHz.all { it.isFinite() && it > 0f } && calibratedEqGainsDb.all(Float::isFinite) &&
+            (repeatabilityRmsDb.isEmpty() ||
+                (repeatabilityRmsDb.size == positionsMeasured && repeatabilityRmsDb.all { it.isFinite() && it >= 0.0 }))
     }
 
     fun toResult() = DlnaRoomCalibrationResult(
@@ -58,7 +61,8 @@ data class RoomCalibrationProfile(
         averagedResponseDb = averagedResponseDb.copyOf(),
         correctionDb = correctionDb.copyOf(),
         sampleRate = sampleRate,
-        positionsMeasured = positionsMeasured
+        positionsMeasured = positionsMeasured,
+        repeatabilityRmsDb = repeatabilityRmsDb.toList()
     )
 }
 
@@ -120,6 +124,7 @@ object RoomCalibrationProfileStore {
         put("correctionDb", doubleArrayToJson(profile.correctionDb))
         put("eqFrequenciesHz", floatListToJson(profile.eqFrequenciesHz))
         put("calibratedEqGainsDb", floatListToJson(profile.calibratedEqGainsDb))
+        put("repeatabilityRmsDb", doubleArrayToJson(profile.repeatabilityRmsDb.toDoubleArray()))
         put("bandCentersHz", doubleArrayToJson(RoomCalibrationAnalyzer.octaveBandCentersHz))
     }
 
@@ -145,7 +150,8 @@ object RoomCalibrationProfileStore {
             averagedResponseDb = json.getJSONArray("averagedResponseDb").toDoubleArray(),
             correctionDb = json.getJSONArray("correctionDb").toDoubleArray(),
             eqFrequenciesHz = json.getJSONArray("eqFrequenciesHz").toFloatList(),
-            calibratedEqGainsDb = json.getJSONArray("calibratedEqGainsDb").toFloatList()
+            calibratedEqGainsDb = json.getJSONArray("calibratedEqGainsDb").toFloatList(),
+            repeatabilityRmsDb = json.optJSONArray("repeatabilityRmsDb")?.toDoubleArray()?.toList() ?: emptyList()
         )
     }
 
