@@ -212,8 +212,11 @@ class LocalMediaHttpServer(
         if (method == "HEAD" || responseLength == 0L) return
 
         resolver.openAssetFileDescriptor(mediaUri, "r")?.use { asset ->
-            FileInputStream(asset.fileDescriptor).use { file ->
-                skipFully(file, asset.startOffset + start)
+            // createInputStream honors both startOffset and declaredLength.
+            // Reading fileDescriptor directly can expose bytes beyond a sliced
+            // provider asset when its declared length is unknown.
+            asset.createInputStream().use { file ->
+                skipFully(file, start)
                 val buffer = ByteArray(32 * 1024)
                 var remaining = responseLength
                 while (running.get() && (remaining < 0L || remaining > 0L)) {
