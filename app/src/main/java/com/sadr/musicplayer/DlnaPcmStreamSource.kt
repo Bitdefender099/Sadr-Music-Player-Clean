@@ -48,6 +48,7 @@ class CalibrationPcmSource(
     @Volatile private var ended = false
     @Volatile private var producer: Thread? = null
     private val generator = PinkNoiseGenerator()
+    private val enqueueLock = Any()
 
     init {
         require(durationSeconds in 4..30)
@@ -99,11 +100,21 @@ class CalibrationPcmSource(
                     packet.putShort(pcm)
                     packet.putShort(pcm)
                 }
-                if (!packets.offer(packet.array())) {
-                    overflowed.set(true)
-                    running.set(false)
-                    break
+                // Serialize the final enqueue with close(): once close marks the
+                // source closed, no packet may appear behind its queue cleanup.
+                val enqueued = synchronized(enqueueLock) {
+                    if (!running.get() || closed.get()) {
+                        false
+                    } else {
+                        packets.offer(packet.array()).also { accepted ->
+                            if (!accepted) {
+                                overflowed.set(true)
+                                running.set(false)
+                            }
+                        }
+                    }
                 }
+                if (!enqueued) break
                 framePosition += count
                 deadline += count * 1_000_000_000L / SAMPLE_RATE
                 val waitNanos = deadline - System.nanoTime()
@@ -122,7 +133,9 @@ class CalibrationPcmSource(
         if (producer !== Thread.currentThread()) {
             runCatching { producer?.join(250L) }
         }
-        packets.clear()
-        ended = true
+        synchronized(enqueueLock) {
+            packets.clear()
+            ended = true
+        }
     }
 }
