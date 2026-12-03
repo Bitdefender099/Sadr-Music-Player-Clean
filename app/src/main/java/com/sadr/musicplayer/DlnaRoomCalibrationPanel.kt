@@ -193,18 +193,20 @@ fun DlnaRoomCalibrationPanel(
                         }
                 }
                 Text("اصلاحات ابتدا به‌صورت پیش‌نمایش اعمال شده‌اند؛ با تأیید، آن‌ها را نگه دار.", color = Color(0xFF9BA4BA), fontSize = 10.sp)
-                Divider(color = Color(0xFF343241))
-                Text("پروفایل‌های کالیبراسیون", color = Color.White, style = MaterialTheme.typography.titleSmall)
-                OutlinedTextField(
-                    value = profileName,
-                    onValueChange = { profileName = it.take(40) },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    label = { Text("نام پروفایل") },
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
-                )
-                Button(
-                    onClick = {
+            }
+            Divider(color = Color(0xFF343241))
+            Text("پروفایل‌های کالیبراسیون", color = Color.White, style = MaterialTheme.typography.titleSmall)
+            OutlinedTextField(
+                value = profileName,
+                onValueChange = { profileName = it.take(40) },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text("نام پروفایل") },
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
+            )
+            Button(
+                onClick = {
+                    result?.let { measured ->
                         runCatching {
                             val profile = RoomCalibrationProfile(
                                 name = profileName.trim(),
@@ -221,51 +223,51 @@ fun DlnaRoomCalibrationPanel(
                         }.onFailure { failure ->
                             status = "ذخیره پروفایل انجام نشد: ${failure.message ?: "خطای نامشخص"}"
                         }
-                    },
-                    enabled = profileName.isNotBlank(),
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text("ذخیره این اندازه‌گیری") }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f)) {
-                        OutlinedButton(
-                            onClick = { profileMenuExpanded = true },
-                            enabled = profiles.isNotEmpty(),
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text(if (profiles.isEmpty()) "پروفایلی ذخیره نشده" else "بارگذاری پروفایل (${profiles.size})") }
-                        DropdownMenu(
-                            expanded = profileMenuExpanded,
-                            onDismissRequest = { profileMenuExpanded = false }
-                        ) {
-                            profiles.forEach { saved ->
-                                DropdownMenuItem(
-                                    text = { Text("${saved.name} • ${saved.rendererName}") },
-                                    onClick = {
-                                        if (preview?.state == RoomCalibrationEqPreview.State.PREVIEWING) {
-                                            runCatching { preview.cancel() }
-                                        }
-                                        baselineBands = (0 until dsp.bandCount).map(dsp::bandSettings)
-                                        profileName = saved.name
-                                        selectedProfileId = saved.id
-                                        result = saved.toResult()
-                                        previewReady = false
-                                        profileMenuExpanded = false
-                                        status = "پروفایل «${saved.name}» بارگذاری شد؛ پیش‌نمایش اصلاحات در حال آماده‌سازی است."
+                    }
+                },
+                enabled = result != null && profileName.isNotBlank(),
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("ذخیره این اندازه‌گیری") }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
+                    OutlinedButton(
+                        onClick = { profileMenuExpanded = true },
+                        enabled = profiles.isNotEmpty(),
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text(if (profiles.isEmpty()) "پروفایلی ذخیره نشده" else "بارگذاری پروفایل (${profiles.size})") }
+                    DropdownMenu(
+                        expanded = profileMenuExpanded,
+                        onDismissRequest = { profileMenuExpanded = false }
+                    ) {
+                        profiles.forEach { saved ->
+                            DropdownMenuItem(
+                                text = { Text("${saved.name} • ${saved.rendererName}") },
+                                onClick = {
+                                    if (preview?.state == RoomCalibrationEqPreview.State.PREVIEWING) {
+                                        runCatching { preview.cancel() }
                                     }
-                                )
-                            }
+                                    baselineBands = (0 until dsp.bandCount).map(dsp::bandSettings)
+                                    profileName = saved.name
+                                    selectedProfileId = saved.id
+                                    result = saved.toResult()
+                                    previewReady = false
+                                    profileMenuExpanded = false
+                                    status = "پروفایل «${saved.name}» بارگذاری شد؛ پیش‌نمایش اصلاحات در حال آماده‌سازی است."
+                                }
+                            )
                         }
                     }
-                    OutlinedButton(
-                        onClick = {
-                            selectedProfileId?.let { id ->
-                                profiles = RoomCalibrationProfileStore.delete(context, id)
-                                selectedProfileId = null
-                                status = "پروفایل انتخاب‌شده حذف شد."
-                            }
-                        },
-                        enabled = selectedProfileId != null
-                    ) { Text("حذف") }
                 }
+                OutlinedButton(
+                    onClick = {
+                        selectedProfileId?.let { id ->
+                            profiles = RoomCalibrationProfileStore.delete(context, id)
+                            selectedProfileId = null
+                            status = "پروفایل انتخاب‌شده حذف شد."
+                        }
+                    },
+                    enabled = selectedProfileId != null
+                ) { Text("حذف") }
             }
         }
     }
