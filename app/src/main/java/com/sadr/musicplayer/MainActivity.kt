@@ -2539,6 +2539,7 @@ private fun scanAudioFolder(
     val result = mutableListOf<AudioTrack>()
     val pendingDirectories = java.util.ArrayDeque<String>()
     val visitedDirectories = mutableSetOf<String>()
+    val seenAudioDocuments = mutableSetOf<String>()
     pendingDirectories.addLast(DocumentsContract.getTreeDocumentId(treeUri))
 
     val columns = arrayOf(
@@ -2553,39 +2554,49 @@ private fun scanAudioFolder(
         val documentId = pendingDirectories.removeFirst()
         if (!visitedDirectories.add(documentId)) continue
 
-        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(
-            treeUri,
-            documentId
-        )
-        resolver.query(childrenUri, columns, null, null, null)?.use { cursor ->
-            val idColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
-            val mimeColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
-            val nameColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
-            if (idColumn < 0 || mimeColumn < 0 || nameColumn < 0) return@use
+        try {
+            val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(
+                treeUri,
+                documentId
+            )
+            resolver.query(childrenUri, columns, null, null, null)?.use { cursor ->
+                val idColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                val mimeColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                val nameColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                if (idColumn < 0 || mimeColumn < 0 || nameColumn < 0) return@use
 
-            while (cursor.moveToNext()) {
-                val id = cursor.getString(idColumn) ?: continue
-                val mime = cursor.getString(mimeColumn).orEmpty()
-                val name = cursor.getString(nameColumn).orEmpty()
+                while (cursor.moveToNext()) {
+                    val id = cursor.getString(idColumn)?.takeIf { it.isNotBlank() } ?: continue
+                    val mime = cursor.getString(mimeColumn).orEmpty()
+                    val name = cursor.getString(nameColumn).orEmpty()
 
-                if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
-                    if (id !in visitedDirectories) pendingDirectories.addLast(id)
-                    continue
-                }
-                if (!AudioFileDiscovery.isAudioCandidate(name, mime)) continue
+                    if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
+                        if (id !in visitedDirectories) pendingDirectories.addLast(id)
+                        continue
+                    }
+                    if (name.isBlank() || !seenAudioDocuments.add(id)) continue
+                    if (!AudioFileDiscovery.isAudioCandidate(name, mime)) continue
 
-                val fileUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, id)
-                val tags = readAudioTags(context, fileUri)
-                result.add(
-                    AudioTrack(
-                        name = name,
-                        uri = fileUri,
-                        artist = tags.artist,
-                        album = tags.album,
-                        title = tags.title
+                    val fileUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, id)
+                    val tags = readAudioTags(context, fileUri)
+                    result.add(
+                        AudioTrack(
+                            name = name,
+                            uri = fileUri,
+                            artist = tags.artist,
+                            album = tags.album,
+                            title = tags.title
+                        )
                     )
-                )
+                }
             }
+        } catch (error: Exception) {
+            // SAF providers can revoke access or fail one directory independently.
+            // Keep scanning other queued folders instead of losing the whole library.
+            android.util.Log.w(
+                "NovaAudioLibrary",
+                "Skipping inaccessible SAF directory (" + error.javaClass.simpleName + ")"
+            )
         }
     }
 

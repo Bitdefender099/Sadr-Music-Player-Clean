@@ -310,18 +310,26 @@ Never mark hardware-dependent playback, audio quality, codec negotiation, or rec
 
 ## DSP verification batch (2026-12-03)
 - [x] Add a one-second, 48 kHz stereo float regression test for the linked limiter: output remains finite, the configured -1 dB ceiling is respected, and the left/right amplitude ratio is preserved.
-- [ ] Verify the new regression test in GitHub Actions before marking DSP long-run behavior as CI-verified.
+- [x] Verify the one-second stereo limiter regression in GitHub Actions run [47041368787](https://github.com/Bitdefender099/Sadr-Music-Player-Clean/actions/runs/47041368787).
 - [x] PR #15 merged: Cast local-file serving now uses AssetFileDescriptor.createInputStream() so provider slice boundaries are honored. Android ContentResolver/provider behavior still requires device validation.
 
 
 ## EQ preset regression batch (2026-12-03)
 - [x] Add regression coverage that built-in presets update EQ gains only and never alter master bypass, preamp, compressor or limiter settings.
 - [x] Verify every built-in preset maps safely to all 64 EQ bands with finite, bounded values.
-- [ ] Await CI for the preset isolation and 64-band coverage tests before marking them verified.
+- [x] Verify preset isolation and all 64-band coverage tests in GitHub Actions run [47041935677](https://github.com/Bitdefender099/Sadr-Music-Player-Clean/actions/runs/47041935677).
 
 
 ## Audio library discovery hardening (2026-12-03)
 - [x] Move the audio-extension catalogue into a reusable, unit-testable discovery component instead of rebuilding the set for every file.
 - [x] Traverse SAF folders iteratively and close each parent cursor before querying child directories, avoiding recursive cursor nesting and stack growth on deep folder trees.
 - [x] Add tests for case-insensitive extensions, MIME-based discovery, unknown formats and false-positive rejection.
-- [ ] Verify scanner refactor with GitHub Actions and test against multiple real SAF providers before declaring broad folder compatibility.
+- [x] Verify scanner refactor compilation and JVM unit tests in GitHub Actions run [47042381278](https://github.com/Bitdefender099/Sadr-Music-Player-Clean/actions/runs/47042381278).
+- [ ] Test folder traversal, permission revocation and provider failures against multiple real SAF providers before declaring broad folder compatibility.
+
+
+## SAF provider fault isolation (2026-12-03)
+- [x] Isolate SAF query/cursor failures to the affected directory so one inaccessible folder does not abort discovery for the rest of the selected tree.
+- [x] Ignore blank document IDs/names and deduplicate audio document IDs during traversal.
+- [x] Keep diagnostic logging limited to the exception class; do not log user file names, document IDs or content URIs.
+- [ ] Verify permission revocation, cursor failures and partial provider outages with instrumented tests and real Android SAF providers.
