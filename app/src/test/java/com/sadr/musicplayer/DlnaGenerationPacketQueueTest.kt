@@ -6,6 +6,9 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 class DlnaGenerationPacketQueueTest {
     @Test
@@ -117,5 +120,79 @@ class DlnaGenerationPacketQueueTest {
             queue.offer(byteArrayOf(2), generation)
         )
         assertTrue(queue.hasCurrentPackets())
+    }
+
+    @Test
+    fun generationPinnedReaderCannotConsumeNextTracksPacket() {
+        val queue = DlnaGenerationPacketQueue(capacity = 2)
+        val oldGeneration = queue.currentGeneration()
+        queue.clear()
+        val nextGeneration = queue.currentGeneration()
+        val nextPacket = byteArrayOf(4, 5, 6)
+        assertEquals(
+            DlnaGenerationPacketQueue.OfferResult.ACCEPTED,
+            queue.offer(nextPacket, nextGeneration)
+        )
+
+        assertEquals(
+            DlnaGenerationPacketQueue.GenerationPollResult.GenerationChanged,
+            queue.pollForGeneration(oldGeneration, 0)
+        )
+        assertArrayEquals(nextPacket, queue.poll(0))
+    }
+
+    @Test
+    fun clearingQueueWakesBlockedReaderAtGenerationBoundary() {
+        val queue = DlnaGenerationPacketQueue(capacity = 2)
+        val oldGeneration = queue.currentGeneration()
+        val enteredPoll = CountDownLatch(1)
+        val result = AtomicReference<DlnaGenerationPacketQueue.GenerationPollResult>()
+        val reader = Thread {
+            enteredPoll.countDown()
+            result.set(queue.pollForGeneration(oldGeneration, 5_000))
+        }
+
+        reader.start()
+        assertTrue(enteredPoll.await(1, TimeUnit.SECONDS))
+        queue.clear()
+        reader.join(1_000)
+
+        assertFalse(reader.isAlive)
+        assertEquals(
+            DlnaGenerationPacketQueue.GenerationPollResult.GenerationChanged,
+            result.get()
+        )
+    }
+
+    @Test
+    fun generationPinnedReaderReportsTimeoutWithoutChangingEpoch() {
+        val queue = DlnaGenerationPacketQueue(capacity = 2)
+        val generation = queue.currentGeneration()
+
+        assertEquals(
+            DlnaGenerationPacketQueue.GenerationPollResult.TimedOut,
+            queue.pollForGeneration(generation, 0)
+        )
+        assertEquals(generation, queue.currentGeneration())
+        assertFalse(queue.hasCurrentPackets())
+    }
+
+    @Test
+    fun generationPinnedReaderReceivesOnlyItsOwnPackets() {
+        val queue = DlnaGenerationPacketQueue(capacity = 2)
+        val generation = queue.currentGeneration()
+        val expected = byteArrayOf(8, 9)
+
+        assertEquals(
+            DlnaGenerationPacketQueue.OfferResult.ACCEPTED,
+            queue.offer(expected, generation)
+        )
+        val result = queue.pollForGeneration(generation, 0)
+
+        assertTrue(result is DlnaGenerationPacketQueue.GenerationPollResult.Packet)
+        assertArrayEquals(
+            expected,
+            (result as DlnaGenerationPacketQueue.GenerationPollResult.Packet).bytes
+        )
     }
 }

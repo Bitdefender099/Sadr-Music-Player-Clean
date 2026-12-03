@@ -1,25 +1,34 @@
 package com.sadr.musicplayer
 
-import java.util.concurrent.ArrayBlockingQueue
+import java.util.ArrayDeque
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.locks.ReentrantLock
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.concurrent.withLock
 
 /**
  * Bounded PCM packet queue with generation fencing.
  *
- * Generation changes and producer offers share a short critical section. This
- * prevents an old decoder callback from publishing after a seek or track clear.
- * Packets also carry their generation so a consumer can reject stale data that
- * was already dequeued concurrently with a transition.
+ * Queue mutation, generation changes, and generation-scoped reads share one
+ * lock. A reader pinned to an old generation is woken by clear() and cannot
+ * accidentally dequeue the first packet belonging to the next track.
  */
 internal class DlnaGenerationPacketQueue(capacity: Int) {
     internal enum class OfferResult { ACCEPTED, STALE, FULL }
 
-    private data class Packet(val generation: Long, val bytes: ByteArray)
+    internal sealed class GenerationPollResult {
+        data class Packet(val bytes: ByteArray) : GenerationPollResult()
+        object TimedOut : GenerationPollResult()
+        object GenerationChanged : GenerationPollResult()
+    }
+
+    private data class QueuedPacket(val generation: Long, val bytes: ByteArray)
 
     private val current = AtomicLong(0L)
-    private val queue = ArrayBlockingQueue<Packet>(capacity)
-    private val generationLock = Any()
+    private val queue = ArrayDeque<QueuedPacket>(capacity)
+    private val queueCapacity = capacity
+    private val lock = ReentrantLock()
+    private val changed = lock.newCondition()
     private var consumerStarted = false
 
     init {
@@ -28,58 +37,98 @@ internal class DlnaGenerationPacketQueue(capacity: Int) {
 
     fun currentGeneration(): Long = current.get()
 
-    fun clear(resetConsumerStarted: Boolean = false) = synchronized(generationLock) {
+    fun clear(resetConsumerStarted: Boolean = false) = lock.withLock {
         current.incrementAndGet()
         queue.clear()
         if (resetConsumerStarted) consumerStarted = false
+        changed.signalAll()
     }
 
-    fun markConsumerStarted() = synchronized(generationLock) {
+    fun markConsumerStarted() = lock.withLock {
         consumerStarted = true
     }
 
-    fun offer(bytes: ByteArray, expectedGeneration: Long): OfferResult =
-        synchronized(generationLock) {
-            if (expectedGeneration != current.get()) return@synchronized OfferResult.STALE
-            if (queue.offer(Packet(expectedGeneration, bytes))) {
-                OfferResult.ACCEPTED
-            } else {
-                OfferResult.FULL
-            }
-        }
+    fun offer(bytes: ByteArray, expectedGeneration: Long): OfferResult = lock.withLock {
+        if (expectedGeneration != current.get()) return OfferResult.STALE
+        if (queue.size >= queueCapacity) return OfferResult.FULL
+        queue.addLast(QueuedPacket(expectedGeneration, bytes))
+        changed.signal()
+        OfferResult.ACCEPTED
+    }
 
     /** Atomically evicts one old pre-roll packet and adds the newest packet. */
     fun replaceOldestAndOffer(bytes: ByteArray, expectedGeneration: Long): OfferResult =
-        synchronized(generationLock) {
-            if (expectedGeneration != current.get()) return@synchronized OfferResult.STALE
-            if (consumerStarted) return@synchronized OfferResult.FULL
-            queue.poll()
-            if (queue.offer(Packet(expectedGeneration, bytes))) {
-                OfferResult.ACCEPTED
-            } else {
-                OfferResult.FULL
-            }
+        lock.withLock {
+            if (expectedGeneration != current.get()) return OfferResult.STALE
+            if (consumerStarted) return OfferResult.FULL
+            if (queue.isNotEmpty()) queue.removeFirst()
+            if (queue.size >= queueCapacity) return OfferResult.FULL
+            queue.addLast(QueuedPacket(expectedGeneration, bytes))
+            changed.signal()
+            OfferResult.ACCEPTED
         }
 
+    /** Existing unpinned reader API, retained for calibration and legacy callers. */
     fun poll(timeoutMs: Long): ByteArray? {
-        val timeoutNanos = TimeUnit.MILLISECONDS.toNanos(timeoutMs.coerceAtLeast(0L))
-        val startedAt = System.nanoTime()
-        while (true) {
-            val remaining = timeoutNanos - (System.nanoTime() - startedAt)
-            if (timeoutNanos > 0L && remaining <= 0L) return null
-            val packet = if (timeoutNanos == 0L) {
-                queue.poll()
-            } else {
-                queue.poll(remaining, TimeUnit.NANOSECONDS)
-            } ?: return null
-            if (packet.generation == current.get()) return packet.bytes
-            // Drain stale entries even for nonblocking polls so a current packet
-            // behind them is not hidden from the renderer.
+        val result = pollInternal(expectedGeneration = null, timeoutMs = timeoutMs)
+        return (result as? GenerationPollResult.Packet)?.bytes
+    }
+
+    /**
+     * Reads only packets from [expectedGeneration].
+     *
+     * GenerationChanged is distinct from a timeout so an HTTP response can
+     * close at a track boundary instead of consuming the next track's PCM.
+     */
+    fun pollForGeneration(
+        expectedGeneration: Long,
+        timeoutMs: Long
+    ): GenerationPollResult = pollInternal(expectedGeneration, timeoutMs)
+
+    private fun pollInternal(
+        expectedGeneration: Long?,
+        timeoutMs: Long
+    ): GenerationPollResult {
+        lock.lock()
+        try {
+            val timeoutNanos = TimeUnit.MILLISECONDS.toNanos(timeoutMs.coerceAtLeast(0L))
+            var remainingNanos = timeoutNanos
+
+            while (true) {
+                if (expectedGeneration != null && current.get() != expectedGeneration) {
+                    return GenerationPollResult.GenerationChanged
+                }
+
+                val packet = queue.pollFirst()
+                if (packet != null) {
+                    if (packet.generation == current.get() &&
+                        (expectedGeneration == null || packet.generation == expectedGeneration)
+                    ) {
+                        return GenerationPollResult.Packet(packet.bytes)
+                    }
+                    // A stale packet is never exposed. With all operations under
+                    // this lock, a generation-pinned reader cannot remove a newer
+                    // generation packet before detecting the generation change.
+                    continue
+                }
+
+                if (timeoutNanos == 0L || remainingNanos <= 0L) {
+                    return GenerationPollResult.TimedOut
+                }
+                remainingNanos = try {
+                    changed.awaitNanos(remainingNanos)
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    return GenerationPollResult.TimedOut
+                }
+            }
+        } finally {
+            lock.unlock()
         }
     }
 
-    fun hasCurrentPackets(): Boolean {
+    fun hasCurrentPackets(): Boolean = lock.withLock {
         val generation = current.get()
-        return queue.any { it.generation == generation }
+        queue.any { it.generation == generation }
     }
 }
