@@ -37,4 +37,9 @@ class CalibrationPcmSourceTest {
     fun rejectsUnsafeCalibrationLevel() {
         CalibrationPcmSource(level = 0.8)
     }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsQueueCapacityBeforeAllocation() {
+        CalibrationPcmSource(queueCapacity = 193)
+    }
 }

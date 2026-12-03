@@ -40,7 +40,9 @@ class CalibrationPcmSource(
         private const val FADE_SECONDS = 0.5
     }
 
-    private val packets = ArrayBlockingQueue<ByteArray>(queueCapacity)
+    private val packets = ArrayBlockingQueue<ByteArray>(queueCapacity.also {
+        require(it in 4..192) { "queueCapacity must be between 4 and 192" }
+    })
     private val running = AtomicBoolean(false)
     private val started = AtomicBoolean(false)
     private val closed = AtomicBoolean(false)
