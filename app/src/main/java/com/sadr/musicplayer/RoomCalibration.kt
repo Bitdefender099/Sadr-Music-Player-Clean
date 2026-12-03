@@ -254,8 +254,14 @@ object RoomCalibrationAnalyzer {
  * is the documented fallback to reduce voice-oriented processing.
  */
 object RoomCalibrationRecorder {
-    fun record(context: Context, seconds: Int = 8, sampleRate: Int = 48_000): ShortArray {
+    fun record(
+        context: Context,
+        seconds: Int = 8,
+        sampleRate: Int = 48_000,
+        settleSeconds: Int = 2
+    ): ShortArray {
         require(seconds in 4..30)
+        require(settleSeconds in 0..5)
         require(sampleRate in setOf(44_100, 48_000))
         check(context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED) { "Microphone permission is required" }
