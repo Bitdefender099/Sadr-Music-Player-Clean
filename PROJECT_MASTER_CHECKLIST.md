@@ -318,3 +318,10 @@ Never mark hardware-dependent playback, audio quality, codec negotiation, or rec
 - [x] Add regression coverage that built-in presets update EQ gains only and never alter master bypass, preamp, compressor or limiter settings.
 - [x] Verify every built-in preset maps safely to all 64 EQ bands with finite, bounded values.
 - [ ] Await CI for the preset isolation and 64-band coverage tests before marking them verified.
+
+
+## Audio library discovery hardening (2026-12-03)
+- [x] Move the audio-extension catalogue into a reusable, unit-testable discovery component instead of rebuilding the set for every file.
+- [x] Traverse SAF folders iteratively and close each parent cursor before querying child directories, avoiding recursive cursor nesting and stack growth on deep folder trees.
+- [x] Add tests for case-insensitive extensions, MIME-based discovery, unknown formats and false-positive rejection.
+- [ ] Verify scanner refactor with GitHub Actions and test against multiple real SAF providers before declaring broad folder compatibility.
