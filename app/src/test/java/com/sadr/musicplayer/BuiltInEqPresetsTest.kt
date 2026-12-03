@@ -51,4 +51,51 @@ class BuiltInEqPresetsTest {
         assertTrue(nonFiniteGain.isFailure)
         assertTrue(nonPositiveFrequency.isFailure)
     }
+
+    @Test
+    fun applyingPresetChangesOnlyEqBandGainsAndPreservesOtherDspSettings() {
+        val processor = ParametricEqAudioProcessor()
+        processor.enabled = false
+        processor.preampDb = 2.5f
+        processor.compressorEnabled = true
+        processor.compressorThresholdDb = -22f
+        processor.compressorRatio = 3.5f
+        processor.limiterEnabled = false
+        processor.limiterCeilingDb = -2.5f
+
+        val frequenciesBefore = (0 until processor.bandCount)
+            .map { processor.bandSettings(it).frequencyHz }
+
+        BuiltInEqPresets.apply(BuiltInEqPresets.find("rock")!!, processor)
+
+        assertEquals(false, processor.enabled)
+        assertEquals(2.5f, processor.preampDb, 0f)
+        assertEquals(true, processor.compressorEnabled)
+        assertEquals(-22f, processor.compressorThresholdDb, 0f)
+        assertEquals(3.5f, processor.compressorRatio, 0f)
+        assertEquals(false, processor.limiterEnabled)
+        assertEquals(-2.5f, processor.limiterCeilingDb, 0f)
+        assertEquals(frequenciesBefore, (0 until processor.bandCount)
+            .map { processor.bandSettings(it).frequencyHz })
+        assertTrue((0 until processor.bandCount).any {
+            processor.bandSettings(it).gainDb != 0f
+        })
+    }
+
+    @Test
+    fun everyBuiltInPresetMapsToAllSixtyFourBandsWithoutInvalidValues() {
+        val processor = ParametricEqAudioProcessor()
+        assertEquals(64, processor.bandCount)
+
+        BuiltInEqPresets.all.forEach { preset ->
+            BuiltInEqPresets.apply(preset, processor)
+            for (index in 0 until processor.bandCount) {
+                val band = processor.bandSettings(index)
+                assertTrue("${preset.id} band $index frequency", band.frequencyHz.isFinite())
+                assertTrue("${preset.id} band $index gain", band.gainDb.isFinite() && band.gainDb in -12f..12f)
+                assertTrue("${preset.id} band $index Q", band.q.isFinite() && band.q in 0.1f..10f)
+            }
+        }
+    }
+
 }

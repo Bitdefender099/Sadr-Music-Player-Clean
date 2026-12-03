@@ -312,3 +312,9 @@ Never mark hardware-dependent playback, audio quality, codec negotiation, or rec
 - [x] Add a one-second, 48 kHz stereo float regression test for the linked limiter: output remains finite, the configured -1 dB ceiling is respected, and the left/right amplitude ratio is preserved.
 - [ ] Verify the new regression test in GitHub Actions before marking DSP long-run behavior as CI-verified.
 - [x] PR #15 merged: Cast local-file serving now uses AssetFileDescriptor.createInputStream() so provider slice boundaries are honored. Android ContentResolver/provider behavior still requires device validation.
+
+
+## EQ preset regression batch (2026-12-03)
+- [x] Add regression coverage that built-in presets update EQ gains only and never alter master bypass, preamp, compressor or limiter settings.
+- [x] Verify every built-in preset maps safely to all 64 EQ bands with finite, bounded values.
+- [ ] Await CI for the preset isolation and 64-band coverage tests before marking them verified.
