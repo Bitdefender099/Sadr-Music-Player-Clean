@@ -356,16 +356,14 @@ object DlnaDiscovery {
 
 /** Return a readable UPnP SOAP Fault, or null when the response has no Fault element. */
 internal fun describeSoapFault(xml: String): String? = runCatching {
-    // Use the platform JAXP parser here rather than android.util.Xml: local JVM unit
-    // tests execute outside Android, where android.util.Xml methods are stubbed.
+    // Use JAXP so this helper can also run in local JVM unit tests.
     val factory = javax.xml.parsers.DocumentBuilderFactory.newInstance().apply {
         isNamespaceAware = true
         setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true)
         setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
         setFeature("http://xml.org/sax/features/external-general-entities", false)
         setFeature("http://xml.org/sax/features/external-parameter-entities", false)
-        // Android SDK stubs do not expose these XMLConstants fields on all API levels.
-        // Use the portable JAXP property URIs and tolerate parsers that omit the attributes.
+        // Optional JAXP attributes vary across Android parser implementations.
         runCatching { setAttribute("http://javax.xml.XMLConstants/property/accessExternalDTD", "") }
         runCatching { setAttribute("http://javax.xml.XMLConstants/property/accessExternalSchema", "") }
         isXIncludeAware = false
@@ -374,24 +372,39 @@ internal fun describeSoapFault(xml: String): String? = runCatching {
     val document = factory.newDocumentBuilder().parse(
         ByteArrayInputStream(xml.toByteArray(Charsets.UTF_8))
     )
-    val nodes = document.getElementsByTagName("*")
-    val fields = linkedMapOf<String, String>()
-    var inFault = false
-    val interesting = setOf("faultcode", "faultstring", "errorcode", "errordescription")
-    for (index in 0 until nodes.length) {
-        val element = nodes.item(index) as? org.w3c.dom.Element ?: continue
+    val allElements = document.getElementsByTagName("*")
+    var fault: org.w3c.dom.Element? = null
+    for (index in 0 until allElements.length) {
+        val element = allElements.item(index) as? org.w3c.dom.Element ?: continue
         val name = (element.localName ?: element.tagName.substringAfter(':'))
             .lowercase(java.util.Locale.ROOT)
-        if (name == "fault") inFault = true
+        if (name == "fault") {
+            fault = element
+            break
+        }
+    }
+    val faultElement = fault ?: return@runCatching null
+    val descendants = faultElement.getElementsByTagName("*")
+    val fields = linkedMapOf<String, String>()
+    val interesting = setOf("faultcode", "faultstring", "errorcode", "errordescription")
+    for (index in 0 until descendants.length) {
+        val element = descendants.item(index) as? org.w3c.dom.Element ?: continue
+        val name = (element.localName ?: element.tagName.substringAfter(':'))
+            .lowercase(java.util.Locale.ROOT)
         if (name in interesting) {
-            val value = element.textContent?.trim().orEmpty()
+            val value = element.textContent.orEmpty()
+                .filterNot { it.isISOControl() }
+                .replace(Regex("\\s+"), " ")
+                .trim()
+                .take(512)
             if (value.isNotEmpty()) fields[name] = value
         }
     }
-    if (!inFault) null else listOf("faultstring", "errordescription", "faultcode", "errorcode")
+    listOf("faultstring", "errordescription", "faultcode", "errorcode")
         .mapNotNull(fields::get)
         .distinct()
         .joinToString(" | ")
+        .take(1024)
         .ifBlank { "Unspecified SOAP Fault" }
 }.getOrNull()
 
