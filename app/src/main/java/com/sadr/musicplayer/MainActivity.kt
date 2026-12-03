@@ -1805,6 +1805,14 @@ private fun SadrPlayer(
                 }
 
                 if (dlnaSelectedRenderer != null) {
+                    DlnaRoomCalibrationPanel(
+                        renderer = dlnaSelectedRenderer!!,
+                        dsp = dsp,
+                        onApplied = {
+                            selectedEqPreset = "custom"
+                            eqSettings = dsp.bandSettings(selectedEqBand)
+                        }
+                    )
                     Text(
                         tx("در این مسیر، سیگنال پس از عبور از اکولایزر، Preamp، کمپرسور و لیمیتر گرفته می‌شود و به‌صورت WAV زنده روی شبکه فرستاده می‌شود. برای جلوگیری از شنیدن صدای دوگانه، صدای محلی گوشی هنگام ارسال بی‌صدا می‌شود."),
                         color = Color(0xFF9BE3CE),
