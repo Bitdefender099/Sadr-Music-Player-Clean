@@ -21,7 +21,7 @@ import org.json.JSONObject
 import java.util.UUID
 import kotlin.math.ln
 
-private const val PROFILE_SCHEMA_VERSION = 1
+private const val PROFILE_SCHEMA_VERSION = 2
 private const val PROFILE_PREFERENCES = "nova_ai_room_calibration_profiles"
 private const val PROFILE_KEY = "profiles"
 private const val MAX_SAVED_PROFILES = 20
@@ -35,7 +35,9 @@ data class RoomCalibrationProfile(
     val positionsMeasured: Int,
     val measuredByPositionDb: List<DoubleArray>,
     val averagedResponseDb: DoubleArray,
-    val correctionDb: DoubleArray
+    val correctionDb: DoubleArray,
+    val eqFrequenciesHz: List<Float>,
+    val calibratedEqGainsDb: List<Float>
 ) {
     fun validate(): Boolean {
         val bandCount = RoomCalibrationAnalyzer.octaveBandCentersHz.size
@@ -46,7 +48,9 @@ data class RoomCalibrationProfile(
             measuredByPositionDb.size == positionsMeasured &&
             measuredByPositionDb.all { it.size == bandCount && it.all(Double::isFinite) } &&
             averagedResponseDb.size == bandCount && averagedResponseDb.all(Double::isFinite) &&
-            correctionDb.size == bandCount && correctionDb.all(Double::isFinite)
+            correctionDb.size == bandCount && correctionDb.all(Double::isFinite) &&
+            eqFrequenciesHz.isNotEmpty() && eqFrequenciesHz.size == calibratedEqGainsDb.size &&
+            eqFrequenciesHz.all { it.isFinite() && it > 0f } && calibratedEqGainsDb.all(Float::isFinite)
     }
 
     fun toResult() = DlnaRoomCalibrationResult(
@@ -114,6 +118,8 @@ object RoomCalibrationProfileStore {
         })
         put("averagedResponseDb", doubleArrayToJson(profile.averagedResponseDb))
         put("correctionDb", doubleArrayToJson(profile.correctionDb))
+        put("eqFrequenciesHz", floatListToJson(profile.eqFrequenciesHz))
+        put("calibratedEqGainsDb", floatListToJson(profile.calibratedEqGainsDb))
         put("bandCentersHz", doubleArrayToJson(RoomCalibrationAnalyzer.octaveBandCentersHz))
     }
 
@@ -137,7 +143,9 @@ object RoomCalibrationProfileStore {
             positionsMeasured = json.getInt("positionsMeasured"),
             measuredByPositionDb = measured,
             averagedResponseDb = json.getJSONArray("averagedResponseDb").toDoubleArray(),
-            correctionDb = json.getJSONArray("correctionDb").toDoubleArray()
+            correctionDb = json.getJSONArray("correctionDb").toDoubleArray(),
+            eqFrequenciesHz = json.getJSONArray("eqFrequenciesHz").toFloatList(),
+            calibratedEqGainsDb = json.getJSONArray("calibratedEqGainsDb").toFloatList()
         )
     }
 
@@ -146,6 +154,8 @@ object RoomCalibrationProfileStore {
     }
 
     private fun JSONArray.toDoubleArray() = DoubleArray(length()) { getDouble(it) }
+    private fun floatListToJson(values: List<Float>) = JSONArray().apply { values.forEach { put(it.toDouble()) } }
+    private fun JSONArray.toFloatList() = List(length()) { getDouble(it).toFloat() }
 }
 
 @Composable
