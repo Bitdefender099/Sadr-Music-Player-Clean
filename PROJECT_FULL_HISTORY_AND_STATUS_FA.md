@@ -315,3 +315,14 @@
 5. PRهای ۷ تا ۱۰ به شاخهٔ اصلی ادغام شدند. اجراهای CI مربوط به این PRها به‌ترتیب 46960611242، 46961159324، 46961615749 و 46961818203 موفق بودند. اجرای CI شاخهٔ اصلی پس از آخرین ادغام، شمارهٔ 47039637970، هنگام ثبت این گزارش هنوز در حال اجرا بود.
 6. محدودیت مهم: مسیر Cast فعلی فایل اصلی را به گیرنده می‌فرستد؛ اکولایزر، کمپرسور و سایر DSPهای گوشی روی صدای گیرنده اعمال نمی‌شوند. مسیر جداگانهٔ PCM پردازش‌شده هنوز طراحی و پیاده‌سازی نشده است.
 7. هیچ ادعایی دربارهٔ پخش واقعی روی Chromecast یا سازگاری فرمت‌ها مطرح نمی‌شود تا زمانی که روی گیرندهٔ فیزیکی آزمایش شود.
+
+
+## Chromecast remote seek and current verification (2026-12-03)
+
+- [x] Add a remote playback timeline showing elapsed and total Cast stream time, refreshed from the receiver's approximate position and duration.
+- [x] Add a seek slider that sends the selected position through Cast RemoteMediaClient and displays localized success/failure feedback.
+- [x] Add English, Russian and Arabic translations for seek feedback; the existing locale coverage test guards map completeness.
+- [x] PR #13 merged as commit [603df75c54aa2fc9d322deb1d7a8dedaa67145d4](https://github.com/Bitdefender099/Sadr-Music-Player-Clean/commit/603df75c54aa2fc9d322deb1d7a8dedaa67145d4); PR CI run [47040006576](https://github.com/Bitdefender099/Sadr-Music-Player-Clean/actions/runs/47040006576) passed compilation and JVM unit tests.
+- [ ] Verify elapsed-time accuracy, seek response, pause/resume interaction and reconnect behavior on a physical Chromecast/Google TV receiver.
+- [ ] Latest combined main-branch CI run [47040517415](https://github.com/Bitdefender099/Sadr-Music-Player-Clean/actions/runs/47040517415) was still in progress when this status update was prepared; confirm its final result before marking the main commit green.
+- Limitation remains: Cast plays the original file. The phone's EQ, compressor and limiter are not applied to this route.
