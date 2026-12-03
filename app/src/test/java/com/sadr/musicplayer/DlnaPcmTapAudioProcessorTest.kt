@@ -386,4 +386,69 @@ class DlnaPcmTapAudioProcessorTest {
         assertTrue(packet.isNotEmpty())
     }
 
+    @Test
+    fun multichannelPcmFailsOnlyDlnaAndPreservesLocalBytes() {
+        val tap = DlnaPcmTapAudioProcessor().apply {
+            configure(AudioProcessor.AudioFormat(48_000, 6, C.ENCODING_PCM_16BIT))
+            flush()
+            streamingEnabled = true
+        }
+        val input = ByteBuffer.allocateDirect(4 * 6 * 2).order(ByteOrder.nativeOrder())
+        repeat(24) { input.putShort((it * 100).toShort()) }
+        input.flip()
+        val expected = input.duplicate()
+
+        tap.queueInput(input)
+
+        val output = tap.getOutput()
+        assertEquals(expected.remaining(), output.remaining())
+        while (expected.hasRemaining()) assertEquals(expected.get(), output.get())
+        assertTrue("Unknown multichannel layouts must fail only the network tap", tap.hasOverflowed())
+        assertFalse(tap.streamingEnabled)
+        assertTrue(tap.isStreamEnded())
+        assertTrue(tap.takePacket(0) == null)
+    }
+
+    @Test
+    fun nonFiniteFloatSamplesAreSilencedInDlnaPcm() {
+        val tap = configuredTap(C.ENCODING_PCM_FLOAT)
+        val input = ByteBuffer.allocateDirect(64 * 8).order(ByteOrder.nativeOrder())
+        repeat(64) {
+            input.putFloat(Float.NaN).putFloat(Float.POSITIVE_INFINITY)
+        }
+        input.flip()
+
+        tap.queueInput(input)
+
+        val packet = tap.takePacket(0)
+        assertNotNull(packet)
+        val pcm = ByteBuffer.wrap(packet!!).order(ByteOrder.LITTLE_ENDIAN)
+        while (pcm.hasRemaining()) assertEquals(0.toShort(), pcm.short)
+        assertFalse(tap.hasOverflowed())
+    }
+
+    @Test
+    fun finiteFloatSamplesAreClampedBeforeDlnaPcmConversion() {
+        val tap = configuredTap(C.ENCODING_PCM_FLOAT)
+        val input = ByteBuffer.allocateDirect(64 * 8).order(ByteOrder.nativeOrder())
+        repeat(64) {
+            input.putFloat(1.5f).putFloat(-1.5f)
+        }
+        input.flip()
+
+        tap.queueInput(input)
+
+        val packet = tap.takePacket(0)
+        assertNotNull(packet)
+        val pcm = ByteBuffer.wrap(packet!!).order(ByteOrder.LITTLE_ENDIAN)
+        val samples = buildList {
+            while (pcm.hasRemaining()) add(pcm.short.toInt())
+        }
+        // FIR startup transients affect the first few samples, so verify the
+        // steady-state extrema rather than assuming the first frame is settled.
+        assertTrue(samples.maxOrNull()!! >= 32_760)
+        assertTrue(samples.minOrNull()!! <= -32_760)
+        assertFalse(tap.hasOverflowed())
+    }
+
 }
