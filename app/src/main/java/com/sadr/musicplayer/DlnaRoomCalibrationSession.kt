@@ -20,7 +20,8 @@ data class DlnaRoomCalibrationResult(
     val averagedResponseDb: DoubleArray,
     val correctionDb: DoubleArray,
     val sampleRate: Int,
-    val positionsMeasured: Int
+    val positionsMeasured: Int,
+    val repeatabilityRmsDb: List<Double> = emptyList()
 )
 
 class DlnaRoomCalibrationSession(
@@ -30,7 +31,8 @@ class DlnaRoomCalibrationSession(
     private val settleSeconds: Int = 2,
     private val startupDelayMs: Long = 1_200L,
     private val noiseDurationSeconds: Int = 18,
-    private val noiseLevel: Double = 0.12
+    private val noiseLevel: Double = 0.12,
+    private val repeatCaptures: Int = 2
 ) {
     init {
         require(sampleRate in setOf(44_100, 48_000))
@@ -39,6 +41,7 @@ class DlnaRoomCalibrationSession(
         require(startupDelayMs in 0L..5_000L)
         require(noiseDurationSeconds in 14..30)
         require(noiseLevel in 0.02..0.20)
+        require(repeatCaptures in 2..3)
     }
 
     suspend fun measure(
@@ -55,39 +58,49 @@ class DlnaRoomCalibrationSession(
         }
 
         val measurements = ArrayList<DoubleArray>(positions)
+        val repeatability = ArrayList<Double>(positions)
         repeat(positions) { index ->
             currentCoroutineContext().ensureActive()
             onPositionStarted(index + 1, positions)
-            val transport = DlnaCalibrationTransport(
-                renderer = renderer,
-                source = CalibrationPcmSource(
-                    durationSeconds = noiseDurationSeconds,
-                    level = noiseLevel
-                )
-            )
-            try {
-                transport.start()
-                // Give the renderer time to open the HTTP stream and begin its
-                // fade-in before AudioRecord's settling window starts.
-                delay(startupDelayMs)
-                val samples = withContext(Dispatchers.IO) {
-                    RoomCalibrationRecorder.record(
-                        context = context.applicationContext,
-                        seconds = captureSeconds,
-                        sampleRate = sampleRate,
-                        settleSeconds = settleSeconds
-                    )
-                }
+            val repeatedCaptures = ArrayList<DoubleArray>(repeatCaptures)
+            repeat(repeatCaptures) {
                 currentCoroutineContext().ensureActive()
-                // Reject invalid captures before FFT so silence or clipping can
-                // never be mistaken for a room-response curve.
-                RoomCalibrationCaptureQuality.requireUsable(samples, index + 1)
-                measurements += RoomCalibrationAnalyzer.analyze(samples, sampleRate)
-            } finally {
-                withContext(NonCancellable) {
-                    transport.stop()
+                val transport = DlnaCalibrationTransport(
+                    renderer = renderer,
+                    source = CalibrationPcmSource(
+                        durationSeconds = noiseDurationSeconds,
+                        level = noiseLevel
+                    )
+                )
+                try {
+                    transport.start()
+                    // Restart the finite noise stream for each independent
+                    // capture so both recordings include the same startup/fade behavior.
+                    delay(startupDelayMs)
+                    val samples = withContext(Dispatchers.IO) {
+                        RoomCalibrationRecorder.record(
+                            context = context.applicationContext,
+                            seconds = captureSeconds,
+                            sampleRate = sampleRate,
+                            settleSeconds = settleSeconds
+                        )
+                    }
+                    currentCoroutineContext().ensureActive()
+                    RoomCalibrationCaptureQuality.requireUsable(samples, index + 1)
+                    repeatedCaptures += RoomCalibrationAnalyzer.analyze(samples, sampleRate)
+                } finally {
+                    withContext(NonCancellable) {
+                        transport.stop()
+                    }
                 }
             }
+
+            val stability = RoomCalibrationRepeatability.assess(repeatedCaptures)
+            if (!stability.consistent) {
+                throw RoomCalibrationRepeatabilityException(index + 1, stability.rmsDeviationDb)
+            }
+            measurements += stability.averagedResponseDb
+            repeatability += stability.rmsDeviationDb
         }
 
         val averaged = RoomCalibrationAnalyzer.averageMeasurements(measurements)
@@ -97,7 +110,8 @@ class DlnaRoomCalibrationSession(
             averagedResponseDb = averaged,
             correctionDb = corrections,
             sampleRate = sampleRate,
-            positionsMeasured = measurements.size
+            positionsMeasured = measurements.size,
+            repeatabilityRmsDb = repeatability.toList()
         )
     }
 }
