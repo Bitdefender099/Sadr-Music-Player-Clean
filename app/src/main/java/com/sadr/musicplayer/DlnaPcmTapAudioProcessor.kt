@@ -67,17 +67,6 @@ class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor, DlnaP
         return packets.pollForGeneration(expectedGeneration, timeoutMs)
     }
 
-    /** Current queue epoch, captured when a renderer resource is assigned to a track. */
-    fun currentPacketGeneration(): Long = packets.currentGeneration()
-
-    /** Reads only PCM belonging to [expectedGeneration], ending promptly at a track boundary. */
-    fun takePacketForGeneration(
-        expectedGeneration: Long,
-        timeoutMs: Long
-    ): DlnaGenerationPacketQueue.GenerationPollResult {
-        packets.markConsumerStarted()
-        return packets.pollForGeneration(expectedGeneration, timeoutMs)
-    }
     override fun hasOverflowed(): Boolean = overflowed.get()
 
     fun clearStream() {
