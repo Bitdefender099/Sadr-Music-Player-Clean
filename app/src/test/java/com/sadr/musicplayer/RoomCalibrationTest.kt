@@ -27,7 +27,7 @@ class RoomCalibrationTest {
             (sin(2.0 * PI * toneHz * index / sampleRate) * 12_000.0).toInt().toShort()
         }
         val result = RoomCalibrationAnalyzer.analyze(samples, sampleRate)
-        val toneBand = RoomCalibrationAnalyzer.octaveBandCentersHz.indexOf(1000.0)
+        val toneBand = RoomCalibrationAnalyzer.octaveBandCentersHz.indexOfFirst { it == 1000.0 }
         val peak = result.indices.maxBy { result[it] }
         assertEquals(toneBand, peak)
         assertTrue(result[toneBand] > result[toneBand - 1] + 8.0)
