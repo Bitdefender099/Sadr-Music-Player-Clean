@@ -62,9 +62,16 @@ class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor, DlnaT
     override fun takePacketForGeneration(
         expectedGeneration: Long,
         timeoutMs: Long
-    ): DlnaGenerationPacketQueue.GenerationPollResult {
+    ): DlnaTrackPcmReadResult {
         packets.markConsumerStarted()
-        return packets.pollForGeneration(expectedGeneration, timeoutMs)
+        return when (val result = packets.pollForGeneration(expectedGeneration, timeoutMs)) {
+            is DlnaGenerationPacketQueue.GenerationPollResult.Packet ->
+                DlnaTrackPcmReadResult.Packet(result.bytes)
+            DlnaGenerationPacketQueue.GenerationPollResult.TimedOut ->
+                DlnaTrackPcmReadResult.TimedOut
+            DlnaGenerationPacketQueue.GenerationPollResult.GenerationChanged ->
+                DlnaTrackPcmReadResult.GenerationChanged
+        }
     }
 
     override fun hasOverflowed(): Boolean = overflowed.get()

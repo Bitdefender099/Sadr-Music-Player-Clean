@@ -1,13 +1,20 @@
 package com.sadr.musicplayer
 
 /**
- * Generation-pinned PCM contract for one HTTP response per playlist item.
- * Implementations must wake a pinned reader when the generation changes.
+ * Public result for a generation-pinned PCM read. GenerationChanged is a
+ * normal track boundary, not a stream failure.
  */
+sealed class DlnaTrackPcmReadResult {
+    data class Packet(val bytes: ByteArray) : DlnaTrackPcmReadResult()
+    object TimedOut : DlnaTrackPcmReadResult()
+    object GenerationChanged : DlnaTrackPcmReadResult()
+}
+
+/** Generation-pinned PCM contract for one HTTP response per playlist item. */
 interface DlnaTrackPcmSource : DlnaPcmStreamSource {
     fun currentPacketGeneration(): Long
     fun takePacketForGeneration(
         expectedGeneration: Long,
         timeoutMs: Long
-    ): DlnaGenerationPacketQueue.GenerationPollResult
+    ): DlnaTrackPcmReadResult
 }

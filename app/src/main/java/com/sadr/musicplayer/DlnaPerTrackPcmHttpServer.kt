@@ -7,7 +7,6 @@ import java.net.NetworkInterface
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketException
-import java.util.UUID
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
@@ -182,9 +181,9 @@ internal class DlnaPerTrackPcmHttpServer(
                     return
                 }
                 when (val result = tap.takePacketForGeneration(resource.generation, PACKET_POLL_MILLIS)) {
-                    is DlnaGenerationPacketQueue.GenerationPollResult.Packet -> firstPacket = result.bytes
-                    DlnaGenerationPacketQueue.GenerationPollResult.GenerationChanged -> return
-                    DlnaGenerationPacketQueue.GenerationPollResult.TimedOut -> Unit
+                    is DlnaTrackPcmReadResult.Packet -> firstPacket = result.bytes
+                    DlnaTrackPcmReadResult.GenerationChanged -> return
+                    DlnaTrackPcmReadResult.TimedOut -> Unit
                 }
                 attempts++
             }

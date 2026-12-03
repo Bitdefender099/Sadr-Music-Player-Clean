@@ -13,10 +13,10 @@ import kotlin.concurrent.withLock
  * lock. A reader pinned to an old generation is woken by clear() and cannot
  * accidentally dequeue the first packet belonging to the next track.
  */
-class DlnaGenerationPacketQueue(capacity: Int) {
+internal class DlnaGenerationPacketQueue(capacity: Int) {
     internal enum class OfferResult { ACCEPTED, STALE, FULL }
 
-    sealed class GenerationPollResult {
+    internal sealed class GenerationPollResult {
         data class Packet(val bytes: ByteArray) : GenerationPollResult()
         object TimedOut : GenerationPollResult()
         object GenerationChanged : GenerationPollResult()
