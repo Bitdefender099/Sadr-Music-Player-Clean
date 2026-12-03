@@ -1,3 +1,4 @@
+@file:OptIn(androidx.media3.common.util.UnstableApi::class)
 
 package com.sadr.musicplayer
 
@@ -2712,6 +2713,10 @@ private fun WifiDirectDiscoveryPanel(uiLanguage: String) {
             val receiver = object : android.content.BroadcastReceiver() {
                 override fun onReceive(receiverContext: Context, intent: android.content.Intent) {
                     if (intent.action == android.net.wifi.p2p.WifiP2pManager.WIFI_P2P_PEERS_CHANGED_ACTION) {
+                        if (receiverContext.checkSelfPermission(permission) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                            status = if (uiLanguage == "fa") "مجوز دستگاه‌های نزدیک لازم است" else "Nearby devices permission is required"
+                            return
+                        }
                         runCatching {
                             manager.requestPeers(channel) { list ->
                                 peers = list.deviceList.map { device ->
