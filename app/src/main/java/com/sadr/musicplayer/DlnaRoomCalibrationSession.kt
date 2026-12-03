@@ -79,6 +79,9 @@ class DlnaRoomCalibrationSession(
                     )
                 }
                 currentCoroutineContext().ensureActive()
+                // Reject invalid captures before FFT so silence or clipping can
+                // never be mistaken for a room-response curve.
+                RoomCalibrationCaptureQuality.requireUsable(samples, index + 1)
                 measurements += RoomCalibrationAnalyzer.analyze(samples, sampleRate)
             } finally {
                 withContext(NonCancellable) {
