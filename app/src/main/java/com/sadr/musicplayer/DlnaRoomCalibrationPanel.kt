@@ -17,6 +17,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.foundation.text.KeyboardOptions
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -37,6 +39,11 @@ fun DlnaRoomCalibrationPanel(
     var currentPosition by remember { mutableIntStateOf(0) }
     var result by remember { mutableStateOf<DlnaRoomCalibrationResult?>(null) }
     var previewReady by remember { mutableStateOf(false) }
+    var profileName by remember { mutableStateOf("") }
+    var profiles by remember { mutableStateOf(RoomCalibrationProfileStore.load(context)) }
+    var profileMenuExpanded by remember { mutableStateOf(false) }
+    var selectedProfileId by remember { mutableStateOf<String?>(null) }
+    var pendingProfileEqGains by remember { mutableStateOf<List<Float>?>(null) }
     var baselineBands by remember {
         mutableStateOf((0 until dsp.bandCount).map(dsp::bandSettings))
     }
@@ -58,7 +65,9 @@ fun DlnaRoomCalibrationPanel(
 
     val runCalibration: suspend () -> Unit = {
         running = true
+        if (preview?.state == RoomCalibrationEqPreview.State.PREVIEWING) runCatching { preview.cancel() }
         result = null
+        pendingProfileEqGains = null
         previewReady = false
         baselineBands = (0 until dsp.bandCount).map(dsp::bandSettings)
         currentPosition = 0
@@ -138,8 +147,14 @@ fun DlnaRoomCalibrationPanel(
             Text(status, color = if (status.contains("ناموفق") || status.contains("لازم")) Color(0xFFFFC078) else Color(0xFF9BE3CE), fontSize = 11.sp)
             result?.let { measured ->
                 Divider(color = Color(0xFF343241))
-                Text("پاسخ اندازه‌گیری‌شده و اصلاح پیشنهادی", color = Color.White)
+                Text("مقایسه پاسخ اتاق قبل و بعد از اصلاح", color = Color.White)
                 Text("نرخ نمونه‌برداری: ${measured.sampleRate} Hz • موقعیت‌ها: ${measured.positionsMeasured}", color = Color(0xFF9BA4BA), fontSize = 10.sp)
+                RoomCalibrationResponseGraph(
+                    measuredDb = measured.averagedResponseDb,
+                    correctionDb = measured.correctionDb,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text("میزان اصلاح پیشنهادی هر باند", color = Color(0xFFB8C0D4), fontSize = 11.sp)
                 measured.correctionDb.forEachIndexed { index, correction ->
                     val center = RoomCalibrationAnalyzer.octaveBandCentersHz[index]
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -174,13 +189,104 @@ fun DlnaRoomCalibrationPanel(
                     ) { Text("بازگردانی") }
                 }
                 LaunchedEffect(measured) {
-                    runCatching { preview?.preview(measured.correctionDb, baselineBands) }
-                        .onSuccess { previewReady = preview?.state == RoomCalibrationEqPreview.State.PREVIEWING }
+                    val savedCurve = pendingProfileEqGains
+                    runCatching {
+                        if (savedCurve != null) preview?.previewAbsolute(savedCurve, baselineBands)
+                        else preview?.preview(measured.correctionDb, baselineBands)
+                    }
+                        .onSuccess {
+                            pendingProfileEqGains = null
+                            previewReady = preview?.state == RoomCalibrationEqPreview.State.PREVIEWING
+                        }
                         .onFailure {
-                            status = "اکولایزر هنگام اندازه‌گیری تغییر کرده است؛ برای جلوگیری از بازنویسی تنظیمات، پیش‌نمایش اعمال نشد."
+                            pendingProfileEqGains = null
+                            status = "اکولایزر تغییر کرده یا ساختار باندهای پروفایل سازگار نیست؛ پیش‌نمایش اعمال نشد."
                         }
                 }
                 Text("اصلاحات ابتدا به‌صورت پیش‌نمایش اعمال شده‌اند؛ با تأیید، آن‌ها را نگه دار.", color = Color(0xFF9BA4BA), fontSize = 10.sp)
+            }
+            Divider(color = Color(0xFF343241))
+            Text("پروفایل‌های کالیبراسیون", color = Color.White, style = MaterialTheme.typography.titleSmall)
+            OutlinedTextField(
+                value = profileName,
+                onValueChange = { profileName = it.take(40) },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text("نام پروفایل") },
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
+            )
+            Button(
+                onClick = {
+                    result?.let { measured ->
+                        runCatching {
+                            val profile = RoomCalibrationProfile(
+                                name = profileName.trim(),
+                                rendererName = renderer.friendlyName,
+                                sampleRate = measured.sampleRate,
+                                positionsMeasured = measured.positionsMeasured,
+                                measuredByPositionDb = measured.measuredByPositionDb.map(DoubleArray::copyOf),
+                                averagedResponseDb = measured.averagedResponseDb.copyOf(),
+                                correctionDb = measured.correctionDb.copyOf(),
+                                eqFrequenciesHz = (0 until dsp.bandCount).map { dsp.bandSettings(it).frequencyHz },
+                                calibratedEqGainsDb = (0 until dsp.bandCount).map { dsp.bandSettings(it).gainDb }
+                            )
+                            profiles = RoomCalibrationProfileStore.save(context, profile)
+                            selectedProfileId = profile.id
+                            status = "پروفایل «${profile.name}» ذخیره شد."
+                        }.onFailure { failure ->
+                            status = "ذخیره پروفایل انجام نشد: ${failure.message ?: "خطای نامشخص"}"
+                        }
+                    }
+                },
+                enabled = result != null && (previewReady || preview?.state == RoomCalibrationEqPreview.State.APPLIED) && profileName.isNotBlank(),
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("ذخیره این اندازه‌گیری") }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
+                    OutlinedButton(
+                        onClick = { profileMenuExpanded = true },
+                        enabled = profiles.isNotEmpty(),
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text(if (profiles.isEmpty()) "پروفایلی ذخیره نشده" else "بارگذاری پروفایل (${profiles.size})") }
+                    DropdownMenu(
+                        expanded = profileMenuExpanded,
+                        onDismissRequest = { profileMenuExpanded = false }
+                    ) {
+                        profiles.forEach { saved ->
+                            DropdownMenuItem(
+                                text = { Text("${saved.name} • ${saved.rendererName}") },
+                                onClick = {
+                                    val currentFrequencies = (0 until dsp.bandCount).map { dsp.bandSettings(it).frequencyHz }
+                                    if (saved.eqFrequenciesHz != currentFrequencies) {
+                                        status = "ساختار باندهای اکولایزر با این پروفایل سازگار نیست؛ پروفایل بدون تغییر اکولایزر بارگذاری نشد."
+                                    } else {
+                                        if (preview?.state == RoomCalibrationEqPreview.State.PREVIEWING) {
+                                            runCatching { preview.cancel() }
+                                        }
+                                        baselineBands = (0 until dsp.bandCount).map(dsp::bandSettings)
+                                        pendingProfileEqGains = saved.calibratedEqGainsDb
+                                        profileName = saved.name
+                                        selectedProfileId = saved.id
+                                        result = saved.toResult()
+                                        previewReady = false
+                                        status = "پروفایل «${saved.name}» بارگذاری شد؛ منحنی ذخیره‌شده بدون انباشته‌شدن اصلاحات پیش‌نمایش می‌شود."
+                                    }
+                                    profileMenuExpanded = false
+                                }
+                            )
+                        }
+                    }
+                }
+                OutlinedButton(
+                    onClick = {
+                        selectedProfileId?.let { id ->
+                            profiles = RoomCalibrationProfileStore.delete(context, id)
+                            selectedProfileId = null
+                            status = "پروفایل انتخاب‌شده حذف شد."
+                        }
+                    },
+                    enabled = selectedProfileId != null
+                ) { Text("حذف") }
             }
         }
     }

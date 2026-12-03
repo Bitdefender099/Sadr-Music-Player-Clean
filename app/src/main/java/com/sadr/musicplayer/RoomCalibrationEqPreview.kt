@@ -36,6 +36,26 @@ class RoomCalibrationEqPreview(
         stateValue = State.PREVIEWING
     }
 
+    /**
+     * Preview an exact saved EQ curve. The current live curve is still snapshotted
+     * so cancelling restores the user's settings from immediately before loading.
+     */
+    fun previewAbsolute(targetGainsDb: List<Float>, bands: List<EqBandSettings>) {
+        check(stateValue == State.READY || stateValue == State.PREVIEWING) {
+            "EQ preview is no longer editable"
+        }
+        require(bands.size == originalGains.size && targetGainsDb.size == originalGains.size)
+        require(bands.map { it.gainDb } == originalGains) {
+            "EQ bands changed during calibration profile loading"
+        }
+        require(readCurrentGains() == originalGains) {
+            "Active EQ changed during calibration profile loading"
+        }
+        require(targetGainsDb.all(Float::isFinite))
+        setGains(targetGainsDb.map { it.coerceIn(-12f, 12f) })
+        stateValue = State.PREVIEWING
+    }
+
     /** Keep the previewed curve as the active EQ curve. */
     fun apply() {
         check(stateValue == State.PREVIEWING) { "There is no active calibration preview" }
