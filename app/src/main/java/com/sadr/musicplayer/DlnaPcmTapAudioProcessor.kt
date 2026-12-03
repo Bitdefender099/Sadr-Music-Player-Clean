@@ -28,7 +28,7 @@ class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor, DlnaP
     private val overflowed = AtomicBoolean(false)
     // Lifecycle/UI threads only request a reset. The audio thread applies it
     // immediately before its next resampler operation, avoiding cross-thread
-    // mutation of the stateful resampler and avoiding locks in queueInput().
+    // mutation of the stateful resampler. Queue locks cover only bounded in-memory operations.
     private val resamplerResetRequested = AtomicBoolean(true)
     @Volatile private var format: PcmFormat? = null
     @Volatile var streamingEnabled: Boolean = false
@@ -161,6 +161,10 @@ class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor, DlnaP
             }
         )
         while (processedFrames < frameCount && streamingEnabled) {
+            if (packetGeneration != packets.currentGeneration()) {
+                resamplerResetRequested.set(true)
+                break
+            }
             val chunkFrames = minOf(
                 MAX_RESAMPLE_INPUT_FRAMES,
                 frameCount - processedFrames
@@ -193,6 +197,10 @@ class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor, DlnaP
             // offer() is non-blocking: never wait for the DLNA socket consumer here.
             if (pcm16.isNotEmpty() && !offerPcmPackets(pcm16, packetGeneration)) {
                 streamEnded = true
+                break
+            }
+            if (packetGeneration != packets.currentGeneration()) {
+                resamplerResetRequested.set(true)
                 break
             }
             processedFrames += chunkFrames
