@@ -37,4 +37,41 @@ class DlnaHttpRequestLineTest {
     fun preservesSyntacticallyValidUnsupportedMethodsFor405Handling() {
         assertEquals("POST", parseDlnaHttpRequestLine("POST /track HTTP/1.1")?.method)
     }
+
+    @Test
+    fun liveWavHeaderUsesPcm16StereoAndUnknownStreamingLength() {
+        val header = java.nio.ByteBuffer.wrap(buildDlnaWavHeader(48_000, 2, -1L))
+            .order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        val ascii = ByteArray(4)
+        header.get(ascii)
+        assertEquals("RIFF", String(ascii, Charsets.US_ASCII))
+        assertEquals(-1, header.int)
+        header.position(8)
+        header.get(ascii)
+        assertEquals("WAVE", String(ascii, Charsets.US_ASCII))
+        header.get(ascii)
+        assertEquals("fmt ", String(ascii, Charsets.US_ASCII))
+        assertEquals(16, header.int)
+        assertEquals(1.toShort(), header.short)
+        assertEquals(2.toShort(), header.short)
+        assertEquals(48_000, header.int)
+        assertEquals(192_000, header.int)
+        assertEquals(4.toShort(), header.short)
+        assertEquals(16.toShort(), header.short)
+        header.get(ascii)
+        assertEquals("data", String(ascii, Charsets.US_ASCII))
+        assertEquals(-1, header.int)
+        assertEquals(44, header.position())
+    }
+
+    @Test
+    fun finiteWavHeaderReportsExactPayloadAndRiffLengths() {
+        val header = java.nio.ByteBuffer.wrap(buildDlnaWavHeader(48_000, 2, 4_096L))
+            .order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        header.position(4)
+        assertEquals(4_132, header.int)
+        header.position(40)
+        assertEquals(4_096, header.int)
+    }
+
 }
