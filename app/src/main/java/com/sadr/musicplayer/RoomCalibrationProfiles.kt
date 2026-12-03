@@ -70,7 +70,7 @@ object RoomCalibrationProfileStore {
                     runCatching { decode(array.getJSONObject(index)) }
                         .getOrNull()
                         ?.takeIf(RoomCalibrationProfile::validate)
-                        ?.let(::add)
+                        ?.let { add(it) }
                 }
             }.sortedByDescending { it.createdAtEpochMs }.take(MAX_SAVED_PROFILES)
         }.getOrDefault(emptyList())
