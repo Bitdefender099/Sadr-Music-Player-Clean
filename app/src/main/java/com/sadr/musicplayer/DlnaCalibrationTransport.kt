@@ -37,11 +37,10 @@ class DlnaCalibrationTransport(
     suspend fun start(): String {
         check(!closed.get()) { "Calibration transport is already closed" }
         check(started.compareAndSet(false, true)) { "Calibration transport has already started" }
-        check(supportsPcmWav(renderer)) {
-            "گیرنده در GetProtocolInfo پشتیبانی از audio/wav را اعلام نکرده است"
-        }
-
         return try {
+            check(supportsPcmWav(renderer)) {
+                "گیرنده در GetProtocolInfo پشتیبانی از audio/wav را اعلام نکرده است"
+            }
             val mediaUrl = withContext(Dispatchers.IO) { server.start() }
             check(!closed.get()) { "Calibration transport was cancelled" }
             DlnaDiscovery.setAvTransportUri(
@@ -53,6 +52,7 @@ class DlnaCalibrationTransport(
             DlnaDiscovery.play(renderer)
             mediaUrl
         } catch (failure: Throwable) {
+            runCatching { DlnaDiscovery.stop(renderer) }
             close()
             throw failure
         }
