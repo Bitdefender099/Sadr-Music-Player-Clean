@@ -226,7 +226,9 @@ fun DlnaRoomCalibrationPanel(
                                 positionsMeasured = measured.positionsMeasured,
                                 measuredByPositionDb = measured.measuredByPositionDb.map(DoubleArray::copyOf),
                                 averagedResponseDb = measured.averagedResponseDb.copyOf(),
-                                correctionDb = measured.correctionDb.copyOf()
+                                correctionDb = measured.correctionDb.copyOf(),
+                                eqFrequenciesHz = (0 until dsp.bandCount).map { dsp.bandSettings(it).frequencyHz },
+                                calibratedEqGainsDb = (0 until dsp.bandCount).map { dsp.bandSettings(it).gainDb }
                             )
                             profiles = RoomCalibrationProfileStore.save(context, profile)
                             selectedProfileId = profile.id
