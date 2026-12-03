@@ -13,7 +13,7 @@ class RoomCalibrationEqPreviewTest {
             EqBandSettings(8000f, 2f)
         )
         var active = bands.map { it.gainDb }
-        val preview = RoomCalibrationEqPreview(bands) { active = it }
+        val preview = RoomCalibrationEqPreview(bands, setGains = { active = it }, readCurrentGains = { active })
         val correction = DoubleArray(RoomCalibrationAnalyzer.octaveBandCentersHz.size) { -2.0 }
 
         preview.preview(correction, bands)
@@ -28,7 +28,7 @@ class RoomCalibrationEqPreviewTest {
     @Test
     fun appliedPreviewCannotBeCancelledOrPreviewedAgain() {
         val bands = listOf(EqBandSettings(1000f, 0f))
-        val preview = RoomCalibrationEqPreview(bands) { }
+        val preview = RoomCalibrationEqPreview(bands, setGains = { })
         preview.preview(
             DoubleArray(RoomCalibrationAnalyzer.octaveBandCentersHz.size),
             bands
@@ -45,7 +45,7 @@ class RoomCalibrationEqPreviewTest {
     fun refusesToPreviewIfEqWasChangedDuringMeasurement() {
         val original = listOf(EqBandSettings(1000f, 0f))
         val changed = listOf(EqBandSettings(1000f, 1f))
-        val preview = RoomCalibrationEqPreview(original) { }
+        val preview = RoomCalibrationEqPreview(original, setGains = { })
         assertThrows(IllegalArgumentException::class.java) {
             preview.preview(
                 DoubleArray(RoomCalibrationAnalyzer.octaveBandCentersHz.size),
