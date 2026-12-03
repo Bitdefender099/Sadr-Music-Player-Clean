@@ -59,11 +59,11 @@ Never mark hardware-dependent playback, audio quality, codec negotiation, or rec
 - [ ] Measure route stability, reconnect behavior and latency; do not label codec bitrate as audio-quality score.
 
 ### Google Cast / Chromecast
-- [~] Add official Google Cast SDK 22.3.1 with stable MediaRouter 1.8.1, default Media Receiver configuration and in-app Cast route picker; discovery/session selection still needs device verification.
+- [~] Add official Google Cast SDK 22.3.1 with stable MediaRouter 1.8.1, Default Media Receiver configuration and in-app Cast route picker; local-file handoff, remote pause/resume and session-end cleanup are implemented and CI-verified, but receiver discovery and actual playback/control still need device verification.
 - [ ] Discover Cast receivers on the local network and show receiver name/status.
-- [ ] Add visible Cast session lifecycle/status, connect/disconnect handling and remote playback controls.
-- [ ] Decide and implement DSP behavior honestly: local DSP before Cast only if the chosen Cast transport actually carries processed PCM; otherwise disclose receiver-side playback limitations. Do not claim local EQ affects remote Cast playback unless verified.
-- [ ] Support local media handoff only for formats/URLs the receiver can access; secure local HTTP serving and network permissions.
+- [~] Add visible Cast session lifecycle/status, connect/disconnect cleanup and remote pause/resume controls; code and CI verified, physical reconnect/control behavior remains untested.
+- [~] Current Cast handoff sends the original local file to the receiver; UI explicitly discloses that phone DSP is not applied. Processed-PCM Cast transport remains unimplemented.
+- [~] Local-file handoff uses a tokenized, bounded local HTTP server with GET/HEAD and single byte-range support, MIME validation, LAN-first interface selection, lifecycle cleanup and request-framing hardening; format compatibility still requires real receiver testing.
 - [ ] Test Chromecast generations and Google TV devices; document codec/container limitations.
 - [ ] Show active Cast route and distinguish it from Bluetooth and DLNA.
 
@@ -293,3 +293,15 @@ Never mark hardware-dependent playback, audio quality, codec negotiation, or rec
 - [x] Detect malformed partial PCM frames in the DLNA tap; fail only remote streaming and preserve every byte for local playback. PR #4 passed compile and JVM tests in CI run [46957126632](https://github.com/Bitdefender099/Sadr-Music-Player-Clean/actions/runs/46957126632).
 - [ ] Verify the combined main branch after these merges in run [46957359219](https://github.com/Bitdefender099/Sadr-Music-Player-Clean/actions/runs/46957359219).
 - [ ] Physical validation of the DLNA stream and all audio-route behavior remains open.
+
+
+## Chromecast and local-media HTTP delivery (2026-12-03)
+
+- [x] Add local-file handoff to an active Cast session, with title/artist/album metadata and a temporary tokenized HTTP endpoint. PR #7 passed CI run [46960611242](https://github.com/Bitdefender099/Sadr-Music-Player-Clean/actions/runs/46960611242).
+- [x] Add remote pause/resume controls with localized success/failure messages. PR #8 passed CI run [46961159324](https://github.com/Bitdefender099/Sadr-Music-Player-Clean/actions/runs/46961159324).
+- [x] Reject ambiguous HTTP request-body framing in the local media server. PR #9 passed CI run [46961615749](https://github.com/Bitdefender099/Sadr-Music-Player-Clean/actions/runs/46961615749).
+- [x] Observe Cast session lifecycle, invalidate pending handoffs and close the temporary media server when the receiver session ends; remove the listener when the screen is disposed. PR #10 passed CI run [46961818203](https://github.com/Bitdefender099/Sadr-Music-Player-Clean/actions/runs/46961818203).
+- [ ] Verify combined main branch after PR #10 in CI run [47039637970](https://github.com/Bitdefender099/Sadr-Music-Player-Clean/actions/runs/47039637970); it was still running when this note was written.
+- [ ] Verify receiver discovery, local-file playback, pause/resume, disconnect/reconnect and supported container/codec combinations on physical Chromecast/Google TV hardware.
+- [ ] Implement a separate processed-PCM Cast transport only after confirming a receiver-compatible live format and validating that the receiver can fetch and play it. Current local-file handoff does not carry phone DSP.
+- [ ] Validate the local HTTP server and byte-range behavior against real renderers; passing JVM tests is not a hardware compatibility claim.
