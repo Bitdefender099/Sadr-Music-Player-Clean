@@ -43,6 +43,7 @@ class CalibrationPcmSource(
     private val packets = ArrayBlockingQueue<ByteArray>(queueCapacity)
     private val running = AtomicBoolean(false)
     private val started = AtomicBoolean(false)
+    private val closed = AtomicBoolean(false)
     private val overflowed = AtomicBoolean(false)
     @Volatile private var ended = false
     @Volatile private var producer: Thread? = null
@@ -52,13 +53,14 @@ class CalibrationPcmSource(
         require(durationSeconds in 4..30)
         require(level.isFinite() && level in 0.02..0.25)
         require(packetFrames in 256..4096)
-        require(queueCapacity >= 4)
+        require(queueCapacity in 4..192)
     }
 
     override fun currentFormat() =
         DlnaPcmTapAudioProcessor.PcmFormat(SAMPLE_RATE, CHANNELS)
 
     override fun takePacket(timeoutMs: Long): ByteArray? {
+        if (closed.get()) return null
         startIfNeeded()
         return packets.poll(timeoutMs.coerceAtLeast(0L), TimeUnit.MILLISECONDS)
     }
@@ -69,7 +71,7 @@ class CalibrationPcmSource(
 
     @Synchronized
     private fun startIfNeeded() {
-        if (!started.compareAndSet(false, true)) return
+        if (closed.get() || !started.compareAndSet(false, true)) return
         running.set(true)
         producer = Thread(::produce, "Nova-Calibration-PCM").apply {
             isDaemon = true
@@ -114,8 +116,12 @@ class CalibrationPcmSource(
     }
 
     override fun close() {
+        if (!closed.compareAndSet(false, true)) return
         running.set(false)
         producer?.interrupt()
+        if (producer !== Thread.currentThread()) {
+            runCatching { producer?.join(250L) }
+        }
         packets.clear()
         ended = true
     }

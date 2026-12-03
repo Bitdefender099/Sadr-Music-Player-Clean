@@ -23,6 +23,16 @@ class CalibrationPcmSourceTest {
         assertTrue(source.isStreamEnded())
     }
 
+
+    @Test
+    fun closingBeforeRendererConnectsDoesNotStartProducer() {
+        val source = CalibrationPcmSource(durationSeconds = 4)
+        source.close()
+        assertTrue(source.isStreamEnded())
+        assertEquals(null, source.takePacket(0))
+        assertTrue(!source.hasOverflowed())
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun rejectsUnsafeCalibrationLevel() {
         CalibrationPcmSource(level = 0.8)
