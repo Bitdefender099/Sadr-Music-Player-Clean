@@ -1040,6 +1040,49 @@ private fun SadrPlayer(
                         com.google.android.gms.cast.framework.CastContext.getSharedInstance(context)
                     }.getOrNull()
                 }
+                val onCastSessionEnded = rememberUpdatedState {
+                    castRequestGeneration++
+                    castMediaServer?.close()
+                    castMediaServer = null
+                    castStatus = tx("اتصال Chromecast قطع شد")
+                }
+                val onCastSessionStartFailed = rememberUpdatedState {
+                    castStatus = tx("اتصال Chromecast ناموفق بود")
+                }
+                DisposableEffect(castContext) {
+                    val manager = castContext?.sessionManager
+                    if (manager == null) {
+                        onDispose { }
+                    } else {
+                        val listener = object : com.google.android.gms.cast.framework.SessionManagerListener<com.google.android.gms.cast.framework.CastSession> {
+                            override fun onSessionStarting(session: com.google.android.gms.cast.framework.CastSession) = Unit
+                            override fun onSessionStarted(session: com.google.android.gms.cast.framework.CastSession, sessionId: String) = Unit
+                            override fun onSessionStartFailed(session: com.google.android.gms.cast.framework.CastSession, error: Int) {
+                                onCastSessionStartFailed.value()
+                            }
+                            override fun onSessionEnding(session: com.google.android.gms.cast.framework.CastSession) = Unit
+                            override fun onSessionEnded(session: com.google.android.gms.cast.framework.CastSession, error: Int) {
+                                onCastSessionEnded.value()
+                            }
+                            override fun onSessionResuming(session: com.google.android.gms.cast.framework.CastSession, sessionId: String) = Unit
+                            override fun onSessionResumed(session: com.google.android.gms.cast.framework.CastSession, wasSuspended: Boolean) = Unit
+                            override fun onSessionResumeFailed(session: com.google.android.gms.cast.framework.CastSession, error: Int) {
+                                onCastSessionStartFailed.value()
+                            }
+                            override fun onSessionSuspended(session: com.google.android.gms.cast.framework.CastSession, reason: Int) = Unit
+                        }
+                        manager.addSessionManagerListener(
+                            listener,
+                            com.google.android.gms.cast.framework.CastSession::class.java
+                        )
+                        onDispose {
+                            manager.removeSessionManagerListener(
+                                listener,
+                                com.google.android.gms.cast.framework.CastSession::class.java
+                            )
+                        }
+                    }
+                }
                 if (castContext != null) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,

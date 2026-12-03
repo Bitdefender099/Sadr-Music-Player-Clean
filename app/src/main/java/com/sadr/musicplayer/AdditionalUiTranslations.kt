@@ -129,7 +129,9 @@ internal val russianUiText: Map<String, String> = mapOf(
     "پخش Chromecast متوقف شد" to "Воспроизведение Chromecast приостановлено",
     "توقف پخش Chromecast ناموفق بود" to "Не удалось приостановить воспроизведение Chromecast",
     "پخش Chromecast از سر گرفته شد" to "Воспроизведение Chromecast возобновлено",
-    "ادامه پخش Chromecast ناموفق بود" to "Не удалось возобновить воспроизведение Chromecast"
+    "ادامه پخش Chromecast ناموفق بود" to "Не удалось возобновить воспроизведение Chromecast",
+    "اتصال Chromecast قطع شد" to "Сеанс Chromecast завершён",
+    "اتصال Chromecast ناموفق بود" to "Не удалось подключиться к Chromecast"
 )
 
 internal val arabicUiText: Map<String, String> = mapOf(
@@ -260,5 +262,7 @@ internal val arabicUiText: Map<String, String> = mapOf(
     "پخش Chromecast متوقف شد" to "تم إيقاف تشغيل Chromecast مؤقتًا",
     "توقف پخش Chromecast ناموفق بود" to "تعذر إيقاف تشغيل Chromecast مؤقتًا",
     "پخش Chromecast از سر گرفته شد" to "استؤنف تشغيل Chromecast",
-    "ادامه پخش Chromecast ناموفق بود" to "تعذر استئناف تشغيل Chromecast"
+    "ادامه پخش Chromecast ناموفق بود" to "تعذر استئناف تشغيل Chromecast",
+    "اتصال Chromecast قطع شد" to "Соединение Chromecast завершено",
+    "اتصال Chromecast ناموفق بود" to "تعذر إنشاء اتصال Chromecast"
 )
