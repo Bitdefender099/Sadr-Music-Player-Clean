@@ -191,27 +191,8 @@ class DlnaPcmHttpServer(
         return if (running.get()) StreamResult.COMPLETED else StreamResult.FAILED
     }
 
-    private fun wavHeader(sampleRate: Int, channels: Int, pcmBytes: Long): ByteArray {
-        val bytesPerSample = 2
-        val blockAlign = channels * bytesPerSample
-        val byteRate = sampleRate * blockAlign
-        return java.nio.ByteBuffer.allocate(44)
-            .order(java.nio.ByteOrder.LITTLE_ENDIAN)
-            .put("RIFF".toByteArray(Charsets.US_ASCII))
-            .putInt(if (pcmBytes >= 0L) (pcmBytes + 36L).toInt() else -1)
-            .put("WAVE".toByteArray(Charsets.US_ASCII))
-            .put("fmt ".toByteArray(Charsets.US_ASCII))
-            .putInt(16)
-            .putShort(1)
-            .putShort(channels.toShort())
-            .putInt(sampleRate)
-            .putInt(byteRate)
-            .putShort(blockAlign.toShort())
-            .putShort(16)
-            .put("data".toByteArray(Charsets.US_ASCII))
-            .putInt(if (pcmBytes >= 0L) pcmBytes.toInt() else -1)
-            .array()
-    }
+    private fun wavHeader(sampleRate: Int, channels: Int, pcmBytes: Long): ByteArray =
+        buildDlnaWavHeader(sampleRate, channels, pcmBytes)
 
     private fun writeError(client: Socket, code: Int, reason: String) {
         val body = "HTTP/1.1 $code $reason\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"
@@ -261,6 +242,29 @@ class DlnaPcmHttpServer(
     }
 }
 
+
+/** Build the 44-byte PCM16 WAV header used by the live DLNA HTTP response. */
+internal fun buildDlnaWavHeader(sampleRate: Int, channels: Int, pcmBytes: Long): ByteArray {
+    val bytesPerSample = 2
+    val blockAlign = channels * bytesPerSample
+    val byteRate = sampleRate * blockAlign
+    return java.nio.ByteBuffer.allocate(44)
+        .order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        .put("RIFF".toByteArray(Charsets.US_ASCII))
+        .putInt(if (pcmBytes >= 0L) (pcmBytes + 36L).toInt() else -1)
+        .put("WAVE".toByteArray(Charsets.US_ASCII))
+        .put("fmt ".toByteArray(Charsets.US_ASCII))
+        .putInt(16)
+        .putShort(1)
+        .putShort(channels.toShort())
+        .putInt(sampleRate)
+        .putInt(byteRate)
+        .putShort(blockAlign.toShort())
+        .putShort(16)
+        .put("data".toByteArray(Charsets.US_ASCII))
+        .putInt(if (pcmBytes >= 0L) pcmBytes.toInt() else -1)
+        .array()
+}
 
 /**
  * Prefer interfaces that can normally reach a local DLNA renderer. VPN and
