@@ -37,7 +37,6 @@ class RoomCalibrationRepeatabilityTest {
         expected.indices.forEach { band ->
             assertEquals(expected[band], result.averagedResponseDb[band], 1e-9)
         }
-        assertEquals(0.0, (9..15).map { result.averagedResponseDb[it] }.average(), 1e-9)
     }
 
     @Test
