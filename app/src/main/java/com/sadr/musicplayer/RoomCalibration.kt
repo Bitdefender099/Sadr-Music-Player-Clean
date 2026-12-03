@@ -91,7 +91,10 @@ object RoomCalibrationAnalyzer {
      * FFTs with 50% overlap. Band powers are integrated, not averaged per bin.
      */
     fun analyze(samples: ShortArray, sampleRate: Int): DoubleArray {
-        require(sampleRate >= 16_000) { "Sample rate must be at least 16 kHz" }
+        val highestBandEdgeHz = 8_000.0 * 2.0.pow(1.0 / 6.0)
+        require(sampleRate > highestBandEdgeHz * 2.0) {
+            "Sample rate must cover the upper edge of the 8 kHz analysis band"
+        }
         require(samples.size >= FFT_SIZE) { "At least 8192 samples are required" }
 
         val real = DoubleArray(FFT_SIZE)
@@ -137,7 +140,9 @@ object RoomCalibrationAnalyzer {
     /** Average positions in linear power so a single bass null has less influence. */
     fun averageMeasurements(measurementsDb: List<DoubleArray>): DoubleArray {
         require(measurementsDb.isNotEmpty())
-        require(measurementsDb.all { it.size == octaveBandCentersHz.size })
+        require(measurementsDb.all {
+            it.size == octaveBandCentersHz.size && it.all(Double::isFinite)
+        })
         return DoubleArray(octaveBandCentersHz.size) { band ->
             val meanPower = measurementsDb.map { 10.0.pow(it[band] / 10.0) }.average()
             10.0 * log10(meanPower.coerceAtLeast(1e-20))
@@ -282,6 +287,16 @@ object RoomCalibrationRecorder {
         val output = ShortArray(sampleRate * seconds)
         try {
             recorder.startRecording()
+            // Discard the initial capture interval so AudioRecord startup and
+            // the renderer's noise ramp do not contaminate the FFT measurement.
+            val settling = ShortArray(sampleRate.coerceAtMost(48_000))
+            var settleRemaining = sampleRate * settleSeconds
+            while (settleRemaining > 0) {
+                val requested = minOf(settling.size, settleRemaining)
+                val count = recorder.read(settling, 0, requested, AudioRecord.READ_BLOCKING)
+                if (count < 0) throw IOException("Microphone settling read failed: $count")
+                if (count > 0) settleRemaining -= count
+            }
             var offset = 0
             while (offset < output.size) {
                 val count = recorder.read(
