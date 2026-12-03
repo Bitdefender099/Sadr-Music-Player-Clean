@@ -45,7 +45,7 @@ class DlnaRoomCalibrationSession(
         context: Context,
         positions: Int = 1,
         targetDb: DoubleArray = RoomCalibrationAnalyzer.flatTarget(),
-        onPositionStarted: (Int, Int) -> Unit = {}
+        onPositionStarted: (Int, Int) -> Unit = { _, _ -> }
     ): DlnaRoomCalibrationResult {
         require(positions in 1..5) { "Choose between one and five microphone positions" }
         require(targetDb.size == RoomCalibrationAnalyzer.octaveBandCentersHz.size)
