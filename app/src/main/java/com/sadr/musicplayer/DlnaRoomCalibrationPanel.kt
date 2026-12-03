@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import java.util.Locale
 
 @Composable
@@ -31,6 +32,7 @@ fun DlnaRoomCalibrationPanel(
     val scope = rememberCoroutineScope()
     var positions by remember { mutableIntStateOf(3) }
     var running by remember { mutableStateOf(false) }
+    var calibrationJob by remember { mutableStateOf<Job?>(null) }
     var status by remember { mutableStateOf("برای شروع، گوشی را در محل گوش‌دادن قرار بده.") }
     var currentPosition by remember { mutableIntStateOf(0) }
     var result by remember { mutableStateOf<DlnaRoomCalibrationResult?>(null) }
@@ -79,7 +81,7 @@ fun DlnaRoomCalibrationPanel(
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
-        if (granted) scope.launch { runCalibration() }
+        if (granted) calibrationJob = scope.launch { runCalibration() }
         else status = "برای اندازه‌گیری، مجوز میکروفون لازم است."
     }
 
@@ -109,7 +111,7 @@ fun DlnaRoomCalibrationPanel(
                 onClick = {
                     if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
                         PackageManager.PERMISSION_GRANTED
-                    ) scope.launch { runCalibration() }
+                    ) calibrationJob = scope.launch { runCalibration() }
                     else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                 },
                 enabled = !running,
@@ -119,7 +121,10 @@ fun DlnaRoomCalibrationPanel(
             }
             if (running) {
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                Text("موقعیت $currentPosition از $positions", color = Color(0xFF69D8D0), fontSize = 11.sp)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("موقعیت $currentPosition از $positions", color = Color(0xFF69D8D0), fontSize = 11.sp, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { calibrationJob?.cancel() }) { Text("لغو اندازه‌گیری") }
+                }
             }
             Text(status, color = if (status.contains("ناموفق") || status.contains("لازم")) Color(0xFFFFC078) else Color(0xFF9BE3CE), fontSize = 11.sp)
             result?.let { measured ->
@@ -158,7 +163,10 @@ fun DlnaRoomCalibrationPanel(
                     ) { Text("بازگردانی") }
                 }
                 LaunchedEffect(measured) {
-                    preview?.preview(measured.correctionDb, baselineBands)
+                    runCatching { preview?.preview(measured.correctionDb, baselineBands) }
+                        .onFailure {
+                            status = "اکولایزر هنگام اندازه‌گیری تغییر کرده است؛ برای جلوگیری از بازنویسی تنظیمات، پیش‌نمایش اعمال نشد."
+                        }
                 }
                 Text("اصلاحات ابتدا به‌صورت پیش‌نمایش اعمال شده‌اند؛ با تأیید، آن‌ها را نگه دار.", color = Color(0xFF9BA4BA), fontSize = 10.sp)
             }
