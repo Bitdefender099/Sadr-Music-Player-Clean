@@ -67,8 +67,10 @@ object RoomCalibrationProfileStore {
             val array = JSONArray(raw)
             buildList {
                 for (index in 0 until array.length()) {
-                    val profile = decode(array.getJSONObject(index))
-                    if (profile.validate()) add(profile)
+                    runCatching { decode(array.getJSONObject(index)) }
+                        .getOrNull()
+                        ?.takeIf(RoomCalibrationProfile::validate)
+                        ?.let(::add)
                 }
             }.sortedByDescending { it.createdAtEpochMs }.take(MAX_SAVED_PROFILES)
         }.getOrDefault(emptyList())
