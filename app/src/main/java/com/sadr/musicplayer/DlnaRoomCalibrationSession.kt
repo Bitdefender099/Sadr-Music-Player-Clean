@@ -87,8 +87,10 @@ class DlnaRoomCalibrationSession(
                         )
                     }
                     currentCoroutineContext().ensureActive()
+                    transport.checkStreamHealth()
                     RoomCalibrationCaptureQuality.requireUsable(samples, index + 1)
                     repeatedCaptures += RoomCalibrationAnalyzer.analyze(samples, sampleRate)
+                    transport.checkStreamHealth()
                 } finally {
                     withContext(NonCancellable) {
                         transport.stop()
