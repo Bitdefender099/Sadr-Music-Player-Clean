@@ -95,10 +95,14 @@ class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor, DlnaP
 
     private fun finishNetworkStream() {
         if (streamEnded) return
+        // Capture the epoch before draining the stateful resampler. A seek or
+        // track transition racing with finish() must make this tail stale,
+        // never relabel old FIR history as PCM from the new generation.
+        val finishingGeneration = packets.currentGeneration()
         applyPendingResamplerReset()
         if (streamingEnabled && !closed.get()) {
             val tail = resampler.finish()
-            if (tail.isNotEmpty()) offerPcmPackets(tail, packets.currentGeneration())
+            if (tail.isNotEmpty()) offerPcmPackets(tail, finishingGeneration)
         }
         streamEnded = true
     }
