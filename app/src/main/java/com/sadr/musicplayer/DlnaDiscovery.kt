@@ -4,6 +4,9 @@ import android.content.Context
 import android.net.wifi.WifiManager
 import android.util.Xml
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.xmlpull.v1.XmlPullParser
 import java.io.ByteArrayInputStream
@@ -63,6 +66,7 @@ object DlnaDiscovery {
                 socket.timeToLive = 2
                 val destination = InetAddress.getByName("239.255.255.250")
                 repeat(2) {
+                    currentCoroutineContext().ensureActive()
                     for (target in searchTargets) {
                         val message = ("M-SEARCH * HTTP/1.1\r\n" +
                             "HOST: 239.255.255.250:1900\r\n" +
@@ -73,6 +77,7 @@ object DlnaDiscovery {
                     }
                     val deadline = System.currentTimeMillis() + 2300
                     while (System.currentTimeMillis() < deadline) {
+                        currentCoroutineContext().ensureActive()
                         val buffer = ByteArray(8192)
                         val packet = DatagramPacket(buffer, buffer.size)
                         try {
@@ -91,9 +96,18 @@ object DlnaDiscovery {
                     }
                 }
             }
-            locations.mapNotNull { location ->
-                runCatching { readRenderer(location) }.getOrNull()
-            }.distinctBy { it.location }
+            val renderers = mutableListOf<DlnaRenderer>()
+            for (location in locations) {
+                currentCoroutineContext().ensureActive()
+                try {
+                    renderers += readRenderer(location)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // Ignore an unreachable or malformed renderer, but never swallow cancellation.
+                }
+            }
+            renderers.distinctBy { it.location }
         } finally {
             if (lock.isHeld) lock.release()
         }
