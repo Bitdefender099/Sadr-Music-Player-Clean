@@ -7,6 +7,10 @@ import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.AudioManager
 import android.media.MediaRecorder
+import android.media.audiofx.AudioEffect
+import android.media.audiofx.AutomaticGainControl
+import android.media.audiofx.NoiseSuppressor
+import android.media.audiofx.AcousticEchoCanceler
 import java.io.IOException
 import kotlin.math.PI
 import kotlin.math.abs
@@ -291,7 +295,30 @@ object RoomCalibrationRecorder {
         }
 
         val output = ShortArray(sampleRate * seconds)
+        val captureEffects = mutableListOf<AudioEffect>()
+        fun disableCaptureEffect(effect: AudioEffect?) {
+            if (effect == null) return
+            val disabled = runCatching {
+                effect.enabled = false
+                !effect.enabled
+            }.getOrDefault(false)
+            if (disabled) captureEffects += effect else runCatching { effect.release() }
+        }
         try {
+            // Voice-oriented effects can reshape pink-noise measurements. Turn
+            // them off when Android exposes a controllable effect for this session.
+            val sessionId = recorder.audioSessionId
+            if (sessionId != AudioEffect.ERROR) {
+                if (AutomaticGainControl.isAvailable()) {
+                    disableCaptureEffect(runCatching { AutomaticGainControl.create(sessionId) }.getOrNull())
+                }
+                if (NoiseSuppressor.isAvailable()) {
+                    disableCaptureEffect(runCatching { NoiseSuppressor.create(sessionId) }.getOrNull())
+                }
+                if (AcousticEchoCanceler.isAvailable()) {
+                    disableCaptureEffect(runCatching { AcousticEchoCanceler.create(sessionId) }.getOrNull())
+                }
+            }
             recorder.startRecording()
             // Discard the initial capture interval so AudioRecord startup and
             // the renderer's noise ramp do not contaminate the FFT measurement.
@@ -318,6 +345,7 @@ object RoomCalibrationRecorder {
             return output
         } finally {
             runCatching { if (recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) recorder.stop() }
+            captureEffects.forEach { effect -> runCatching { effect.release() } }
             recorder.release()
         }
     }
