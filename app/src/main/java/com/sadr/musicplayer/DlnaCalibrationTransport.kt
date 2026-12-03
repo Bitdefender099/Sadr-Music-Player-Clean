@@ -2,6 +2,7 @@ package com.sadr.musicplayer
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -18,6 +19,7 @@ class DlnaCalibrationTransport(
 ) : AutoCloseable {
     private val closed = AtomicBoolean(false)
     private val started = AtomicBoolean(false)
+    @Volatile private var streamFailure: String? = null
     private val server = DlnaPcmHttpServer(
         tap = source,
         onStreamCompleted = {
@@ -26,7 +28,9 @@ class DlnaCalibrationTransport(
         },
         onStreamFailed = {
             source.close()
-            onFailed("ارتباط پخش نویز با گیرنده قطع شد")
+            val message = "ارتباط پخش نویز با گیرنده قطع شد"
+            streamFailure = message
+            onFailed(message)
         }
     )
 
@@ -56,6 +60,11 @@ class DlnaCalibrationTransport(
             close()
             throw failure
         }
+    }
+
+    /** Fail fast if the renderer's HTTP stream reported a transport error. */
+    fun checkStreamHealth() {
+        streamFailure?.let { throw IOException(it) }
     }
 
     /** Stop the remote renderer first, then release the HTTP server and source. */
