@@ -88,37 +88,42 @@ internal class DlnaGenerationPacketQueue(capacity: Int) {
     private fun pollInternal(
         expectedGeneration: Long?,
         timeoutMs: Long
-    ): GenerationPollResult = lock.withLock {
-        val timeoutNanos = TimeUnit.MILLISECONDS.toNanos(timeoutMs.coerceAtLeast(0L))
-        var remainingNanos = timeoutNanos
+    ): GenerationPollResult {
+        lock.lock()
+        try {
+            val timeoutNanos = TimeUnit.MILLISECONDS.toNanos(timeoutMs.coerceAtLeast(0L))
+            var remainingNanos = timeoutNanos
 
-        while (true) {
-            if (expectedGeneration != null && current.get() != expectedGeneration) {
-                return GenerationPollResult.GenerationChanged
-            }
-
-            val packet = queue.pollFirst()
-            if (packet != null) {
-                if (packet.generation == current.get() &&
-                    (expectedGeneration == null || packet.generation == expectedGeneration)
-                ) {
-                    return GenerationPollResult.Packet(packet.bytes)
+            while (true) {
+                if (expectedGeneration != null && current.get() != expectedGeneration) {
+                    return GenerationPollResult.GenerationChanged
                 }
-                // A stale packet is never exposed. With all operations under
-                // this lock, a generation-pinned reader cannot remove a newer
-                // generation packet before detecting the generation change.
-                continue
-            }
 
-            if (timeoutNanos == 0L || remainingNanos <= 0L) {
-                return GenerationPollResult.TimedOut
+                val packet = queue.pollFirst()
+                if (packet != null) {
+                    if (packet.generation == current.get() &&
+                        (expectedGeneration == null || packet.generation == expectedGeneration)
+                    ) {
+                        return GenerationPollResult.Packet(packet.bytes)
+                    }
+                    // A stale packet is never exposed. With all operations under
+                    // this lock, a generation-pinned reader cannot remove a newer
+                    // generation packet before detecting the generation change.
+                    continue
+                }
+
+                if (timeoutNanos == 0L || remainingNanos <= 0L) {
+                    return GenerationPollResult.TimedOut
+                }
+                remainingNanos = try {
+                    changed.awaitNanos(remainingNanos)
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    return GenerationPollResult.TimedOut
+                }
             }
-            remainingNanos = try {
-                changed.awaitNanos(remainingNanos)
-            } catch (_: InterruptedException) {
-                Thread.currentThread().interrupt()
-                return GenerationPollResult.TimedOut
-            }
+        } finally {
+            lock.unlock()
         }
     }
 
