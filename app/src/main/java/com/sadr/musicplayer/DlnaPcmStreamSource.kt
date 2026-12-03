@@ -28,7 +28,7 @@ interface DlnaPcmStreamSource {
  * Queue overflow fails calibration rather than silently dropping audio frames.
  */
 class CalibrationPcmSource(
-    private val durationSeconds: Int = 12,
+    private val durationSeconds: Int = 20,
     private val level: Double = 0.15,
     private val packetFrames: Int = 1024,
     queueCapacity: Int = 96
