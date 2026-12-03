@@ -356,36 +356,35 @@ object DlnaDiscovery {
 
 /** Return a readable UPnP SOAP Fault, or null when the response has no Fault element. */
 internal fun describeSoapFault(xml: String): String? = runCatching {
-    val parser = Xml.newPullParser()
-    parser.setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL, false)
-    parser.setInput(ByteArrayInputStream(xml.toByteArray(Charsets.UTF_8)), "UTF-8")
+    // Use the platform JAXP parser here rather than android.util.Xml: local JVM unit
+    // tests execute outside Android, where android.util.Xml methods are stubbed.
+    val factory = javax.xml.parsers.DocumentBuilderFactory.newInstance().apply {
+        isNamespaceAware = true
+        setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true)
+        setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+        setFeature("http://xml.org/sax/features/external-general-entities", false)
+        setFeature("http://xml.org/sax/features/external-parameter-entities", false)
+        setAttribute(javax.xml.XMLConstants.ACCESS_EXTERNAL_DTD, "")
+        setAttribute(javax.xml.XMLConstants.ACCESS_EXTERNAL_SCHEMA, "")
+        isXIncludeAware = false
+        isExpandEntityReferences = false
+    }
+    val document = factory.newDocumentBuilder().parse(
+        ByteArrayInputStream(xml.toByteArray(Charsets.UTF_8))
+    )
+    val nodes = document.getElementsByTagName("*")
     val fields = linkedMapOf<String, String>()
-    val interesting = setOf("faultcode", "faultstring", "errorcode", "errordescription")
     var inFault = false
-    var currentField: String? = null
-    val value = StringBuilder()
-    var event = parser.eventType
-    while (event != XmlPullParser.END_DOCUMENT) {
-        when (event) {
-            XmlPullParser.START_TAG -> {
-                val name = parser.name.substringAfter(':').lowercase(java.util.Locale.ROOT)
-                if (name == "fault") inFault = true
-                if (name in interesting) {
-                    currentField = name
-                    value.setLength(0)
-                }
-            }
-            XmlPullParser.TEXT -> if (currentField != null) value.append(parser.text)
-            XmlPullParser.END_TAG -> {
-                val name = parser.name.substringAfter(':').lowercase(java.util.Locale.ROOT)
-                if (currentField == name) {
-                    val text = value.toString().trim()
-                    if (text.isNotEmpty()) fields[name] = text
-                    currentField = null
-                }
-            }
+    val interesting = setOf("faultcode", "faultstring", "errorcode", "errordescription")
+    for (index in 0 until nodes.length) {
+        val element = nodes.item(index) as? org.w3c.dom.Element ?: continue
+        val name = (element.localName ?: element.tagName.substringAfter(':'))
+            .lowercase(java.util.Locale.ROOT)
+        if (name == "fault") inFault = true
+        if (name in interesting) {
+            val value = element.textContent?.trim().orEmpty()
+            if (value.isNotEmpty()) fields[name] = value
         }
-        event = parser.next()
     }
     if (!inFault) null else listOf("faultstring", "errordescription", "faultcode", "errorcode")
         .mapNotNull(fields::get)
