@@ -421,6 +421,10 @@ private fun SadrPlayer(
     var castMediaServer by remember { mutableStateOf<LocalMediaHttpServer?>(null) }
     var castStatus by remember { mutableStateOf("") }
     var castRequestGeneration by remember { mutableLongStateOf(0L) }
+    var castPositionMs by remember { mutableLongStateOf(0L) }
+    var castDurationMs by remember { mutableLongStateOf(0L) }
+    var castSeekPreviewMs by remember { mutableFloatStateOf(0f) }
+    var castIsSeeking by remember { mutableStateOf(false) }
     var volumeBeforeDlna by remember { mutableFloatStateOf(1f) }
     var dlnaStreaming by remember { mutableStateOf(false) }
     var dlnaPlaybackActive by remember { mutableStateOf(false) }
@@ -1040,6 +1044,25 @@ private fun SadrPlayer(
                         com.google.android.gms.cast.framework.CastContext.getSharedInstance(context)
                     }.getOrNull()
                 }
+                LaunchedEffect(castContext, castMediaServer) {
+                    if (castMediaServer == null || castContext == null) {
+                        castPositionMs = 0L
+                        castDurationMs = 0L
+                        castIsSeeking = false
+                    } else {
+                        while (true) {
+                            val remote = castContext.sessionManager.currentCastSession?.remoteMediaClient
+                            if (remote != null) {
+                                castDurationMs = remote.getStreamDuration().coerceAtLeast(0L)
+                                if (!castIsSeeking) {
+                                    castPositionMs = remote.getApproximateStreamPosition()
+                                        .coerceIn(0L, castDurationMs.takeIf { it > 0L } ?: Long.MAX_VALUE)
+                                }
+                            }
+                            delay(500L)
+                        }
+                    }
+                }
                 val onCastSessionEnded = rememberUpdatedState {
                     castRequestGeneration++
                     castMediaServer?.close()
@@ -1210,6 +1233,41 @@ private fun SadrPlayer(
                         )
                     }
                     if (castMediaServer != null) {
+                        val castSliderMax = castDurationMs.coerceAtLeast(1L).toFloat()
+                        Slider(
+                            value = if (castIsSeeking) castSeekPreviewMs.coerceIn(0f, castSliderMax)
+                                else castPositionMs.toFloat().coerceIn(0f, castSliderMax),
+                            onValueChange = { value ->
+                                castIsSeeking = true
+                                castSeekPreviewMs = value
+                            },
+                            onValueChangeFinished = {
+                                val target = castSeekPreviewMs.toLong().coerceIn(0L, castDurationMs)
+                                val remote = castContext.sessionManager.currentCastSession?.remoteMediaClient
+                                if (remote == null) {
+                                    castStatus = tx("ابتدا Chromecast را از فهرست دستگاه‌ها متصل کن")
+                                } else {
+                                    remote.seek(target).setResultCallback { result ->
+                                        castStatus = if (result.status.isSuccess) {
+                                            tx("موقعیت پخش Chromecast تغییر کرد")
+                                        } else {
+                                            tx("جابه‌جایی زمان Chromecast ناموفق بود")
+                                        }
+                                    }
+                                }
+                                castPositionMs = target
+                                castIsSeeking = false
+                            },
+                            enabled = castDurationMs > 0L,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(formatTime(if (castIsSeeking) castSeekPreviewMs.toLong() else castPositionMs), color = Color(0xFF9BA4BA), fontSize = 11.sp)
+                            Text(formatTime(castDurationMs), color = Color(0xFF9BA4BA), fontSize = 11.sp)
+                        }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
