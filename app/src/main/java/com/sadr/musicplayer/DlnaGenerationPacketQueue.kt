@@ -16,7 +16,7 @@ import kotlin.concurrent.withLock
 class DlnaGenerationPacketQueue(capacity: Int) {
     internal enum class OfferResult { ACCEPTED, STALE, FULL }
 
-    internal sealed class GenerationPollResult {
+    sealed class GenerationPollResult {
         data class Packet(val bytes: ByteArray) : GenerationPollResult()
         object TimedOut : GenerationPollResult()
         object GenerationChanged : GenerationPollResult()

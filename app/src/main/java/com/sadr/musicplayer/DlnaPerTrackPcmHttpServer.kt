@@ -313,7 +313,9 @@ internal class DlnaPerTrackPcmHttpServer(
 
     private companion object {
         const val FIRST_GET_TIMEOUT_NANOS = 30_000_000_000L
-        const val GET_LEASE_TIMEOUT_MILLIS = 30_000L
+        // A prefetched SetNext GET can arrive at the beginning of a long track.
+        // Keep it parked until activation, retirement, or server shutdown.
+        const val GET_LEASE_TIMEOUT_MILLIS = 21_600_000L
         const val PACKET_POLL_MILLIS = 250L
         const val FIRST_PACKET_ATTEMPTS = 40
         const val END_GRACE_NANOS = 3_000_000_000L
