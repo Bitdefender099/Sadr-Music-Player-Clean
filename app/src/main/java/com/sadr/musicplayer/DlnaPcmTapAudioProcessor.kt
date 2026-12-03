@@ -15,7 +15,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * a live WAV response, the remote stream is failed and local playback continues.
  */
 @UnstableApi
-class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor {
+class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor, DlnaPcmStreamSource {
     data class PcmFormat(val sampleRate: Int, val channelCount: Int)
 
     private val packets = ArrayBlockingQueue<ByteArray>(queueCapacity)
@@ -51,9 +51,9 @@ class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor {
     @Volatile private var ended = false
     @Volatile private var streamEnded = false
 
-    fun currentFormat(): PcmFormat? = format
-    fun takePacket(timeoutMs: Long = 1500L): ByteArray? = packets.poll(timeoutMs, TimeUnit.MILLISECONDS)
-    fun hasOverflowed(): Boolean = overflowed.get()
+    override fun currentFormat(): PcmFormat? = format
+    override fun takePacket(timeoutMs: Long): ByteArray? = packets.poll(timeoutMs, TimeUnit.MILLISECONDS)
+    override fun hasOverflowed(): Boolean = overflowed.get()
 
     fun clearStream() {
         packets.clear()
@@ -89,7 +89,7 @@ class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor {
         }
         streamEnded = true
     }
-    fun isStreamEnded(): Boolean = streamEnded && packets.isEmpty()
+    override fun isStreamEnded(): Boolean = streamEnded && packets.isEmpty()
 
     override fun configure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
         if (inputAudioFormat.encoding != C.ENCODING_PCM_16BIT &&

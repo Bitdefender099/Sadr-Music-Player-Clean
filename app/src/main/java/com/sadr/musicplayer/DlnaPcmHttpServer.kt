@@ -18,7 +18,7 @@ import kotlin.concurrent.thread
  */
 @OptIn(UnstableApi::class)
 class DlnaPcmHttpServer(
-    private val tap: DlnaPcmTapAudioProcessor,
+    private val tap: DlnaPcmStreamSource,
     private val onStreamCompleted: () -> Unit = {},
     private val onStreamFailed: () -> Unit = {}
 ) : AutoCloseable {
