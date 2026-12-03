@@ -24,6 +24,28 @@ class DlnaPcmTapAudioProcessorTest {
     }
 
     @Test
+    fun generationPinnedTapReaderCannotReadPcmAfterTrackBoundary() {
+        val tap = configuredTap()
+        val oldGeneration = tap.currentPacketGeneration()
+        tap.discardQueuedPackets()
+        val nextGeneration = tap.currentPacketGeneration()
+        assertTrue("A track boundary must advance the packet generation", nextGeneration > oldGeneration)
+
+        val input = ByteBuffer.allocateDirect(64 * 4).order(ByteOrder.nativeOrder())
+        repeat(64) { input.putShort(2_000).putShort(2_000) }
+        input.flip()
+        tap.queueInput(input)
+        tap.getOutput()
+
+        assertEquals(
+            DlnaGenerationPacketQueue.GenerationPollResult.GenerationChanged,
+            tap.takePacketForGeneration(oldGeneration, 0)
+        )
+        val nextTrackPacket = tap.takePacketForGeneration(nextGeneration, 0)
+        assertTrue(nextTrackPacket is DlnaGenerationPacketQueue.GenerationPollResult.Packet)
+    }
+
+    @Test
     fun pcm16IsConvertedToNetworkLittleEndianAfterFirLatency() {
         val tap = configuredTap()
         val input = ByteBuffer.allocateDirect(64 * 4).order(ByteOrder.nativeOrder())
