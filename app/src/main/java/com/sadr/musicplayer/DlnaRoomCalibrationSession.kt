@@ -41,10 +41,10 @@ class DlnaRoomCalibrationSession(
             if (startupDelayMs > 0L) delay(startupDelayMs)
 
             val samples = captureSamples()
-            check(samples.size >= FFT_MIN_SAMPLES) { "ضبط میکروفون برای تحلیل کافی نیست" }
+            val quality = assessCapture(samples)
             val measured = RoomCalibrationAnalyzer.analyze(samples, SAMPLE_RATE)
             val corrections = RoomCalibrationAnalyzer.corrections(measured, targetDb)
-            return Result(measured, corrections, SAMPLE_RATE, samples.size / SAMPLE_RATE)
+            return Result(measured, corrections, SAMPLE_RATE, samples.size / SAMPLE_RATE, quality)
         } finally {
             try {
                 if (transportStarted) runCatching { transport.stop() }
@@ -59,7 +59,8 @@ class DlnaRoomCalibrationSession(
         val measuredBandsDb: DoubleArray,
         val correctionBandsDb: DoubleArray,
         val sampleRate: Int,
-        val capturedSeconds: Int
+        val capturedSeconds: Int,
+        val quality: CaptureQuality
     ) {
         init {
             require(measuredBandsDb.size == RoomCalibrationAnalyzer.octaveBandCentersHz.size)
@@ -69,7 +70,30 @@ class DlnaRoomCalibrationSession(
         }
     }
 
+    data class CaptureQuality(val rmsDbfs: Double, val clippedPercent: Double)
+
     companion object {
+        internal fun assessCapture(samples: ShortArray): CaptureQuality {
+            require(samples.size >= FFT_MIN_SAMPLES) { "At least 8192 microphone samples are required" }
+            var sumSquares = 0.0
+            var clipped = 0
+            for (sample in samples) {
+                val value = sample.toInt()
+                sumSquares += value.toDouble() * value.toDouble()
+                if (kotlin.math.abs(value) >= 32_760) clipped++
+            }
+            val rms = kotlin.math.sqrt(sumSquares / samples.size) / 32_768.0
+            val rmsDbfs = 20.0 * kotlin.math.log10(rms.coerceAtLeast(1e-12))
+            val clippedPercent = clipped * 100.0 / samples.size
+            require(rmsDbfs in -55.0..-1.0) {
+                "Microphone level is too low or too high for reliable calibration (%.1f dBFS)".format(rmsDbfs)
+            }
+            require(clippedPercent <= 0.5) {
+                "Microphone capture is clipping (%.2f%%)".format(clippedPercent)
+            }
+            return CaptureQuality(rmsDbfs, clippedPercent)
+        }
+
         const val SAMPLE_RATE = 48_000
         const val CAPTURE_SECONDS = 8
         const val SETTLE_SECONDS = 2
