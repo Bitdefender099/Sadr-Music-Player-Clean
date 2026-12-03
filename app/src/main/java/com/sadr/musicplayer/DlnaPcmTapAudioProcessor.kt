@@ -231,8 +231,16 @@ class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor, DlnaP
                 // window: evict one stale packet and keep the newest PCM instead.
                 // After the first consumer poll, a full queue means the renderer
                 // cannot keep up and retains the existing fail-fast behavior.
-                val retained = !consumerStarted.get() &&
-                    packets.poll() != null && packets.offer(packet)
+                val retained = if (!consumerStarted.get()) {
+                    // A concurrent first GET may consume the queue between the
+                    // state check and this eviction. In that case poll() can
+                    // return null even though a slot is already free. Ignore
+                    // the poll result and judge success by offer() itself.
+                    packets.poll()
+                    packets.offer(packet)
+                } else {
+                    false
+                }
                 if (!retained) {
                     overflowed.set(true)
                     streamingEnabled = false
