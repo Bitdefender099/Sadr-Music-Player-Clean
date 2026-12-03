@@ -45,6 +45,11 @@ internal class DlnaTrackStreamCoordinator(
         true
     }
 
+    /** Resolves a registered URL for HTTP HEAD/GET routing without granting a PCM lease. */
+    fun resolveForHttp(path: String): DlnaTrackResourceRegistry.Resource? = synchronized(monitor) {
+        if (closed) null else registry.resolve(path)
+    }
+
     /**
      * Waits for activation and for the prior response to relinquish its single
      * consumer lease. Returns null for timeout, retirement, or shutdown.
