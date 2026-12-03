@@ -12,6 +12,8 @@ import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
+private const val DEFAULT_TRACK_BOUNDARY_GRACE_NANOS = 3_000_000_000L
+
 /**
  * Streams the already-processed PCM tap as a live WAV response.
  * Queue overflow is a failed remote stream, never a reason to block local playback.
