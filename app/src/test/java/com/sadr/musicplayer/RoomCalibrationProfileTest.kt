@@ -14,7 +14,9 @@ class RoomCalibrationProfileTest {
             DoubleArray(RoomCalibrationAnalyzer.octaveBandCentersHz.size) { -20.0 }
         },
         averagedResponseDb = DoubleArray(RoomCalibrationAnalyzer.octaveBandCentersHz.size) { -20.0 },
-        correctionDb = DoubleArray(RoomCalibrationAnalyzer.octaveBandCentersHz.size) { 0.5 }
+        correctionDb = DoubleArray(RoomCalibrationAnalyzer.octaveBandCentersHz.size) { 0.5 },
+        eqFrequenciesHz = listOf(100f, 1000f),
+        calibratedEqGainsDb = listOf(1f, -1f)
     )
 
     @Test
