@@ -24,6 +24,23 @@ class RoomCalibrationRepeatabilityTest {
     }
 
     @Test
+    fun averagedResponseIsIndependentOfUniformCaptureGain() {
+        val base = DoubleArray(22) { index -> index * 0.4 - 3.0 }
+        val louder = DoubleArray(22) { base[it] + 8.0 }
+        val result = RoomCalibrationRepeatability.assess(listOf(base, louder))
+        val expected = RoomCalibrationAnalyzer.averageMeasurements(
+            listOf(
+                DoubleArray(22) { base[it] - (9..15).map { band -> base[band] }.average() },
+                DoubleArray(22) { louder[it] - (9..15).map { band -> louder[band] }.average() }
+            )
+        )
+        expected.indices.forEach { band ->
+            assertEquals(expected[band], result.averagedResponseDb[band], 1e-9)
+        }
+        assertEquals(0.0, (9..15).map { result.averagedResponseDb[it] }.average(), 1e-9)
+    }
+
+    @Test
     fun rejectsInconsistentFrequencyResponse() {
         val first = DoubleArray(22)
         // A broad, repeatable spectral mismatch outside the 500 Hz–2 kHz

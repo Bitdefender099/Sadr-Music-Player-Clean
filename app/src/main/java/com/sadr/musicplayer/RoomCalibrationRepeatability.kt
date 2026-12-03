@@ -39,9 +39,12 @@ object RoomCalibrationRepeatability {
             }
         }
         val rmsDeviation = sqrt(squaredError / (normalized.size * bandCount))
-        val averagedRaw = RoomCalibrationAnalyzer.averageMeasurements(capturesDb)
+        // Average the same reference-normalized spectra used for the stability
+        // decision. Averaging raw captures here would reintroduce phone/mic gain
+        // drift that normalization deliberately removed above.
+        val averagedNormalized = RoomCalibrationAnalyzer.averageMeasurements(normalized)
         return Assessment(
-            averagedResponseDb = averagedRaw,
+            averagedResponseDb = averagedNormalized,
             rmsDeviationDb = rmsDeviation,
             consistent = rmsDeviation <= maxRmsDeviationDb
         )
