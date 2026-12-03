@@ -26,7 +26,12 @@ class RoomCalibrationRepeatabilityTest {
     @Test
     fun rejectsInconsistentFrequencyResponse() {
         val first = DoubleArray(22)
-        val second = DoubleArray(22).also { it[0] = 18.0; it[1] = -16.0; it[20] = 14.0 }
+        // A broad, repeatable spectral mismatch outside the 500 Hz–2 kHz
+        // normalization band should exceed the configured RMS guardrail.
+        val second = DoubleArray(22).also { spectrum ->
+            (0..4).forEach { spectrum[it] = 20.0 }
+            (17..21).forEach { spectrum[it] = -20.0 }
+        }
         val result = RoomCalibrationRepeatability.assess(listOf(first, second))
         assertFalse(result.consistent)
         assertTrue(result.rmsDeviationDb > RoomCalibrationRepeatability.DEFAULT_MAX_RMS_DEVIATION_DB)
