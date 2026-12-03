@@ -68,4 +68,45 @@ class DlnaDiscoverySafetyTest {
             resolveRendererEndpoint("http://192.168.1.20/device.xml", "http://user:pass@192.168.1.20/control")
         }.isFailure)
     }
+
+    @Test
+    fun extractsUpnpSoapFaultDetails() {
+        val xml = """<?xml version="1.0"?>
+            <s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/">
+              <s:Body><s:Fault>
+                <faultcode>s:Client</faultcode>
+                <faultstring>Invalid Action</faultstring>
+                <detail><UPnPError xmlns="urn:schemas-upnp-org:control-1-0">
+                  <errorCode>401</errorCode><errorDescription>Invalid Action</errorDescription>
+                </UPnPError></detail>
+              </s:Fault></s:Body>
+            </s:Envelope>"""
+        val detail = describeSoapFault(xml)
+        assertTrue(detail.orEmpty().contains("Invalid Action"))
+        assertTrue(detail.orEmpty().contains("401"))
+        assertTrue(detail.orEmpty().contains("s:Client"))
+    }
+
+    @Test
+    fun successfulSoapResponseHasNoFault() {
+        val xml = """<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/">
+            <s:Body><u:PlayResponse xmlns:u="urn:schemas-upnp-org:service:AVTransport:1"/></s:Body>
+            </s:Envelope>"""
+        assertEquals(null, describeSoapFault(xml))
+    }
+
+    @Test
+    fun malformedSoapXmlDoesNotProduceFaultDetails() {
+        assertEquals(null, describeSoapFault("<s:Envelope><s:Body><s:Fault>"))
+    }
+
+    @Test
+    fun rejectsSoapXmlWithDoctypeDeclaration() {
+        val xml = """<!DOCTYPE s:Envelope [<!ENTITY xxe SYSTEM "file:///etc/passwd">]>
+            <s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/">
+              <s:Body><s:Fault><faultstring>&xxe;</faultstring></s:Fault></s:Body>
+            </s:Envelope>"""
+        assertEquals(null, describeSoapFault(xml))
+    }
+
 }
