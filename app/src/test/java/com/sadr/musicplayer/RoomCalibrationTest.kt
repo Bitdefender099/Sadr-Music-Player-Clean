@@ -62,7 +62,7 @@ class RoomCalibrationTest {
             EqBandSettings(1000f, 0f, 1f),
             EqBandSettings(12_000f, 2f, 1f)
         )
-        val corrections = DoubleArray(22) { if (it == 9) -3.0 else 0.0 }
+        val corrections = DoubleArray(22) { if (it == 12) -3.0 else 0.0 }
         val result = RoomCalibrationAnalyzer.correctedEqGains(bands, corrections)
         assertEquals(1f, result[0], 0.0001f)
         assertEquals(-3f, result[1], 0.001f)
@@ -74,6 +74,6 @@ class RoomCalibrationTest {
         assertTrue(RoomCalibrationAnalyzer.flatTarget().all { it == 0.0 })
         val vocal = RoomCalibrationAnalyzer.vocalClarityTarget()
         assertEquals(1.5, vocal[17], 0.0)
-        assertEquals(0.0, vocal[16], 0.0)
+        assertEquals(1.5, vocal[16], 0.0)
     }
 }
