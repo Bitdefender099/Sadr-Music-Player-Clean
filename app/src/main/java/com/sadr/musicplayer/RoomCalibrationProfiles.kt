@@ -179,7 +179,7 @@ fun RoomCalibrationResponseGraph(
             }
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text("●", color = Color(0xFF69D8D0), fontSize = 11.sp)
-                Text("پس از اصلاح", color = Color(0xFFB8C0D4), fontSize = 10.sp)
+                Text("برآورد پس از اصلاح", color = Color(0xFFB8C0D4), fontSize = 10.sp)
             }
         }
         Canvas(Modifier.fillMaxWidth().height(190.dp)) {
