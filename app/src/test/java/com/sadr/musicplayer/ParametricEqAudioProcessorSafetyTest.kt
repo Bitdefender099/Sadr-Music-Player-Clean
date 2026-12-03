@@ -134,4 +134,37 @@ class ParametricEqAudioProcessorSafetyTest {
         }
     }
 
+
+    @Test
+    fun stereoLinkedLimiterStaysFiniteAndPreservesChannelRatioDuringLongRun() {
+        val processor = ParametricEqAudioProcessor()
+        processor.configure(AudioProcessor.AudioFormat(48_000, 2, C.ENCODING_PCM_FLOAT))
+
+        val frames = 48_000
+        val input = ByteBuffer.allocateDirect(frames * 2 * Float.SIZE_BYTES)
+            .order(ByteOrder.nativeOrder())
+        repeat(frames) { input.putFloat(2.0f).putFloat(-1.0f) }
+        input.flip()
+
+        processor.queueInput(input)
+        val output = processor.output.order(ByteOrder.nativeOrder())
+        val ceiling = Math.pow(10.0, -1.0 / 20.0).toFloat()
+        val firstLeft = output.float
+        val firstRight = output.float
+
+        assertEquals("Stereo-linked gain must preserve the input channel ratio",
+            2.0f, firstLeft / -firstRight, 0.01f)
+        assertTrue("The first output peak must respect the configured limiter ceiling",
+            kotlin.math.abs(firstLeft) <= ceiling + 0.0001f)
+
+        var peak = maxOf(kotlin.math.abs(firstLeft), kotlin.math.abs(firstRight))
+        while (output.remaining() >= Float.SIZE_BYTES) {
+            val sample = output.float
+            assertTrue("Limiter output must never contain NaN or infinity", sample.isFinite())
+            peak = maxOf(peak, kotlin.math.abs(sample))
+        }
+        assertTrue("The complete one-second signal must remain below the limiter ceiling",
+            peak <= ceiling + 0.0001f)
+    }
+
 }
