@@ -26,9 +26,6 @@ class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor, DlnaP
     private val resampler = DlnaPcmResampler()
     private val closed = AtomicBoolean(false)
     private val overflowed = AtomicBoolean(false)
-    // Before the renderer's first GET, retain only the newest pre-roll window.
-    // Once a reader attaches, queue saturation is a genuine transport failure.
-    private val consumerStarted = AtomicBoolean(false)
     // Lifecycle/UI threads only request a reset. The audio thread applies it
     // immediately before its next resampler operation, avoiding cross-thread
     // mutation of the stateful resampler and avoiding locks in queueInput().
@@ -54,14 +51,13 @@ class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor, DlnaP
 
     override fun currentFormat(): PcmFormat? = format
     override fun takePacket(timeoutMs: Long): ByteArray? {
-        consumerStarted.set(true)
+        packets.markConsumerStarted()
         return packets.poll(timeoutMs)
     }
     override fun hasOverflowed(): Boolean = overflowed.get()
 
     fun clearStream() {
-        packets.clear()
-        consumerStarted.set(false)
+        packets.clear(resetConsumerStarted = true)
         overflowed.set(false)
         streamEnded = false
         resamplerResetRequested.set(true)
@@ -233,14 +229,10 @@ class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor, DlnaP
                 // window: evict one stale packet and keep the newest PCM instead.
                 // After the first consumer poll, a full queue means the renderer
                 // cannot keep up and retains the existing fail-fast behavior.
-                val retained = if (!consumerStarted.get()) {
-                    when (packets.replaceOldestAndOffer(packet, generation)) {
-                        DlnaGenerationPacketQueue.OfferResult.ACCEPTED -> true
-                        DlnaGenerationPacketQueue.OfferResult.STALE -> return true
-                        DlnaGenerationPacketQueue.OfferResult.FULL -> false
-                    }
-                } else {
-                    false
+                val retained = when (packets.replaceOldestAndOffer(packet, generation)) {
+                    DlnaGenerationPacketQueue.OfferResult.ACCEPTED -> true
+                    DlnaGenerationPacketQueue.OfferResult.STALE -> return true
+                    DlnaGenerationPacketQueue.OfferResult.FULL -> false
                 }
                 if (!retained) {
                     overflowed.set(true)

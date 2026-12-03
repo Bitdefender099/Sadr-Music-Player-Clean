@@ -87,6 +87,23 @@ class DlnaGenerationPacketQueueTest {
     }
 
     @Test
+    fun preRollReplacementStopsAfterReaderAttaches() {
+        val queue = DlnaGenerationPacketQueue(capacity = 1)
+        val generation = queue.currentGeneration()
+        assertEquals(
+            DlnaGenerationPacketQueue.OfferResult.ACCEPTED,
+            queue.offer(byteArrayOf(1), generation)
+        )
+        queue.markConsumerStarted()
+
+        assertEquals(
+            DlnaGenerationPacketQueue.OfferResult.FULL,
+            queue.replaceOldestAndOffer(byteArrayOf(2), generation)
+        )
+        assertArrayEquals(byteArrayOf(1), queue.poll(0))
+    }
+
+    @Test
     fun fullQueueIsReportedSeparatelyFromStaleProducer() {
         val queue = DlnaGenerationPacketQueue(capacity = 1)
         val generation = queue.currentGeneration()

@@ -20,6 +20,7 @@ internal class DlnaGenerationPacketQueue(capacity: Int) {
     private val current = AtomicLong(0L)
     private val queue = ArrayBlockingQueue<Packet>(capacity)
     private val generationLock = Any()
+    private var consumerStarted = false
 
     init {
         require(capacity > 0) { "Queue capacity must be positive" }
@@ -27,9 +28,14 @@ internal class DlnaGenerationPacketQueue(capacity: Int) {
 
     fun currentGeneration(): Long = current.get()
 
-    fun clear() = synchronized(generationLock) {
+    fun clear(resetConsumerStarted: Boolean = false) = synchronized(generationLock) {
         current.incrementAndGet()
         queue.clear()
+        if (resetConsumerStarted) consumerStarted = false
+    }
+
+    fun markConsumerStarted() = synchronized(generationLock) {
+        consumerStarted = true
     }
 
     fun offer(bytes: ByteArray, expectedGeneration: Long): OfferResult =
@@ -46,6 +52,7 @@ internal class DlnaGenerationPacketQueue(capacity: Int) {
     fun replaceOldestAndOffer(bytes: ByteArray, expectedGeneration: Long): OfferResult =
         synchronized(generationLock) {
             if (expectedGeneration != current.get()) return@synchronized OfferResult.STALE
+            if (consumerStarted) return@synchronized OfferResult.FULL
             queue.poll()
             if (queue.offer(Packet(expectedGeneration, bytes))) {
                 OfferResult.ACCEPTED
