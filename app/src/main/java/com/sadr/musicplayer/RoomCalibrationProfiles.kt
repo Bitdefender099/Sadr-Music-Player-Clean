@@ -214,17 +214,6 @@ fun RoomCalibrationResponseGraph(
                 drawCircle(Color(0xFFB69CFF), radius = 2.2.dp.toPx(), center = Offset(x(index), y(measured[index])))
                 drawCircle(Color(0xFF69D8D0), radius = 2.2.dp.toPx(), center = Offset(x(index), y(corrected[index])))
             }
-            listOf(-12, 0, 12).forEach { tick ->
-                drawContext.canvas.nativeCanvas.drawText(
-                    tick.toString(),
-                    0f,
-                    y(tick.toDouble()) + 4.dp.toPx(),
-                    android.graphics.Paint().apply {
-                        color = android.graphics.Color.LTGRAY
-                        textSize = 9.sp.toPx()
-                    }
-                )
-            }
         }
         Text("63 Hz                                      فرکانس                                      8 kHz", color = Color(0xFF8F9AB2), fontSize = 9.sp)
     }
