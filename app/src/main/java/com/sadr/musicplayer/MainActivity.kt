@@ -470,7 +470,7 @@ private fun SadrPlayer(
         onDispose {
             // Retire this screen's session first. A newer screen/session gets a
             // different token, so this best-effort SOAP Stop cannot stop its playback.
-            val cleanupSessionId = advanceDlnaSession()
+            val cleanupSessionId = service.dlnaSessionOwner.advanceSession()
             val shouldStopRemote = latestDlnaPlaybackActive.value ||
                 latestDlnaStreaming.value ||
                 latestDlnaServer.value != null ||
@@ -635,7 +635,7 @@ private fun SadrPlayer(
                             dlnaCommandController.withTransition(
                                 sessionId,
                                 transitionId,
-                                { dlnaSessionGeneration },
+                                { service.dlnaSessionOwner.currentSessionId() },
                                 { dlnaTrackTransitionGeneration }
                             ) {
                             try {
@@ -684,7 +684,7 @@ private fun SadrPlayer(
                                 if (dlnaSessionGeneration == sessionId &&
                                     transitionId == dlnaTrackTransitionGeneration
                                 ) {
-                                    dlnaSessionGeneration++
+                                    advanceDlnaSession()
                                     dlnaPlaybackActive = false
                                     dlnaStreaming = false
                                     dlnaPcmTap.streamingEnabled = false
@@ -712,7 +712,7 @@ private fun SadrPlayer(
                     // A decoder/player failure invalidates the live PCM source.
                     // Restore local volume immediately instead of leaving a stale
                     // renderer session playing silence or holding the phone muted.
-                    dlnaSessionGeneration++
+                    advanceDlnaSession()
                     val stoppedSessionId = dlnaSessionGeneration
                     dlnaStreaming = false
                     dlnaPlaybackActive = false
@@ -726,7 +726,7 @@ private fun SadrPlayer(
                     dlnaStatus = tx("خطای پخش باعث توقف ارسال DLNA شد؛ صدای گوشی بازیابی شد")
                     dlnaSelectedRenderer?.let { renderer ->
                         coroutineScope.launch {
-                            runCatching { dlnaCommandController.stop(stoppedSessionId, { dlnaSessionGeneration }) { DlnaDiscovery.stop(renderer) } }
+                            runCatching { dlnaCommandController.stop(stoppedSessionId, { service.dlnaSessionOwner.currentSessionId() }) { DlnaDiscovery.stop(renderer) } }
                         }
                     }
                 }
@@ -753,7 +753,7 @@ private fun SadrPlayer(
         while (dlnaStreaming || dlnaPlaybackActive) {
             if (dlnaPcmTap.hasOverflowed()) {
                 val renderer = dlnaSelectedRenderer
-                dlnaSessionGeneration++
+                advanceDlnaSession()
                 val stoppedSessionId = dlnaSessionGeneration
                 dlnaPlaybackActive = false
                 dlnaRemotePaused = false
@@ -767,7 +767,7 @@ private fun SadrPlayer(
                 dlnaStatus = tx("سرعت دریافت گیرنده کافی نبود؛ پخش محلی بازیابی شد")
                 if (renderer != null) {
                     coroutineScope.launch {
-                        runCatching { dlnaCommandController.stop(stoppedSessionId, { dlnaSessionGeneration }) { DlnaDiscovery.stop(renderer) } }
+                        runCatching { dlnaCommandController.stop(stoppedSessionId, { service.dlnaSessionOwner.currentSessionId() }) { DlnaDiscovery.stop(renderer) } }
                     }
                 }
                 break
@@ -799,7 +799,7 @@ private fun SadrPlayer(
                         dlnaSelectedRenderer?.let { renderer ->
                             coroutineScope.launch {
                                 runCatching {
-                                    dlnaCommandController.resume(sessionId, { dlnaSessionGeneration }) {
+                                    dlnaCommandController.resume(sessionId, { service.dlnaSessionOwner.currentSessionId() }) {
                                         if (dlnaPlaybackActive) DlnaDiscovery.play(renderer)
                                     }
                                 }.onFailure { dlnaStatus = tx("ادامهٔ خودکار DLNA ناموفق بود: ${it.message}") }
@@ -1582,7 +1582,7 @@ private fun SadrPlayer(
                                     )
                                     check(dlnaCommandController.seek(
                                         sessionId,
-                                        { dlnaSessionGeneration },
+                                        { service.dlnaSessionOwner.currentSessionId() },
                                         setUri = {
                                             check(server.activateTrack(resource.path)) {
                                                 "Could not reactivate DLNA track after seek"
@@ -1594,7 +1594,7 @@ private fun SadrPlayer(
                                     dlnaStatus = tx("جست‌وجوی زمانی روی گیرنده اعمال شد")
                                 }.onFailure { failure ->
                                     if (dlnaSessionGeneration == sessionId) {
-                                        dlnaSessionGeneration++
+                                        advanceDlnaSession()
                                         dlnaPlaybackActive = false
                                         dlnaStreaming = false
                                         dlnaPcmTap.streamingEnabled = false
@@ -1686,7 +1686,7 @@ private fun SadrPlayer(
                                         val sessionId = dlnaSessionGeneration
                                         coroutineScope.launch {
                                             runCatching {
-                                                dlnaCommandController.pause(sessionId, { dlnaSessionGeneration }) {
+                                                dlnaCommandController.pause(sessionId, { service.dlnaSessionOwner.currentSessionId() }) {
                                                     if (dlnaPlaybackActive) DlnaDiscovery.pause(renderer)
                                                 }
                                             }.onFailure {
@@ -1705,7 +1705,7 @@ private fun SadrPlayer(
                                         val sessionId = dlnaSessionGeneration
                                         coroutineScope.launch {
                                             runCatching {
-                                                dlnaCommandController.resume(sessionId, { dlnaSessionGeneration }) {
+                                                dlnaCommandController.resume(sessionId, { service.dlnaSessionOwner.currentSessionId() }) {
                                                     if (dlnaPlaybackActive) DlnaDiscovery.play(renderer)
                                                 }
                                             }.onFailure {
@@ -1776,12 +1776,12 @@ private fun SadrPlayer(
                             pausedByZeroVolume = false
                             dlnaPausedByZeroVolume = false
                             if (dlnaPlaybackActive || dlnaStreaming) {
-                                dlnaSessionGeneration++
+                                advanceDlnaSession()
                                 val stoppedSessionId = dlnaSessionGeneration
                                 dlnaStreaming = false
                                 dlnaSelectedRenderer?.let { renderer ->
                                     coroutineScope.launch {
-                                        runCatching { dlnaCommandController.stop(stoppedSessionId, { dlnaSessionGeneration }) { DlnaDiscovery.stop(renderer) } }
+                                        runCatching { dlnaCommandController.stop(stoppedSessionId, { service.dlnaSessionOwner.currentSessionId() }) { DlnaDiscovery.stop(renderer) } }
                                     }
                                 }
                                 dlnaPlaybackActive = false
@@ -2120,7 +2120,7 @@ private fun SadrPlayer(
                                         }
                                         check(dlnaCommandController.start(
                                             sessionId,
-                                            { dlnaSessionGeneration },
+                                            { service.dlnaSessionOwner.currentSessionId() },
                                             setUri = {
                                                 check(dlnaSessionGeneration == sessionId) {
                                                     "DLNA session cancelled before renderer setup"
@@ -2175,11 +2175,11 @@ private fun SadrPlayer(
                                     renderer?.let {
                                         runCatching {
                                             if (shouldPause) {
-                                                dlnaCommandController.pause(sessionId, { dlnaSessionGeneration }) {
+                                                dlnaCommandController.pause(sessionId, { service.dlnaSessionOwner.currentSessionId() }) {
                                                     DlnaDiscovery.pause(it)
                                                 }
                                             } else {
-                                                dlnaCommandController.resume(sessionId, { dlnaSessionGeneration }) {
+                                                dlnaCommandController.resume(sessionId, { service.dlnaSessionOwner.currentSessionId() }) {
                                                     DlnaDiscovery.play(it)
                                                 }
                                             }
@@ -2199,7 +2199,7 @@ private fun SadrPlayer(
                             onClick = {
                                 val renderer = dlnaSelectedRenderer
                                 // Invalidate callbacks before restoring local audio.
-                                dlnaSessionGeneration++
+                                advanceDlnaSession()
                                 val stoppedSessionId = dlnaSessionGeneration
                                 // Restore local audio immediately; SOAP Stop is best-effort.
                                 dlnaPlaybackActive = false
@@ -2213,7 +2213,7 @@ private fun SadrPlayer(
                                 dlnaStatus = tx("ارسال DLNA متوقف شد")
                                 coroutineScope.launch {
                                     renderer?.let {
-                                        runCatching { dlnaCommandController.stop(stoppedSessionId, { dlnaSessionGeneration }) { DlnaDiscovery.stop(it) } }
+                                        runCatching { dlnaCommandController.stop(stoppedSessionId, { service.dlnaSessionOwner.currentSessionId() }) { DlnaDiscovery.stop(it) } }
                                     }
                                 }
                             },
