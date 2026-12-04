@@ -99,21 +99,19 @@ class BuiltInEqPresetsTest {
     }
 
     @Test
-    fun applyingAnyPresetWithHeadroomKeepsItsLargestPositiveBoostAtOrBelowZeroDb() {
+    fun everyPresetHeadroomCompensatesForEstimatedCascadedResponse() {
         BuiltInEqPresets.all.forEach { preset ->
             val processor = ParametricEqAudioProcessor()
             processor.preampDb = 3f
 
             val appliedPreamp = BuiltInEqPresets.applyWithHeadroom(preset, processor)
-            val maximumBoost = (0 until processor.bandCount)
-                .maxOf { processor.bandSettings(it).gainDb }
-                .coerceAtLeast(0f)
+            val estimatedPeak = processor.estimateMaximumEqBoostDb()
 
             assertEquals("Returned preamp for ${preset.id}", appliedPreamp, processor.preampDb, 0f)
             assertTrue("Headroom for ${preset.id}", appliedPreamp in -18f..0f)
             assertTrue(
-                "EQ boost plus automatic headroom for ${preset.id}",
-                maximumBoost + appliedPreamp <= 0.0001f
+                "Estimated response plus preamp for ${preset.id}",
+                estimatedPeak + appliedPreamp <= 0.0001f || appliedPreamp == -18f
             )
         }
     }
