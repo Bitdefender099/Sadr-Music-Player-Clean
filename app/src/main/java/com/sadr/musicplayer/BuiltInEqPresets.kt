@@ -130,18 +130,17 @@ object BuiltInEqPresets {
     }
 
     /**
-     * Applies a preset and sets conservative automatic headroom for its maximum
-     * positive band gain. Returns the preamp value that the UI should display.
+     * Applies a preset and compensates for the estimated peak of the complete
+     * cascaded EQ response, rather than looking at each band's gain in isolation.
+     * The result is limited to the available -18 dB preamp range.
      */
     fun applyWithHeadroom(
         preset: EqPreset,
         processor: ParametricEqAudioProcessor
     ): Float {
         apply(preset, processor)
-        val maximumBoost = (0 until processor.bandCount)
-            .maxOf { processor.bandSettings(it).gainDb }
-            .coerceAtLeast(0f)
-        val safePreampDb = (-maximumBoost).coerceIn(-18f, 0f)
+        val maximumResponseBoost = processor.estimateMaximumEqBoostDb()
+        val safePreampDb = (-maximumResponseBoost).coerceIn(-18f, 0f)
         processor.updatePreampDb(safePreampDb)
         return safePreampDb
     }
