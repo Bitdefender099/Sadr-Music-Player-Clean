@@ -151,7 +151,7 @@ class DlnaPerTrackPcmHttpServerTest {
             val currentClient = Socket(currentUri.host, currentUri.port).apply { soTimeout = 8_000 }
             currentSocket = currentClient
             currentClient.getOutputStream().write(
-                "GET ${currentUri.rawPath} HTTP/1.1\\r\\nHost: ${currentUri.host}\\r\\nConnection: close\\r\\n\\r\\n"
+                "GET ${currentUri.rawPath} HTTP/1.1\r\nHost: ${currentUri.host}\r\nConnection: close\r\n\r\n"
                     .toByteArray(Charsets.US_ASCII)
             )
             val currentInput = BufferedInputStream(currentClient.getInputStream())
@@ -164,7 +164,7 @@ class DlnaPerTrackPcmHttpServerTest {
             val nextClient = Socket(nextUri.host, nextUri.port).apply { soTimeout = 250 }
             nextSocket = nextClient
             nextClient.getOutputStream().write(
-                "GET ${nextUri.rawPath} HTTP/1.1\\r\\nHost: ${nextUri.host}\\r\\nConnection: close\\r\\n\\r\\n"
+                "GET ${nextUri.rawPath} HTTP/1.1\r\nHost: ${nextUri.host}\r\nConnection: close\r\n\r\n"
                     .toByteArray(Charsets.US_ASCII)
             )
             val nextInput = BufferedInputStream(nextClient.getInputStream())
