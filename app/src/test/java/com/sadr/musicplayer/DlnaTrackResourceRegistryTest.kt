@@ -37,11 +37,11 @@ class DlnaTrackResourceRegistryTest {
         val current = registry.reserve(10L, "audio/wav", "current")
         val next = registry.reserve(11L, "audio/wav", "next")
 
-        assertNotNull(registry.activate(current.path))
+        assertNotNull(registry.activate(current.path, 10L))
         assertTrue(registry.isActive(current.path))
         assertNotNull(registry.resolve(next.path))
 
-        assertEquals(next, registry.activate(next.path))
+        assertEquals(next, registry.activate(next.path, 12L))
         assertFalse(registry.isActive(current.path))
         assertTrue(registry.isActive(next.path))
         assertNull(registry.resolve(current.path))
@@ -53,7 +53,7 @@ class DlnaTrackResourceRegistryTest {
     fun unknownResourceCannotBecomeActive() {
         val registry = DlnaTrackResourceRegistry()
 
-        assertNull(registry.activate("/track/00000000000000000000000000000000"))
+        assertNull(registry.activate("/track/00000000000000000000000000000000", 0L))
         assertFalse(registry.isActive("/track/00000000000000000000000000000000"))
     }
 
@@ -72,14 +72,14 @@ class DlnaTrackResourceRegistryTest {
     fun retireAndClearAreIdempotentAndResetActiveState() {
         val registry = DlnaTrackResourceRegistry()
         val resource = registry.reserve(2L, "audio/wav", "metadata")
-        registry.activate(resource.path)
+        registry.activate(resource.path, 2L)
 
         assertTrue(registry.retire(resource.path))
         assertFalse(registry.retire(resource.path))
         assertFalse(registry.isActive(resource.path))
 
         val another = registry.reserve(3L, "audio/wav", "another")
-        registry.activate(another.path)
+        registry.activate(another.path, 3L)
         registry.clear()
         registry.clear()
 
