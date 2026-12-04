@@ -77,6 +77,62 @@ class DlnaPlaybackCommandControllerTest {
     }
 
     @Test
+    fun actualTransitionGateDropsQueuedWorkWhenTrackChanges() = runBlocking {
+        val controller = DlnaPlaybackCommandController()
+        var session = 21L
+        var transition = 4L
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val events = mutableListOf<String>()
+
+        val first = async {
+            controller.withLock {
+                entered.complete(Unit)
+                release.await()
+            }
+        }
+        entered.await()
+        val staleTransition = async {
+            controller.withTransition(
+                session,
+                4L,
+                { session },
+                { transition }
+            ) {
+                events += "stale-transition"
+            }
+        }
+        yield()
+        transition = 5L
+        release.complete(Unit)
+
+        first.await()
+        assertFalse(staleTransition.await())
+        assertEquals(emptyList<String>(), events)
+    }
+
+    @Test
+    fun actualTransitionGateDropsWorkFromRetiredSession() = runBlocking {
+        val controller = DlnaPlaybackCommandController()
+        var session = 31L
+        var transition = 8L
+        val events = mutableListOf<String>()
+
+        session = 32L
+        assertFalse(
+            controller.withTransition(
+                31L,
+                8L,
+                { session },
+                { transition }
+            ) {
+                events += "stale-session-transition"
+            }
+        )
+        assertEquals(emptyList<String>(), events)
+    }
+
+    @Test
     fun simultaneousCommandsNeverInterleave() = runBlocking {
         val controller = DlnaPlaybackCommandController()
         val events = mutableListOf<String>()
