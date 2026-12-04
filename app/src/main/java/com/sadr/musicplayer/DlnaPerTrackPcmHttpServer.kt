@@ -216,12 +216,12 @@ internal class DlnaPerTrackPcmHttpServer(
                     return
                 }
                 when (val result = tap.takePacketForGeneration(resource.generation, PACKET_POLL_MILLIS)) {
-                    is DlnaGenerationPacketQueue.GenerationPollResult.Packet -> {
+                    is DlnaTrackPcmReadResult.Packet -> {
                         endDeadline = 0L
                         output.write(result.bytes)
                     }
-                    DlnaGenerationPacketQueue.GenerationPollResult.GenerationChanged -> return
-                    DlnaGenerationPacketQueue.GenerationPollResult.TimedOut -> {
+                    DlnaTrackPcmReadResult.GenerationChanged -> return
+                    DlnaTrackPcmReadResult.TimedOut -> {
                         if (tap.isStreamEnded()) {
                             if (endDeadline == 0L) endDeadline = System.nanoTime() + END_GRACE_NANOS
                             if (System.nanoTime() >= endDeadline) return
