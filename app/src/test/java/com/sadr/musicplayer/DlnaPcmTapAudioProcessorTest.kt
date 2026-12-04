@@ -38,11 +38,11 @@ class DlnaPcmTapAudioProcessorTest {
         tap.getOutput()
 
         assertEquals(
-            DlnaGenerationPacketQueue.GenerationPollResult.GenerationChanged,
+            DlnaTrackPcmReadResult.GenerationChanged,
             tap.takePacketForGeneration(oldGeneration, 0)
         )
         val nextTrackPacket = tap.takePacketForGeneration(nextGeneration, 0)
-        assertTrue(nextTrackPacket is DlnaGenerationPacketQueue.GenerationPollResult.Packet)
+        assertTrue(nextTrackPacket is DlnaTrackPcmReadResult.Packet)
     }
 
     @Test

@@ -29,7 +29,8 @@ internal class DlnaTrackResourceRegistry {
         mimeType: String,
         metadata: String
     ): Resource {
-        require(generation >= 0L) { "Track generation cannot be negative" }
+        require(generation >= 0L) { "Initial packet generation cannot be negative" }
+        check(resources.size < MAX_RESOURCES) { "Too many reserved DLNA track resources" }
         require(mimeType.isNotBlank() && mimeType.length <= MAX_MIME_TYPE_LENGTH) {
             "Track MIME type is invalid"
         }
@@ -62,12 +63,17 @@ internal class DlnaTrackResourceRegistry {
      * retired atomically; an already-running handler may retain its own snapshot.
      */
     @Synchronized
-    fun activate(path: String): Resource? {
-        val next = resources[path] ?: return null
+    fun activate(path: String, packetGeneration: Long): Resource? {
+        require(packetGeneration >= 0L) { "Packet generation cannot be negative" }
+        val reserved = resources[path] ?: return null
         val previous = activePath
         if (previous != null && previous != path) resources.remove(previous)
+        // The URL identifies a playlist item. Packet generations can change on
+        // seek, so bind the live queue epoch only when this item becomes active.
+        val active = reserved.copy(generation = packetGeneration)
+        resources[path] = active
         activePath = path
-        return next
+        return active
     }
 
     @Synchronized
@@ -93,5 +99,6 @@ internal class DlnaTrackResourceRegistry {
         const val MAX_MIME_TYPE_LENGTH = 128
         const val MAX_METADATA_LENGTH = 65_536
         const val TRACK_PATH_LENGTH = 39 // "/track/" + 32 hexadecimal UUID characters
+        const val MAX_RESOURCES = 8
     }
 }

@@ -37,15 +37,16 @@ class DlnaTrackResourceRegistryTest {
         val current = registry.reserve(10L, "audio/wav", "current")
         val next = registry.reserve(11L, "audio/wav", "next")
 
-        assertNotNull(registry.activate(current.path))
+        assertNotNull(registry.activate(current.path, 10L))
         assertTrue(registry.isActive(current.path))
         assertNotNull(registry.resolve(next.path))
 
-        assertEquals(next, registry.activate(next.path))
+        val activatedNext = next.copy(generation = 12L)
+        assertEquals(activatedNext, registry.activate(next.path, 12L))
         assertFalse(registry.isActive(current.path))
         assertTrue(registry.isActive(next.path))
         assertNull(registry.resolve(current.path))
-        assertEquals(next, registry.resolve(next.path))
+        assertEquals(activatedNext, registry.resolve(next.path))
         assertEquals(1, registry.size())
     }
 
@@ -53,7 +54,7 @@ class DlnaTrackResourceRegistryTest {
     fun unknownResourceCannotBecomeActive() {
         val registry = DlnaTrackResourceRegistry()
 
-        assertNull(registry.activate("/track/00000000000000000000000000000000"))
+        assertNull(registry.activate("/track/00000000000000000000000000000000", 0L))
         assertFalse(registry.isActive("/track/00000000000000000000000000000000"))
     }
 
@@ -72,20 +73,28 @@ class DlnaTrackResourceRegistryTest {
     fun retireAndClearAreIdempotentAndResetActiveState() {
         val registry = DlnaTrackResourceRegistry()
         val resource = registry.reserve(2L, "audio/wav", "metadata")
-        registry.activate(resource.path)
+        registry.activate(resource.path, 2L)
 
         assertTrue(registry.retire(resource.path))
         assertFalse(registry.retire(resource.path))
         assertFalse(registry.isActive(resource.path))
 
         val another = registry.reserve(3L, "audio/wav", "another")
-        registry.activate(another.path)
+        registry.activate(another.path, 3L)
         registry.clear()
         registry.clear()
 
         assertEquals(0, registry.size())
         assertNull(registry.resolve(another.path))
         assertFalse(registry.isActive(another.path))
+    }
+
+    @Test
+    fun reservationCountIsBounded() {
+        val registry = DlnaTrackResourceRegistry()
+        repeat(8) { registry.reserve(it.toLong(), "audio/wav", "track-$it") }
+        assertEquals(8, registry.size())
+        assertTrue(runCatching { registry.reserve(9L, "audio/wav", "overflow") }.isFailure)
     }
 
     @Test

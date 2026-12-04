@@ -13,7 +13,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * a live WAV response, the remote stream is failed and local playback continues.
  */
 @UnstableApi
-class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor, DlnaPcmStreamSource {
+class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor, DlnaTrackPcmSource {
     data class PcmFormat(val sampleRate: Int, val channelCount: Int)
 
     private val packets = DlnaGenerationPacketQueue(queueCapacity)
@@ -56,15 +56,22 @@ class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor, DlnaP
     }
 
     /** Current queue epoch, captured when a renderer resource is assigned to a track. */
-    fun currentPacketGeneration(): Long = packets.currentGeneration()
+    override fun currentPacketGeneration(): Long = packets.currentGeneration()
 
     /** Reads only PCM belonging to [expectedGeneration], ending promptly at a track boundary. */
-    internal fun takePacketForGeneration(
+    override fun takePacketForGeneration(
         expectedGeneration: Long,
         timeoutMs: Long
-    ): DlnaGenerationPacketQueue.GenerationPollResult {
+    ): DlnaTrackPcmReadResult {
         packets.markConsumerStarted()
-        return packets.pollForGeneration(expectedGeneration, timeoutMs)
+        return when (val result = packets.pollForGeneration(expectedGeneration, timeoutMs)) {
+            is DlnaGenerationPacketQueue.GenerationPollResult.Packet ->
+                DlnaTrackPcmReadResult.Packet(result.bytes)
+            DlnaGenerationPacketQueue.GenerationPollResult.TimedOut ->
+                DlnaTrackPcmReadResult.TimedOut
+            DlnaGenerationPacketQueue.GenerationPollResult.GenerationChanged ->
+                DlnaTrackPcmReadResult.GenerationChanged
+        }
     }
 
     override fun hasOverflowed(): Boolean = overflowed.get()

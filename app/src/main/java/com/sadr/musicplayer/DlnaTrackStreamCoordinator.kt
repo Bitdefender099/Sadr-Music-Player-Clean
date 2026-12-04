@@ -5,9 +5,9 @@ package com.sadr.musicplayer
  * HTTP resources. A prefetched next-track GET may wait here, but it can never
  * consume packets until the previous response releases its lease.
  *
- * Resource activation and queue-generation validation are deliberately one
- * operation from the caller's point of view: the generation stored in the
- * reservation must equal the generation the PCM tap has just entered.
+ * Resource identity is stable across seeks. The current PCM packet generation
+ * is captured at activation, not reservation, because a seek may clear the
+ * packet queue while a renderer is already holding the next track's URL.
  */
 internal class DlnaTrackStreamCoordinator(
     private val registry: DlnaTrackResourceRegistry = DlnaTrackResourceRegistry()
@@ -32,17 +32,20 @@ internal class DlnaTrackStreamCoordinator(
     }
 
     /**
-     * Activates only a reservation bound to the generation now emitted by the
-     * PCM tap. This prevents a stale pre-announced URL from becoming current.
+     * Activates a stable track URL and binds it to the packet generation that
+     * the tap is emitting now. A seek between reservation and activation is safe.
      */
     fun activate(path: String, currentGeneration: Long): Boolean = synchronized(monitor) {
         if (closed) return false
-        val resource = registry.resolve(path) ?: return false
-        if (resource.generation != currentGeneration) return false
-        if (registry.activate(path) == null) return false
+        if (registry.activate(path, currentGeneration) == null) return false
         activePath = path
         monitor.notifyAll()
         true
+    }
+
+    /** Resolves a registered URL for HTTP HEAD/GET routing without granting a PCM lease. */
+    fun resolveForHttp(path: String): DlnaTrackResourceRegistry.Resource? = synchronized(monitor) {
+        if (closed) null else registry.resolve(path)
     }
 
     /**
