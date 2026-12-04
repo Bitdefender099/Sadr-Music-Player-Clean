@@ -626,7 +626,7 @@ private fun SadrPlayer(
                                 // may issue SOAP commands or publish the active resource.
                                 if (transitionId != dlnaTrackTransitionGeneration ||
                                     sessionId != dlnaSessionGeneration
-                                ) return@launch
+                                ) return@withLock
 
                                 val resource = withContext(Dispatchers.IO) {
                                     server.reserveTrack(
@@ -636,7 +636,7 @@ private fun SadrPlayer(
                                 }
                                 if (transitionId != dlnaTrackTransitionGeneration ||
                                     sessionId != dlnaSessionGeneration
-                                ) return@launch
+                                ) return@withLock
                                 check(server.activateTrack(resource.path)) {
                                     "Could not activate next DLNA track"
                                 }
@@ -650,11 +650,11 @@ private fun SadrPlayer(
                                 )
                                 if (transitionId != dlnaTrackTransitionGeneration ||
                                     sessionId != dlnaSessionGeneration
-                                ) return@launch
+                                ) return@withLock
                                 DlnaDiscovery.setAvTransportUri(renderer, mediaUrl, metadata)
                                 if (transitionId != dlnaTrackTransitionGeneration ||
                                     sessionId != dlnaSessionGeneration
-                                ) return@launch
+                                ) return@withLock
                                 DlnaDiscovery.play(renderer)
                                 if (transitionId == dlnaTrackTransitionGeneration &&
                                     sessionId == dlnaSessionGeneration
@@ -685,6 +685,7 @@ private fun SadrPlayer(
                         }
                     }
                 }
+            }
             }
 
             override fun onPlayerError(error: PlaybackException) {
