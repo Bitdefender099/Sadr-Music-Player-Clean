@@ -179,6 +179,7 @@ internal class DlnaPerTrackPcmHttpServer(
             writeError(client, 410, "Track Resource Not Active")
             return
         }
+        var completedNormally = false
         try {
             firstGetSeen = true
             if (!coordinator.isCurrent(lease)) return
