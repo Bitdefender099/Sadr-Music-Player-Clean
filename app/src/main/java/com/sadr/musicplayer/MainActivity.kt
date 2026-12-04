@@ -470,7 +470,7 @@ private fun SadrPlayer(
         onDispose {
             // Retire this screen's session first. A newer screen/session gets a
             // different token, so this best-effort SOAP Stop cannot stop its playback.
-            val cleanupSessionId = service.dlnaSessionOwner.advanceSession()
+            val cleanupSessionId = advanceDlnaSession()
             val shouldStopRemote = latestDlnaPlaybackActive.value ||
                 latestDlnaStreaming.value ||
                 latestDlnaServer.value != null ||
