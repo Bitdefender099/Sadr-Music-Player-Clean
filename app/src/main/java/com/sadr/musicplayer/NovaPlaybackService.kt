@@ -27,10 +27,13 @@ class NovaPlaybackService : MediaSessionService() {
 
     private lateinit var player: ExoPlayer
     private lateinit var mediaSession: MediaSession
+    lateinit var dlnaSessionOwner: DlnaSessionOwner
+        private set
 
     override fun onCreate() {
         super.onCreate()
         dsp = ParametricEqAudioProcessor()
+        dlnaSessionOwner = DlnaSessionOwner()
         dlnaPcmTap = DlnaPcmTapAudioProcessor()
         val renderersFactory = object : DefaultRenderersFactory(this) {
             override fun buildAudioSink(
@@ -68,6 +71,7 @@ class NovaPlaybackService : MediaSessionService() {
         if (_serviceState.value === this) _serviceState.value = null
         // Release each owned resource independently so one cleanup failure cannot
         // leak the player/session or prevent the Android service from shutting down.
+        runCatching { dlnaSessionOwner.close() }
         runCatching { dlnaPcmTap.streamingEnabled = false }
         runCatching { dlnaPcmTap.close() }
         runCatching { mediaSession.release() }
