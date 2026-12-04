@@ -5,6 +5,7 @@ import java.io.ByteArrayOutputStream
 import java.net.InetAddress
 import java.net.Socket
 import java.net.URI
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
@@ -71,7 +72,12 @@ class DlnaPerTrackPcmHttpServerTest {
     fun getStreamsWavHeaderAndGenerationPinnedPcmOverSocket() {
         val packet = byteArrayOf(0x11, 0x22, 0x33, 0x44)
         val tap = FakeTap(9L, listOf(packet))
-        val server = DlnaPerTrackPcmHttpServer(tap = tap, bindAddress = InetAddress.getLoopbackAddress())
+        val streamCompleted = CountDownLatch(1)
+        val server = DlnaPerTrackPcmHttpServer(
+            tap = tap,
+            onStreamCompleted = { streamCompleted.countDown() },
+            bindAddress = InetAddress.getLoopbackAddress()
+        )
         try {
             server.start()
             val resource = server.reserveTrack(9L, "current track")
@@ -89,6 +95,10 @@ class DlnaPerTrackPcmHttpServerTest {
                 assertTrue(responseText.contains("Content-Type: audio/wav"))
                 assertTrue(responseText.contains("RIFF"))
                 assertTrue(response.takeLast(packet.size).toByteArray().contentEquals(packet))
+                assertTrue(
+                    "Completion must be reported only after the final PCM response drains",
+                    streamCompleted.await(1, TimeUnit.SECONDS)
+                )
             }
         } finally {
             server.close()
