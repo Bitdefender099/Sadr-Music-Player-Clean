@@ -45,7 +45,7 @@ class DlnaTrackResourceRegistryTest {
         assertFalse(registry.isActive(current.path))
         assertTrue(registry.isActive(next.path))
         assertNull(registry.resolve(current.path))
-        assertEquals(next, registry.resolve(next.path))
+        assertEquals(next.copy(generation = 12L), registry.resolve(next.path))
         assertEquals(1, registry.size())
     }
 
@@ -86,6 +86,14 @@ class DlnaTrackResourceRegistryTest {
         assertEquals(0, registry.size())
         assertNull(registry.resolve(another.path))
         assertFalse(registry.isActive(another.path))
+    }
+
+    @Test
+    fun reservationCountIsBounded() {
+        val registry = DlnaTrackResourceRegistry()
+        repeat(8) { registry.reserve(it.toLong(), "audio/wav", "track-$it") }
+        assertEquals(8, registry.size())
+        assertTrue(runCatching { registry.reserve(9L, "audio/wav", "overflow") }.isFailure)
     }
 
     @Test

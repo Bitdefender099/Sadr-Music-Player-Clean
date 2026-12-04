@@ -183,7 +183,7 @@ internal class DlnaPerTrackPcmHttpServer(
                     failSession()
                     return
                 }
-                when (val result = tap.takePacketForGeneration(resource.generation, PACKET_POLL_MILLIS)) {
+                when (val result = tap.takePacketForGeneration(lease.resource.generation, PACKET_POLL_MILLIS)) {
                     is DlnaTrackPcmReadResult.Packet -> firstPacket = result.bytes
                     DlnaTrackPcmReadResult.GenerationChanged -> return
                     DlnaTrackPcmReadResult.TimedOut -> Unit
@@ -218,7 +218,7 @@ internal class DlnaPerTrackPcmHttpServer(
                     failSession()
                     return
                 }
-                when (val result = tap.takePacketForGeneration(resource.generation, PACKET_POLL_MILLIS)) {
+                when (val result = tap.takePacketForGeneration(lease.resource.generation, PACKET_POLL_MILLIS)) {
                     is DlnaTrackPcmReadResult.Packet -> {
                         endDeadline = 0L
                         output.write(result.bytes)
@@ -244,13 +244,17 @@ internal class DlnaPerTrackPcmHttpServer(
 
     private fun failSession() {
         if (running.compareAndSet(true, false)) {
-            // A client callback must never prevent transport cleanup.
-            runCatching { onStreamFailed() }
-            // Wake any prefetched GET blocked in acquire(); closing its socket
-            // alone does not signal the coordinator's monitor.
+            // Wake parked prefetch requests and stop all client workers before
+            // invoking application code. A throwing/re-entrant callback cannot
+            // leak sockets or leave daemon workers alive.
             coordinator.close()
             runCatching { listener?.close() }
+            listener = null
             clients.forEach { runCatching { it.close() } }
+            clients.clear()
+            workers.shutdownNow()
+            baseUrl = ""
+            runCatching { onStreamFailed() }
         }
     }
 

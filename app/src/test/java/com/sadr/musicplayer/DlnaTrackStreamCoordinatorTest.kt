@@ -34,13 +34,14 @@ class DlnaTrackStreamCoordinatorTest {
     }
 
     @Test
-    fun reservationCannotActivateForWrongPcmGeneration() {
+    fun reservationBindsToCurrentPcmGenerationAtActivationAfterSeek() {
         val coordinator = DlnaTrackStreamCoordinator()
+        // The URL is reserved before a seek. The queue epoch changes from 12 to 13.
         val resource = coordinator.reserve(12L, "audio/wav", "metadata")
-        assertFalse(coordinator.activate(resource.path, 11L))
-        assertNull(coordinator.acquire(resource.path, 10L))
-        assertTrue(coordinator.activate(resource.path, 12L))
-        assertNotNull(coordinator.acquire(resource.path, 10L))
+        assertTrue(coordinator.activate(resource.path, 13L))
+        val lease = coordinator.acquire(resource.path, 10L)!!
+        assertEquals(13L, lease.resource.generation)
+        assertTrue(coordinator.isCurrent(lease))
         coordinator.close()
     }
 
