@@ -147,10 +147,12 @@ class DlnaPerTrackPcmHttpServerTest {
 
             tap.advanceGeneration()
             assertTrue(server.activateTrack(next.path))
-            tap.offerPacket(nextPacket)
 
             currentClient.soTimeout = 3_000
             assertTrue("Previous track response must close at generation handoff", currentInput.readBytes().isEmpty())
+            // Do not enqueue next-generation PCM until the old lease has exited.
+            // This keeps the fake source's queue semantics aligned with the real generation-fenced tap.
+            tap.offerPacket(nextPacket)
 
             val nextUri = URI(server.mediaUrl(next))
             Socket(nextUri.host, nextUri.port).use { nextClient ->
