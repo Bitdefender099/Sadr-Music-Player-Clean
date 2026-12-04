@@ -1671,14 +1671,13 @@ private fun SadrPlayer(
                                     dlnaSelectedRenderer?.let { renderer ->
                                         val sessionId = dlnaSessionGeneration
                                         coroutineScope.launch {
-                                            dlnaCommandController.withLock {
-                                                if (dlnaSessionGeneration == sessionId && dlnaPlaybackActive) {
-                                                    runCatching { DlnaDiscovery.pause(renderer) }
-                                                        .onFailure {
-                                                            if (dlnaSessionGeneration == sessionId) {
-                                                                dlnaStatus = tx("مکث گیرنده ناموفق بود: ${it.message}")
-                                                            }
-                                                        }
+                                            runCatching {
+                                                dlnaCommandController.pause(sessionId, { dlnaSessionGeneration }) {
+                                                    if (dlnaPlaybackActive) DlnaDiscovery.pause(renderer)
+                                                }
+                                            }.onFailure {
+                                                if (dlnaSessionGeneration == sessionId) {
+                                                    dlnaStatus = tx("مکث گیرنده ناموفق بود: ${it.message}")
                                                 }
                                             }
                                         }
@@ -1691,14 +1690,13 @@ private fun SadrPlayer(
                                     dlnaSelectedRenderer?.let { renderer ->
                                         val sessionId = dlnaSessionGeneration
                                         coroutineScope.launch {
-                                            dlnaCommandController.withLock {
-                                                if (dlnaSessionGeneration == sessionId && dlnaPlaybackActive) {
-                                                    runCatching { DlnaDiscovery.play(renderer) }
-                                                        .onFailure {
-                                                            if (dlnaSessionGeneration == sessionId) {
-                                                                dlnaStatus = tx("ادامهٔ پخش گیرنده ناموفق بود: ${it.message}")
-                                                            }
-                                                        }
+                                            runCatching {
+                                                dlnaCommandController.resume(sessionId, { dlnaSessionGeneration }) {
+                                                    if (dlnaPlaybackActive) DlnaDiscovery.play(renderer)
+                                                }
+                                            }.onFailure {
+                                                if (dlnaSessionGeneration == sessionId) {
+                                                    dlnaStatus = tx("ادامهٔ پخش گیرنده ناموفق بود: ${it.message}")
                                                 }
                                             }
                                         }
