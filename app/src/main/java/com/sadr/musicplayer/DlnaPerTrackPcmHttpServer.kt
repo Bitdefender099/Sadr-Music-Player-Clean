@@ -30,6 +30,7 @@ import kotlin.concurrent.thread
 internal class DlnaPerTrackPcmHttpServer(
     private val tap: DlnaTrackPcmSource,
     private val onStreamFailed: () -> Unit = {},
+    private val onStreamCompleted: () -> Unit = {},
     private val bindAddress: InetAddress? = null
 ) : AutoCloseable {
     private val running = AtomicBoolean(false)
@@ -178,6 +179,7 @@ internal class DlnaPerTrackPcmHttpServer(
             writeError(client, 410, "Track Resource Not Active")
             return
         }
+        var completedNormally = false
         try {
             firstGetSeen = true
             if (!coordinator.isCurrent(lease)) return
@@ -234,7 +236,10 @@ internal class DlnaPerTrackPcmHttpServer(
                     DlnaTrackPcmReadResult.TimedOut -> {
                         if (tap.isStreamEnded()) {
                             if (endDeadline == 0L) endDeadline = System.nanoTime() + END_GRACE_NANOS
-                            if (System.nanoTime() >= endDeadline) return
+                            if (System.nanoTime() >= endDeadline) {
+                                completedNormally = true
+                                break
+                            }
                         } else {
                             endDeadline = 0L
                         }
@@ -244,6 +249,7 @@ internal class DlnaPerTrackPcmHttpServer(
         } finally {
             coordinator.release(lease)
         }
+        if (completedNormally) runCatching { onStreamCompleted() }
     }
 
     private fun coordinatorResource(path: String): DlnaTrackResourceRegistry.Resource? =
