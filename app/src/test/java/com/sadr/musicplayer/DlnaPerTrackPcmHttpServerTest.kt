@@ -173,9 +173,10 @@ class DlnaPerTrackPcmHttpServerTest {
             val prematureRead = runCatching { nextInput.read() }
             assertTrue("Prefetched GET must remain parked until its track is activated", prematureRead.isFailure)
 
+            // Queue generation changes before the first packet of the new track is emitted.
             tap.advanceGeneration()
-            tap.offerPacket(nextPacket)
             assertTrue(server.activateTrack(next.path))
+            tap.offerPacket(nextPacket)
 
             currentClient.soTimeout = 3_000
             assertTrue("Previous track response must close at generation handoff", currentInput.readBytes().isEmpty())
