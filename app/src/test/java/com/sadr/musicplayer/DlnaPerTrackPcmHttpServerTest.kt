@@ -126,4 +126,20 @@ class DlnaPerTrackPcmHttpServerTest {
             server.close()
         }
     }
+    @Test
+    fun closedServerInstanceCannotBeRestartedWithShutdownWorkers() {
+        val server = DlnaPerTrackPcmHttpServer(
+            tap = FakeTap(1L, emptyList()),
+            bindAddress = InetAddress.getLoopbackAddress()
+        )
+        server.start()
+        server.close()
+
+        val restart = runCatching { server.start() }
+        assertFalse(
+            "A closed server must reject restart instead of silently accepting without workers",
+            restart.isSuccess
+        )
+    }
+
 }
