@@ -41,11 +41,12 @@ class DlnaTrackResourceRegistryTest {
         assertTrue(registry.isActive(current.path))
         assertNotNull(registry.resolve(next.path))
 
-        assertEquals(next, registry.activate(next.path, 12L))
+        val activatedNext = next.copy(generation = 12L)
+        assertEquals(activatedNext, registry.activate(next.path, 12L))
         assertFalse(registry.isActive(current.path))
         assertTrue(registry.isActive(next.path))
         assertNull(registry.resolve(current.path))
-        assertEquals(next.copy(generation = 12L), registry.resolve(next.path))
+        assertEquals(activatedNext, registry.resolve(next.path))
         assertEquals(1, registry.size())
     }
 
