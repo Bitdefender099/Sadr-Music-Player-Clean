@@ -1513,14 +1513,58 @@ private fun SadrPlayer(
                         isSeeking = true
                     },
                     onValueChangeFinished = {
-                        // Prevent pre-seek PCM still waiting in the DLNA queue from
-                        // being played after the decoder jumps to the new position.
-                        if (dlnaStreaming || dlnaPlaybackActive) {
-                            dlnaPcmTap.discardQueuedPackets()
-                        }
-                        player.seekTo(seekPreview.toLong())
-                        positionMs = seekPreview.toLong()
+                        val targetPosition = seekPreview.toLong()
+                        player.seekTo(targetPosition)
+                        positionMs = targetPosition
                         isSeeking = false
+                        if (dlnaStreaming || dlnaPlaybackActive) {
+                            // A seek invalidates the current HTTP response. Rebind the
+                            // same track URL to the new PCM generation and make the
+                            // renderer reopen it, rather than leaving it on a dead GET.
+                            dlnaPcmTap.discardQueuedPackets()
+                            val server = dlnaHttpServer
+                            val resource = dlnaCurrentTrackResource
+                            val renderer = dlnaSelectedRenderer
+                            val track = songs.getOrNull(selectedIndex)
+                            val sessionId = dlnaSessionGeneration
+                            if (server != null && resource != null && renderer != null && track != null) {
+                                coroutineScope.launch {
+                                    runCatching {
+                                        check(server.activateTrack(resource.path)) {
+                                            "Could not reactivate DLNA track after seek"
+                                        }
+                                        val mediaUrl = server.mediaUrl(resource)
+                                        val metadata = buildDlnaDidlMetadata(
+                                            mediaUrl = mediaUrl,
+                                            mimeType = "audio/wav",
+                                            title = track.title?.takeIf(String::isNotBlank) ?: track.name,
+                                            artist = track.artist,
+                                            album = track.album
+                                        )
+                                        check(dlnaSessionGeneration == sessionId) { "DLNA session cancelled" }
+                                        DlnaDiscovery.setAvTransportUri(renderer, mediaUrl, metadata)
+                                        DlnaDiscovery.play(renderer)
+                                        dlnaStatus = tx("جست‌وجوی زمانی روی گیرنده اعمال شد")
+                                    }.onFailure { failure ->
+                                        if (dlnaSessionGeneration == sessionId) {
+                                            dlnaSessionGeneration++
+                                            dlnaPlaybackActive = false
+                                            dlnaStreaming = false
+                                            dlnaPcmTap.streamingEnabled = false
+                                            dlnaPcmTap.clearStream()
+                                            dlnaHttpServer?.close()
+                                            dlnaHttpServer = null
+                                            dlnaCurrentTrackResource = null
+                                            dlnaCurrentTrackIndex = -1
+                                            player.volume = volumeBeforeDlna
+                                            dlnaMuteApplied.set(false)
+                                            dlnaStatus = tx("جست‌وجوی گیرنده ناموفق بود: ${failure.message}")
+                                            runCatching { DlnaDiscovery.stop(renderer) }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     },
                     valueRange = 0f..sliderMax,
                     enabled = isReady && durationMs > 0L,
