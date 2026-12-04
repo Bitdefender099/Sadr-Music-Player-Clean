@@ -1,6 +1,8 @@
 package com.sadr.musicplayer
 
 import androidx.media3.common.util.UnstableApi
+import java.io.BufferedInputStream
+import java.io.ByteArrayOutputStream
 import java.net.InetAddress
 import java.net.Socket
 import java.net.URI
@@ -29,6 +31,7 @@ class DlnaPerTrackPcmHttpServerTest {
         override fun isStreamEnded(): Boolean = true
         override fun currentPacketGeneration(): Long = generation.get()
         fun advanceGeneration() { generation.incrementAndGet() }
+        fun offerPacket(packet: ByteArray) { queued.offer(DlnaTrackPcmReadResult.Packet(packet)) }
 
         override fun takePacketForGeneration(
             expectedGeneration: Long,
@@ -126,6 +129,80 @@ class DlnaPerTrackPcmHttpServerTest {
             server.close()
         }
     }
+
+    @Test
+    fun prefetchedNextGetWaitsForCurrentTrackHandoffAndThenReceivesNewGeneration() {
+        val currentPacket = byteArrayOf(0x11, 0x12, 0x13, 0x14)
+        val nextPacket = byteArrayOf(0x21, 0x22, 0x23, 0x24)
+        val tap = FakeTap(30L, listOf(currentPacket))
+        val server = DlnaPerTrackPcmHttpServer(
+            tap = tap,
+            bindAddress = InetAddress.getLoopbackAddress()
+        )
+        var currentSocket: Socket? = null
+        var nextSocket: Socket? = null
+        try {
+            server.start()
+            val current = server.reserveTrack(30L, "current")
+            val next = server.reserveTrack(31L, "next")
+            assertTrue(server.activateTrack(current.path))
+
+            val currentUri = URI(server.mediaUrl(current))
+            currentSocket = Socket(currentUri.host, currentUri.port).apply { soTimeout = 8_000 }
+            currentSocket.getOutputStream().write(
+                "GET ${currentUri.rawPath} HTTP/1.1\\r\\nHost: ${currentUri.host}\\r\\nConnection: close\\r\\n\\r\\n"
+                    .toByteArray(Charsets.US_ASCII)
+            )
+            val currentInput = BufferedInputStream(currentSocket.getInputStream())
+            val currentHeaders = readHttpHeaders(currentInput)
+            assertTrue(String(currentHeaders, Charsets.US_ASCII).startsWith("HTTP/1.1 200 OK"))
+            val currentBody = currentInput.readNBytes(48)
+            assertTrue(currentBody.copyOfRange(44, 48).contentEquals(currentPacket))
+
+            val nextUri = URI(server.mediaUrl(next))
+            nextSocket = Socket(nextUri.host, nextUri.port).apply { soTimeout = 250 }
+            nextSocket.getOutputStream().write(
+                "GET ${nextUri.rawPath} HTTP/1.1\\r\\nHost: ${nextUri.host}\\r\\nConnection: close\\r\\n\\r\\n"
+                    .toByteArray(Charsets.US_ASCII)
+            )
+            val nextInput = BufferedInputStream(nextSocket.getInputStream())
+            val prematureRead = runCatching { nextInput.read() }
+            assertTrue("Prefetched GET must remain parked until its track is activated", prematureRead.isFailure)
+
+            tap.advanceGeneration()
+            tap.offerPacket(nextPacket)
+            assertTrue(server.activateTrack(next.path))
+
+            currentSocket.soTimeout = 3_000
+            assertTrue("Previous track response must close at generation handoff", currentInput.readBytes().isEmpty())
+
+            nextSocket.soTimeout = 8_000
+            val nextHeaders = readHttpHeaders(nextInput)
+            assertTrue(String(nextHeaders, Charsets.US_ASCII).startsWith("HTTP/1.1 200 OK"))
+            val nextBody = nextInput.readNBytes(48)
+            assertTrue(String(nextBody, 0, 4, Charsets.US_ASCII) == "RIFF")
+            assertTrue(nextBody.copyOfRange(44, 48).contentEquals(nextPacket))
+        } finally {
+            runCatching { currentSocket?.close() }
+            runCatching { nextSocket?.close() }
+            server.close()
+        }
+    }
+
+    private fun readHttpHeaders(input: BufferedInputStream): ByteArray {
+        val output = ByteArrayOutputStream()
+        var matched = 0
+        val terminator = byteArrayOf(13, 10, 13, 10)
+        while (matched < terminator.size) {
+            val value = input.read()
+            if (value < 0) break
+            output.write(value)
+            matched = if (value.toByte() == terminator[matched]) matched + 1
+            else if (value.toByte() == terminator[0]) 1 else 0
+        }
+        return output.toByteArray()
+    }
+
     @Test
     fun closedServerInstanceCannotBeRestartedWithShutdownWorkers() {
         val server = DlnaPerTrackPcmHttpServer(
