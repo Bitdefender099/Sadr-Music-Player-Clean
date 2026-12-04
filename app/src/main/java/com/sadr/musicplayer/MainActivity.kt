@@ -2382,10 +2382,7 @@ private fun SadrPlayer(
                         text = { Text(if (uiLanguage == "fa") "پیشنهاد: ${candidate.title}\n\n${candidate.description}\n\nاین پیشنهاد فقط اکولایزر را تغییر می‌دهد و Preamp را برای ایجاد فضای امن تنظیم می‌کند. مسیر خروجی، بلوتوث و DLNA دست‌نخورده می‌مانند. این تنظیم، اندازه‌گیری اختصاصی هدفون نیست." else tx("پیشنهاد Smart Tune") + ": ${presetTitle(candidate.id, candidate.title)}\n\n${tx(candidate.description)}\n\n" + when (uiLanguage) { "ru" -> "Меняется только эквалайзер и предусиление для запаса по уровню. Маршрутизация, Bluetooth и DLNA не меняются. Это не измерение наушников."; "ar" -> "يتم تغيير المعادل ومستوى Preamp فقط لإنشاء هامش صوتي. لا يتغير مسار الإخراج أو Bluetooth أو DLNA. هذا ليس قياسًا للسماعات."; else -> "This changes only the EQ and adjusts the preamp to create headroom. Output routing, Bluetooth and DLNA remain unchanged. This is not a headphone measurement." }) },
                         confirmButton = {
                             TextButton(onClick = {
-                                BuiltInEqPresets.apply(candidate, dsp)
-                                val maxBoost = (0 until dsp.bandCount).maxOf { dsp.bandSettings(it).gainDb }.coerceAtLeast(0f)
-                                preampDb = (-maxBoost).coerceIn(-18f, 0f)
-                                dsp.updatePreampDb(preampDb)
+                                preampDb = BuiltInEqPresets.applyWithHeadroom(candidate, dsp)
                                 selectedEqBand = 0
                                 eqSettings = dsp.bandSettings(0)
                                 selectedEqPreset = candidate.id
@@ -2435,10 +2432,7 @@ private fun SadrPlayer(
                                         DropdownMenuItem(
                                             text = { Column { Text(presetTitle(preset.id, preset.title), fontWeight = FontWeight.SemiBold); Text(tx(preset.description), fontSize = 10.sp, color = Color(0xFF9BA4BA)) } },
                                             onClick = {
-                                                BuiltInEqPresets.apply(preset, dsp)
-                                                val maxBoost = (0 until dsp.bandCount).maxOf { dsp.bandSettings(it).gainDb }.coerceAtLeast(0f)
-                                                preampDb = (-maxBoost).coerceIn(-18f, 0f)
-                                                dsp.updatePreampDb(preampDb)
+                                                preampDb = BuiltInEqPresets.applyWithHeadroom(preset, dsp)
                                                 selectedEqPreset = preset.id
                                                 eqSettings = dsp.bandSettings(selectedEqBand)
                                                 presetMenuExpanded = false
