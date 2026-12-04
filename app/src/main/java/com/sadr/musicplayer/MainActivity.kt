@@ -714,7 +714,7 @@ private fun SadrPlayer(
                     dlnaStatus = tx("خطای پخش باعث توقف ارسال DLNA شد؛ صدای گوشی بازیابی شد")
                     dlnaSelectedRenderer?.let { renderer ->
                         coroutineScope.launch {
-                            runCatching { runDlnaCommand(stoppedSessionId) { DlnaDiscovery.stop(renderer) } }
+                            runCatching { dlnaCommandController.stop(stoppedSessionId, { dlnaSessionGeneration }) { DlnaDiscovery.stop(renderer) } }
                         }
                     }
                 }
@@ -755,7 +755,7 @@ private fun SadrPlayer(
                 dlnaStatus = tx("سرعت دریافت گیرنده کافی نبود؛ پخش محلی بازیابی شد")
                 if (renderer != null) {
                     coroutineScope.launch {
-                        runCatching { runDlnaCommand(stoppedSessionId) { DlnaDiscovery.stop(renderer) } }
+                        runCatching { dlnaCommandController.stop(stoppedSessionId, { dlnaSessionGeneration }) { DlnaDiscovery.stop(renderer) } }
                     }
                 }
                 break
@@ -787,7 +787,7 @@ private fun SadrPlayer(
                         dlnaSelectedRenderer?.let { renderer ->
                             coroutineScope.launch {
                                 runCatching {
-                                    runDlnaCommand(sessionId) {
+                                    dlnaCommandController.resume(sessionId, { dlnaSessionGeneration }) {
                                         if (dlnaPlaybackActive) DlnaDiscovery.play(renderer)
                                     }
                                 }.onFailure { dlnaStatus = tx("ادامهٔ خودکار DLNA ناموفق بود: ${it.message}") }
@@ -1769,7 +1769,7 @@ private fun SadrPlayer(
                                 dlnaStreaming = false
                                 dlnaSelectedRenderer?.let { renderer ->
                                     coroutineScope.launch {
-                                        runCatching { runDlnaCommand(stoppedSessionId) { DlnaDiscovery.stop(renderer) } }
+                                        runCatching { dlnaCommandController.stop(stoppedSessionId, { dlnaSessionGeneration }) { DlnaDiscovery.stop(renderer) } }
                                     }
                                 }
                                 dlnaPlaybackActive = false
@@ -2162,9 +2162,14 @@ private fun SadrPlayer(
                                 coroutineScope.launch {
                                     renderer?.let {
                                         runCatching {
-                                            runDlnaCommand(sessionId) {
-                                                if (shouldPause) DlnaDiscovery.pause(it)
-                                                else DlnaDiscovery.play(it)
+                                            if (shouldPause) {
+                                                dlnaCommandController.pause(sessionId, { dlnaSessionGeneration }) {
+                                                    DlnaDiscovery.pause(it)
+                                                }
+                                            } else {
+                                                dlnaCommandController.resume(sessionId, { dlnaSessionGeneration }) {
+                                                    DlnaDiscovery.play(it)
+                                                }
                                             }
                                         }.onFailure { error ->
                                             if (dlnaSessionGeneration == sessionId) {
@@ -2196,7 +2201,7 @@ private fun SadrPlayer(
                                 dlnaStatus = tx("ارسال DLNA متوقف شد")
                                 coroutineScope.launch {
                                     renderer?.let {
-                                        runCatching { runDlnaCommand(stoppedSessionId) { DlnaDiscovery.stop(it) } }
+                                        runCatching { dlnaCommandController.stop(stoppedSessionId, { dlnaSessionGeneration }) { DlnaDiscovery.stop(it) } }
                                     }
                                 }
                             },
