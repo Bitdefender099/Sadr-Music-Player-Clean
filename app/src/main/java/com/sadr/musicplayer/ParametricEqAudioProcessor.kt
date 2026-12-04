@@ -173,6 +173,25 @@ class ParametricEqAudioProcessor : AudioProcessor {
         rebuildCoefficients()
     }
 
+    /** Replace a complete validated EQ curve with one coefficient rebuild. */
+    @Synchronized
+    fun setBands(bands: List<EqBandSettings>) {
+        require(bands.size == settings.size) { "Expected ${settings.size} EQ bands" }
+        require(bands.all { band ->
+            band.frequencyHz.isFinite() && band.gainDb.isFinite() && band.q.isFinite()
+        }) { "EQ band values must be finite" }
+        val nyquistLimit = if (sampleRate > 0) sampleRate * 0.49f else 20000f
+        settings = Array(bands.size) { index ->
+            val band = bands[index]
+            EqBandSettings(
+                frequencyHz = band.frequencyHz.coerceIn(20f, nyquistLimit.coerceAtLeast(20f)),
+                gainDb = band.gainDb.coerceIn(-12f, 12f),
+                q = band.q.coerceIn(0.1f, 10f)
+            )
+        }
+        rebuildCoefficients()
+    }
+
     @Synchronized
     fun setBand(index: Int, frequencyHz: Float, gainDb: Float, q: Float) {
         require(index in settings.indices)
