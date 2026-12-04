@@ -424,13 +424,13 @@ private fun SadrPlayer(
     var selectedEqBand by remember { mutableIntStateOf(0) }
     var eqSettings by remember { mutableStateOf(dsp.bandSettings(0)) }
     var eqEnabled by remember { mutableStateOf(dspPreferences.getBoolean("eq_enabled", true)) }
-    var preampDb by remember { mutableFloatStateOf(dspPreferences.getFloat("preamp_db", 0f)) }
+    var preampDb by remember { mutableFloatStateOf(dspPreferences.getFloat("preamp_db", 0f).let { if (it.isFinite()) it.coerceIn(-18f, 6f) else 0f }) }
     var compressorEnabled by remember { mutableStateOf(dspPreferences.getBoolean("compressor_enabled", false)) }
-    var compressorThresholdDb by remember { mutableFloatStateOf(dspPreferences.getFloat("compressor_threshold_db", -18f)) }
-    var compressorRatio by remember { mutableFloatStateOf(dspPreferences.getFloat("compressor_ratio", 2f)) }
+    var compressorThresholdDb by remember { mutableFloatStateOf(dspPreferences.getFloat("compressor_threshold_db", -18f).let { if (it.isFinite()) it.coerceIn(-36f, 0f) else -18f }) }
+    var compressorRatio by remember { mutableFloatStateOf(dspPreferences.getFloat("compressor_ratio", 2f).let { if (it.isFinite()) it.coerceIn(1f, 10f) else 2f }) }
     var limiterEnabled by remember { mutableStateOf(dspPreferences.getBoolean("limiter_enabled", true)) }
-    var limiterCeilingDb by remember { mutableFloatStateOf(dspPreferences.getFloat("limiter_ceiling_db", -1f)) }
-    var selectedEqPreset by remember { mutableStateOf(dspPreferences.getString("selected_preset", "flat") ?: "flat") }
+    var limiterCeilingDb by remember { mutableFloatStateOf(dspPreferences.getFloat("limiter_ceiling_db", -1f).let { if (it.isFinite()) it.coerceIn(-6f, 0f) else -1f }) }
+    var selectedEqPreset by remember { mutableStateOf(dspPreferences.getString("selected_preset", "flat")?.takeIf { it == "custom" || BuiltInEqPresets.find(it) != null } ?: "flat") }
     var presetMenuExpanded by remember { mutableStateOf(false) }
     var smartMenuExpanded by remember { mutableStateOf(false) }
     var pendingSmartPreset by remember { mutableStateOf<EqPreset?>(null) }
