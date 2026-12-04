@@ -148,24 +148,26 @@ class DlnaPerTrackPcmHttpServerTest {
             assertTrue(server.activateTrack(current.path))
 
             val currentUri = URI(server.mediaUrl(current))
-            currentSocket = Socket(currentUri.host, currentUri.port).apply { soTimeout = 8_000 }
-            currentSocket.getOutputStream().write(
+            val currentClient = Socket(currentUri.host, currentUri.port).apply { soTimeout = 8_000 }
+            currentSocket = currentClient
+            currentClient.getOutputStream().write(
                 "GET ${currentUri.rawPath} HTTP/1.1\\r\\nHost: ${currentUri.host}\\r\\nConnection: close\\r\\n\\r\\n"
                     .toByteArray(Charsets.US_ASCII)
             )
-            val currentInput = BufferedInputStream(currentSocket.getInputStream())
+            val currentInput = BufferedInputStream(currentClient.getInputStream())
             val currentHeaders = readHttpHeaders(currentInput)
             assertTrue(String(currentHeaders, Charsets.US_ASCII).startsWith("HTTP/1.1 200 OK"))
             val currentBody = currentInput.readNBytes(48)
             assertTrue(currentBody.copyOfRange(44, 48).contentEquals(currentPacket))
 
             val nextUri = URI(server.mediaUrl(next))
-            nextSocket = Socket(nextUri.host, nextUri.port).apply { soTimeout = 250 }
-            nextSocket.getOutputStream().write(
+            val nextClient = Socket(nextUri.host, nextUri.port).apply { soTimeout = 250 }
+            nextSocket = nextClient
+            nextClient.getOutputStream().write(
                 "GET ${nextUri.rawPath} HTTP/1.1\\r\\nHost: ${nextUri.host}\\r\\nConnection: close\\r\\n\\r\\n"
                     .toByteArray(Charsets.US_ASCII)
             )
-            val nextInput = BufferedInputStream(nextSocket.getInputStream())
+            val nextInput = BufferedInputStream(nextClient.getInputStream())
             val prematureRead = runCatching { nextInput.read() }
             assertTrue("Prefetched GET must remain parked until its track is activated", prematureRead.isFailure)
 
@@ -173,10 +175,10 @@ class DlnaPerTrackPcmHttpServerTest {
             tap.offerPacket(nextPacket)
             assertTrue(server.activateTrack(next.path))
 
-            currentSocket.soTimeout = 3_000
+            currentClient.soTimeout = 3_000
             assertTrue("Previous track response must close at generation handoff", currentInput.readBytes().isEmpty())
 
-            nextSocket.soTimeout = 8_000
+            nextClient.soTimeout = 8_000
             val nextHeaders = readHttpHeaders(nextInput)
             assertTrue(String(nextHeaders, Charsets.US_ASCII).startsWith("HTTP/1.1 200 OK"))
             val nextBody = nextInput.readNBytes(48)
