@@ -770,5 +770,32 @@ class ParametricEqAudioProcessorTest {
         assertEquals(0.25f, output.float, 0.0001f)
     }
 
+
+    @Test
+    fun cascadedEqualizerResponseIncludesOverlappingBands() {
+        val processor = ParametricEqAudioProcessor()
+        val bands = (0 until processor.bandCount).map { index ->
+            processor.bandSettings(index).copy(
+                frequencyHz = 1_000f,
+                gainDb = if (index == 30 || index == 31) 6f else 0f,
+                q = 1f
+            )
+        }
+        processor.setBands(bands)
+
+        val combinedPeak = processor.estimateMaximumEqBoostDb(48_000)
+
+        assertTrue(
+            "Two overlapping +6 dB peaking filters should produce approximately +12 dB",
+            combinedPeak in 11.5f..12.5f
+        )
+    }
+
+    @Test
+    fun flatEqualizerHasNoEstimatedPositiveResponse() {
+        val processor = ParametricEqAudioProcessor()
+        assertEquals(0f, processor.estimateMaximumEqBoostDb(48_000), 0.0001f)
+    }
+
 }
 
