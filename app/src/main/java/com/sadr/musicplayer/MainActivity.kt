@@ -75,9 +75,11 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import kotlin.math.PI
 import kotlin.math.cos
@@ -438,6 +440,8 @@ private fun SadrPlayer(
     // Each remote playback attempt owns a generation. Late callbacks from an older
     // HTTP session must never tear down a newer session or restore its volume.
     var dlnaSessionGeneration by remember { mutableLongStateOf(0L) }
+    var dlnaTrackTransitionGeneration by remember { mutableLongStateOf(0L) }
+    val dlnaTrackTransitionMutex = remember { Mutex() }
     val coroutineScope = rememberCoroutineScope()
     var dspSettingsLoaded by remember { mutableStateOf(false) }
 
@@ -608,21 +612,33 @@ private fun SadrPlayer(
                 ) {
                     dlnaPcmTap.discardQueuedPackets()
                     dlnaCurrentTrackIndex = selectedIndex
+                    val transitionId = ++dlnaTrackTransitionGeneration
                     val nextTrack = songs.getOrNull(selectedIndex)
                     val server = dlnaHttpServer
                     val renderer = dlnaSelectedRenderer
                     val sessionId = dlnaSessionGeneration
                     if (nextTrack != null && server != null && renderer != null) {
                         coroutineScope.launch {
-                            runCatching {
+                            dlnaTrackTransitionMutex.lock()
+                            try {
+                                // Rapid skips are coalesced: only the newest transition
+                                // may issue SOAP commands or publish the active resource.
+                                if (transitionId != dlnaTrackTransitionGeneration ||
+                                    sessionId != dlnaSessionGeneration
+                                ) return@launch
+
                                 val resource = withContext(Dispatchers.IO) {
                                     server.reserveTrack(
                                         generation = dlnaPcmTap.currentPacketGeneration(),
                                         metadata = ""
                                     )
                                 }
-                                check(dlnaSessionGeneration == sessionId) { "DLNA session cancelled" }
-                                check(server.activateTrack(resource.path)) { "Could not activate next DLNA track" }
+                                if (transitionId != dlnaTrackTransitionGeneration ||
+                                    sessionId != dlnaSessionGeneration
+                                ) return@launch
+                                check(server.activateTrack(resource.path)) {
+                                    "Could not activate next DLNA track"
+                                }
                                 val mediaUrl = server.mediaUrl(resource)
                                 val metadata = buildDlnaDidlMetadata(
                                     mediaUrl = mediaUrl,
@@ -631,13 +647,25 @@ private fun SadrPlayer(
                                     artist = nextTrack.artist,
                                     album = nextTrack.album
                                 )
+                                if (transitionId != dlnaTrackTransitionGeneration ||
+                                    sessionId != dlnaSessionGeneration
+                                ) return@launch
                                 DlnaDiscovery.setAvTransportUri(renderer, mediaUrl, metadata)
-                                check(dlnaSessionGeneration == sessionId) { "DLNA session cancelled" }
+                                if (transitionId != dlnaTrackTransitionGeneration ||
+                                    sessionId != dlnaSessionGeneration
+                                ) return@launch
                                 DlnaDiscovery.play(renderer)
-                                dlnaCurrentTrackResource = resource
-                                dlnaStatus = tx("آهنگ بعدی روی گیرنده فعال شد")
-                            }.onFailure { failure ->
-                                if (dlnaSessionGeneration == sessionId) {
+                                if (transitionId == dlnaTrackTransitionGeneration &&
+                                    sessionId == dlnaSessionGeneration
+                                ) {
+                                    dlnaCurrentTrackResource = resource
+                                    dlnaStatus = tx("آهنگ بعدی روی گیرنده فعال شد")
+                                }
+                            } catch (failure: Exception) {
+                                if (failure is CancellationException) throw failure
+                                if (dlnaSessionGeneration == sessionId &&
+                                    transitionId == dlnaTrackTransitionGeneration
+                                ) {
                                     dlnaSessionGeneration++
                                     dlnaPlaybackActive = false
                                     dlnaStreaming = false
@@ -652,6 +680,8 @@ private fun SadrPlayer(
                                     dlnaStatus = tx("ادامهٔ پخش DLNA ناموفق بود: ${failure.message}")
                                     runCatching { DlnaDiscovery.stop(renderer) }
                                 }
+                            } finally {
+                                dlnaTrackTransitionMutex.unlock()
                             }
                         }
                     }
