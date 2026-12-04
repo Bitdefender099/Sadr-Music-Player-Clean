@@ -115,7 +115,7 @@ class DlnaPerTrackPcmHttpServerTest {
             Socket(uri.host, uri.port).use { socket ->
                 socket.soTimeout = 3_000
                 socket.getOutputStream().write(
-                    "GET ${uri.rawPath} HTTP/1.1\\r\\nHost: ${uri.host}\\r\\nConnection: close\\r\\n\\r\\n"
+                    "GET ${uri.rawPath} HTTP/1.1\r\nHost: ${uri.host}\r\nConnection: close\r\n\r\n"
                         .toByteArray(Charsets.US_ASCII)
                 )
                 assertTrue("A stale URL must not receive PCM or a success response",
