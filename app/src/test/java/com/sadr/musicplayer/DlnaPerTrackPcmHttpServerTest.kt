@@ -18,7 +18,8 @@ class DlnaPerTrackPcmHttpServerTest {
 
     private class FakeTap(
         initialGeneration: Long,
-        packets: List<ByteArray>
+        packets: List<ByteArray>,
+        private val streamEnded: Boolean = true
     ) : DlnaTrackPcmSource {
         private val generation = AtomicLong(initialGeneration)
         private val queued = LinkedBlockingQueue<DlnaTrackPcmReadResult>().apply {
@@ -28,7 +29,7 @@ class DlnaPerTrackPcmHttpServerTest {
         override fun currentFormat() = DlnaPcmTapAudioProcessor.PcmFormat(48_000, 2)
         override fun takePacket(timeoutMs: Long): ByteArray? = null
         override fun hasOverflowed(): Boolean = false
-        override fun isStreamEnded(): Boolean = true
+        override fun isStreamEnded(): Boolean = streamEnded
         override fun currentPacketGeneration(): Long = generation.get()
         fun advanceGeneration() { generation.incrementAndGet() }
         fun offerPacket(packet: ByteArray) { queued.offer(DlnaTrackPcmReadResult.Packet(packet)) }
@@ -134,7 +135,8 @@ class DlnaPerTrackPcmHttpServerTest {
     fun prefetchedNextGetWaitsForCurrentTrackHandoffAndThenReceivesNewGeneration() {
         val currentPacket = byteArrayOf(0x11, 0x12, 0x13, 0x14)
         val nextPacket = byteArrayOf(0x21, 0x22, 0x23, 0x24)
-        val tap = FakeTap(30L, listOf(currentPacket))
+        // Keep the current stream live so only the generation handoff can end its GET.
+        val tap = FakeTap(30L, listOf(currentPacket), streamEnded = false)
         val server = DlnaPerTrackPcmHttpServer(
             tap = tap,
             bindAddress = InetAddress.getLoopbackAddress()
