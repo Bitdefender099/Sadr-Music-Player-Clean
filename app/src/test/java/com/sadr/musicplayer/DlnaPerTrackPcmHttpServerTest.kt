@@ -41,8 +41,13 @@ class DlnaPerTrackPcmHttpServerTest {
             if (generation.get() != expectedGeneration) {
                 return DlnaTrackPcmReadResult.GenerationChanged
             }
-            return queued.poll(timeoutMs, TimeUnit.MILLISECONDS)
-                ?: DlnaTrackPcmReadResult.TimedOut
+            val result = queued.poll(timeoutMs, TimeUnit.MILLISECONDS)
+            // A generation change may happen while poll() is blocked. Never
+            // return a packet from the new track to a reader pinned to the old one.
+            if (generation.get() != expectedGeneration) {
+                return DlnaTrackPcmReadResult.GenerationChanged
+            }
+            return result ?: DlnaTrackPcmReadResult.TimedOut
         }
     }
 
