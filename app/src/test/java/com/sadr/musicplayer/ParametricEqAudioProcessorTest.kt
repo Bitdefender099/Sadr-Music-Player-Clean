@@ -572,6 +572,31 @@ class ParametricEqAudioProcessorTest {
     }
 
     @Test
+    fun setBandsReplacesTheEntireCurveAndRejectsPartialOrNonFiniteInput() {
+        val processor = configuredProcessor()
+        val replacement = List(64) { index ->
+            EqBandSettings(
+                frequencyHz = 20f * Math.pow(1000.0, index / 63.0).toFloat(),
+                gainDb = if (index == 32) 6f else 0f,
+                q = 1.25f
+            )
+        }
+
+        processor.setBands(replacement)
+
+        assertEquals(replacement, (0 until 64).map(processor::bandSettings))
+        val beforeInvalidUpdate = (0 until 64).map(processor::bandSettings)
+        val invalid = replacement.toMutableList().apply {
+            this[17] = this[17].copy(gainDb = Float.NaN)
+        }
+        kotlin.runCatching { processor.setBands(invalid) }
+        assertEquals("Invalid bulk updates must not partially replace the active curve",
+            beforeInvalidUpdate, (0 until 64).map(processor::bandSettings))
+        kotlin.runCatching { processor.setBands(replacement.dropLast(1)) }
+        assertEquals(beforeInvalidUpdate, (0 until 64).map(processor::bandSettings))
+    }
+
+    @Test
     fun bandValuesAreClampedToSafeSupportedRanges() {
         val processor = configuredProcessor()
 
