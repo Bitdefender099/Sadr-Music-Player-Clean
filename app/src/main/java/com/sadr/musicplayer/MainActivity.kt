@@ -424,13 +424,13 @@ private fun SadrPlayer(
     var selectedEqBand by remember { mutableIntStateOf(0) }
     var eqSettings by remember { mutableStateOf(dsp.bandSettings(0)) }
     var eqEnabled by remember { mutableStateOf(dspPreferences.getBoolean("eq_enabled", true)) }
-    var preampDb by remember { mutableFloatStateOf(dspPreferences.getFloat("preamp_db", 0f)) }
+    var preampDb by remember { mutableFloatStateOf(dspPreferences.getFloat("preamp_db", 0f).let { if (it.isFinite()) it.coerceIn(-18f, 6f) else 0f }) }
     var compressorEnabled by remember { mutableStateOf(dspPreferences.getBoolean("compressor_enabled", false)) }
-    var compressorThresholdDb by remember { mutableFloatStateOf(dspPreferences.getFloat("compressor_threshold_db", -18f)) }
-    var compressorRatio by remember { mutableFloatStateOf(dspPreferences.getFloat("compressor_ratio", 2f)) }
+    var compressorThresholdDb by remember { mutableFloatStateOf(dspPreferences.getFloat("compressor_threshold_db", -18f).let { if (it.isFinite()) it.coerceIn(-36f, 0f) else -18f }) }
+    var compressorRatio by remember { mutableFloatStateOf(dspPreferences.getFloat("compressor_ratio", 2f).let { if (it.isFinite()) it.coerceIn(1f, 10f) else 2f }) }
     var limiterEnabled by remember { mutableStateOf(dspPreferences.getBoolean("limiter_enabled", true)) }
-    var limiterCeilingDb by remember { mutableFloatStateOf(dspPreferences.getFloat("limiter_ceiling_db", -1f)) }
-    var selectedEqPreset by remember { mutableStateOf(dspPreferences.getString("selected_preset", "flat") ?: "flat") }
+    var limiterCeilingDb by remember { mutableFloatStateOf(dspPreferences.getFloat("limiter_ceiling_db", -1f).let { if (it.isFinite()) it.coerceIn(-6f, 0f) else -1f }) }
+    var selectedEqPreset by remember { mutableStateOf(dspPreferences.getString("selected_preset", "flat")?.takeIf { it == "custom" || BuiltInEqPresets.find(it) != null } ?: "flat") }
     var presetMenuExpanded by remember { mutableStateOf(false) }
     var smartMenuExpanded by remember { mutableStateOf(false) }
     var pendingSmartPreset by remember { mutableStateOf<EqPreset?>(null) }
@@ -649,19 +649,27 @@ private fun SadrPlayer(
 
     LaunchedEffect(dspPreferences, dsp) {
         runCatching {
-            val savedBands = dspPreferences.getString("eq_bands_v1", null)
-            if (!savedBands.isNullOrBlank()) {
-                savedBands.split(";").take(dsp.bandCount).forEachIndexed { index, item ->
-                    val values = item.split(",")
-                    if (values.size == 3) {
-                        val frequency = values[0].toFloatOrNull()
-                        val gain = values[1].toFloatOrNull()
-                        val q = values[2].toFloatOrNull()
-                        if (frequency != null && gain != null && q != null) {
-                            dsp.setBand(index, frequency, gain, q)
-                        }
-                    }
-                }
+            val snapshot = DspSettingsSnapshot.decode(
+                dspPreferences.getString("dsp_snapshot_v2", null),
+                dsp.bandCount
+            )
+            if (snapshot != null) {
+                eqEnabled = snapshot.eqEnabled
+                preampDb = snapshot.preampDb
+                compressorEnabled = snapshot.compressorEnabled
+                compressorThresholdDb = snapshot.compressorThresholdDb
+                compressorRatio = snapshot.compressorRatio
+                limiterEnabled = snapshot.limiterEnabled
+                limiterCeilingDb = snapshot.limiterCeilingDb
+                selectedEqPreset = snapshot.selectedPreset
+                dsp.setBands(snapshot.bands)
+            } else {
+                // One-time migration from the previous format. Never apply a
+                // partial/corrupt curve: either all bands validate or none do.
+                DspSettingsSnapshot.decodeLegacyBands(
+                    dspPreferences.getString("eq_bands_v1", null),
+                    dsp.bandCount
+                )?.let(dsp::setBands)
             }
             dsp.enabled = eqEnabled
             dsp.updatePreampDb(preampDb)
@@ -678,11 +686,24 @@ private fun SadrPlayer(
         limiterCeilingDb, selectedEqPreset, selectedEqBand, eqSettings
     ) {
         if (dspSettingsLoaded) {
-            val encodedBands = (0 until dsp.bandCount).joinToString(";") { index ->
-                val band = dsp.bandSettings(index)
+            val bands = (0 until dsp.bandCount).map(dsp::bandSettings)
+            val snapshot = DspSettingsSnapshot(
+                eqEnabled = eqEnabled,
+                preampDb = preampDb,
+                compressorEnabled = compressorEnabled,
+                compressorThresholdDb = compressorThresholdDb,
+                compressorRatio = compressorRatio,
+                limiterEnabled = limiterEnabled,
+                limiterCeilingDb = limiterCeilingDb,
+                selectedPreset = selectedEqPreset,
+                bands = bands
+            )
+            val encodedBands = bands.joinToString(";") { band ->
                 "${band.frequencyHz},${band.gainDb},${band.q}"
             }
             dspPreferences.edit()
+                .putString("dsp_snapshot_v2", snapshot.encode())
+                // Keep legacy keys readable by the previous app version.
                 .putBoolean("eq_enabled", eqEnabled)
                 .putFloat("preamp_db", preampDb)
                 .putBoolean("compressor_enabled", compressorEnabled)
