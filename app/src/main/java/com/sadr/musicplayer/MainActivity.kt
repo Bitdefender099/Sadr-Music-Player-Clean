@@ -585,6 +585,25 @@ private fun SadrPlayer(
 
                 if (state == Player.STATE_ENDED) {
                     positionMs = durationMs
+                    if (dlnaStreaming || dlnaPlaybackActive) {
+                        val renderer = dlnaSelectedRenderer
+                        dlnaSessionGeneration++
+                        dlnaStreaming = false
+                        dlnaPlaybackActive = false
+                        dlnaRemotePaused = false
+                        dlnaPcmTap.streamingEnabled = false
+                        dlnaPcmTap.clearStream()
+                        dlnaHttpServer?.close()
+                        dlnaHttpServer = null
+                        dlnaCurrentTrackResource = null
+                        dlnaCurrentTrackIndex = -1
+                        player.volume = volumeBeforeDlna
+                        dlnaMuteApplied.set(false)
+                        dlnaStatus = tx("پخش صف در گیرنده به پایان رسید؛ صدای گوشی بازیابی شد")
+                        if (renderer != null) {
+                            coroutineScope.launch { runCatching { DlnaDiscovery.stop(renderer) } }
+                        }
+                    }
                 }
             }
 
@@ -1884,7 +1903,6 @@ private fun SadrPlayer(
                                 dlnaStreaming = true
                                 val sessionId = ++dlnaSessionGeneration
                                 coroutineScope.launch {
-                                    val streamCompleted = java.util.concurrent.atomic.AtomicBoolean(false)
                                     runCatching {
                                         val wavMime = "audio/wav"
                                         val supported = renderer.sinkProtocols.any {
