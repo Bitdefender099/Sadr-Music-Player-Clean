@@ -97,6 +97,20 @@ private data class AudioTrack(
     val title: String? = null
 )
 
+private fun mediaItemsFor(tracks: List<AudioTrack>): List<MediaItem> =
+    tracks.map { track ->
+        MediaItem.Builder()
+            .setUri(track.uri)
+            .setMediaMetadata(
+                MediaMetadata.Builder()
+                    .setTitle(track.title?.takeIf(String::isNotBlank) ?: track.name)
+                    .setArtist(track.artist)
+                    .setAlbumTitle(track.album)
+                    .build()
+            )
+            .build()
+    }
+
 class MainActivity : ComponentActivity() {
     private var mediaController by mutableStateOf<androidx.media3.session.MediaController?>(null)
     private var controllerFuture: com.google.common.util.concurrent.ListenableFuture<androidx.media3.session.MediaController>? = null
@@ -381,11 +395,15 @@ private fun SadrPlayer(
     val likesPreferences = remember(context) {
         context.getSharedPreferences("nova_ai_likes", Context.MODE_PRIVATE)
     }
+    val libraryPreferences = remember(context) {
+        context.getSharedPreferences("nova_ai_library", Context.MODE_PRIVATE)
+    }
     var likedSongs by remember {
         mutableStateOf(likesPreferences.getStringSet("liked_uris", emptySet())?.toSet() ?: emptySet())
     }
     var songs by remember { mutableStateOf<List<AudioTrack>>(emptyList()) }
     var selectedIndex by remember { mutableIntStateOf(-1) }
+    var libraryRestoreGeneration by remember { mutableIntStateOf(0) }
     var selectedName by remember { mutableStateOf(tx("هنوز آهنگی انتخاب نشده")) }
     var isPlaying by remember { mutableStateOf(false) }
     var pausedByZeroVolume by remember { mutableStateOf(false) }
@@ -450,6 +468,98 @@ private fun SadrPlayer(
     suspend fun runDlnaCommand(sessionId: Long, command: suspend () -> Unit): Boolean =
         dlnaCommandController.withSession(sessionId, { service.dlnaSessionOwner.currentSessionId() }, command)
     var dspSettingsLoaded by remember { mutableStateOf(false) }
+
+    fun saveLibraryPlaybackSnapshot() {
+        val treeUri = libraryPreferences.getString("tree_uri", null) ?: return
+        if (player.mediaItemCount <= 0) return
+        val snapshot = LibraryPlaybackSnapshot(
+            treeUri = treeUri,
+            mediaItemIndex = player.currentMediaItemIndex.coerceAtLeast(0),
+            positionMs = player.currentPosition.coerceAtLeast(0L),
+            wasPlaying = player.isPlaying,
+            repeatMode = player.repeatMode,
+            shuffleEnabled = player.shuffleModeEnabled
+        )
+        libraryPreferences.edit().putString("playback_snapshot", snapshot.encode()).apply()
+    }
+
+    // Restore the last selected SAF folder and rebuild the UI queue after Activity
+    // recreation or process death. Preserve an already-running matching service queue.
+    LaunchedEffect(player) {
+        val restoreToken = ++libraryRestoreGeneration
+        val savedTreeUri = libraryPreferences.getString("tree_uri", null)
+        if (!savedTreeUri.isNullOrBlank()) {
+            val snapshot = LibraryPlaybackSnapshot.decode(
+                libraryPreferences.getString("playback_snapshot", null)
+            )
+            val restoredTracks = runCatching {
+                withContext(Dispatchers.IO) {
+                    scanAudioFolder(context, resolver, Uri.parse(savedTreeUri))
+                }
+            }.getOrElse { failure ->
+                if (restoreToken == libraryRestoreGeneration) {
+                    errorMessage = tx("بازیابی پوشه موسیقی ناموفق بود: ") + failure.message
+                }
+                emptyList()
+            }
+            if (restoreToken != libraryRestoreGeneration) return@LaunchedEffect
+            if (restoredTracks.isNotEmpty()) {
+                songs = restoredTracks
+                val restoredUris = restoredTracks.map { it.uri.toString() }
+                val currentUris = (0 until player.mediaItemCount).mapNotNull { index ->
+                    player.getMediaItemAt(index).localConfiguration?.uri?.toString()
+                }
+                val queueMatches = currentUris.size == restoredUris.size && currentUris == restoredUris
+                if (!queueMatches) {
+                    val startIndex = snapshot?.mediaItemIndex?.coerceIn(0, restoredTracks.lastIndex) ?: 0
+                    player.repeatMode = snapshot?.repeatMode ?: Player.REPEAT_MODE_OFF
+                    player.shuffleModeEnabled = snapshot?.shuffleEnabled ?: false
+                    player.setMediaItems(
+                        mediaItemsFor(restoredTracks),
+                        startIndex,
+                        snapshot?.positionMs?.coerceAtLeast(0L) ?: 0L
+                    )
+                    player.prepare()
+                    if (snapshot?.wasPlaying == true) player.play() else player.pause()
+                }
+                selectedIndex = player.currentMediaItemIndex.coerceIn(0, restoredTracks.lastIndex)
+                selectedName = restoredTracks[selectedIndex].title
+                    ?.takeIf(String::isNotBlank) ?: restoredTracks[selectedIndex].name
+                repeatMode = player.repeatMode
+                positionMs = player.currentPosition.coerceAtLeast(0L)
+                durationMs = player.duration.takeIf { it > 0L } ?: 0L
+                errorMessage = null
+            }
+        } else if (player.mediaItemCount > 0) {
+            // Recover the visible queue if it predates the saved-folder preference.
+            val activeQueue = (0 until player.mediaItemCount).mapNotNull { index ->
+                val item = player.getMediaItemAt(index)
+                val uri = item.localConfiguration?.uri ?: return@mapNotNull null
+                AudioTrack(
+                    name = item.mediaMetadata.title?.toString() ?: uri.lastPathSegment.orEmpty(),
+                    uri = uri,
+                    artist = item.mediaMetadata.artist?.toString(),
+                    album = item.mediaMetadata.albumTitle?.toString(),
+                    title = item.mediaMetadata.title?.toString()
+                )
+            }
+            if (activeQueue.isNotEmpty()) {
+                songs = activeQueue
+                selectedIndex = player.currentMediaItemIndex.coerceIn(0, activeQueue.lastIndex)
+                selectedName = activeQueue[selectedIndex].title
+                    ?.takeIf(String::isNotBlank) ?: activeQueue[selectedIndex].name
+            }
+        }
+    }
+
+    LaunchedEffect(player, songs.isNotEmpty()) {
+        if (songs.isNotEmpty()) {
+            while (true) {
+                saveLibraryPlaybackSnapshot()
+                delay(5_000)
+            }
+        }
+    }
 
     // The playback service outlives this screen. If the screen is removed
     // (for example during Activity recreation), do not leave the service muted
@@ -591,6 +701,7 @@ private fun SadrPlayer(
 
             override fun onIsPlayingChanged(playing: Boolean) {
                 isPlaying = playing
+                saveLibraryPlaybackSnapshot()
             }
 
             override fun onPlaybackStateChanged(state: Int) {
@@ -605,6 +716,7 @@ private fun SadrPlayer(
                     // The HTTP server signals completion only after its queue drains.
                     positionMs = durationMs
                 }
+                saveLibraryPlaybackSnapshot()
             }
 
             override fun onMediaItemTransition(
@@ -616,6 +728,7 @@ private fun SadrPlayer(
                     selectedName = songs[selectedIndex].title?.takeIf(String::isNotBlank) ?: songs[selectedIndex].name
                 }
                 positionMs = 0L
+                saveLibraryPlaybackSnapshot()
                 // Each playlist item gets a distinct HTTP resource. A transition
                 // invalidates the old PCM epoch, activates the new URL, then asks
                 // the renderer to open it. This deliberately does not assume that
@@ -736,6 +849,7 @@ private fun SadrPlayer(
         player.addListener(listener)
 
         onDispose {
+            saveLibraryPlaybackSnapshot()
             player.removeListener(listener)
             // Playback engine and PCM tap are owned by NovaPlaybackService.
             // Disposing the Compose screen must not terminate background playback.
@@ -827,6 +941,7 @@ private fun SadrPlayer(
     ) { uri: Uri? ->
 
         uri?.let { folderUri ->
+            val scanToken = ++libraryRestoreGeneration
             errorMessage = null
             coroutineScope.launch {
                 runCatching {
@@ -838,30 +953,19 @@ private fun SadrPlayer(
                         scanAudioFolder(context, resolver, folderUri)
                     }
                 }.onSuccess { foundSongs ->
+                    if (scanToken != libraryRestoreGeneration) return@launch
                     if (foundSongs.isEmpty()) {
                         errorMessage = tx("هیچ فایل صوتی در این پوشه پیدا نشد")
                     } else {
                         errorMessage = null
+                        libraryPreferences.edit().putString("tree_uri", folderUri.toString()).apply()
                         pausedByZeroVolume = false
                         songs = foundSongs
                         selectedArtist = null
                         selectedIndex = 0
                         selectedName = foundSongs[0].title?.takeIf(String::isNotBlank)
                             ?: foundSongs[0].name
-                        player.setMediaItems(
-                            foundSongs.map { track ->
-                                MediaItem.Builder()
-                                    .setUri(track.uri)
-                                    .setMediaMetadata(
-                                        MediaMetadata.Builder()
-                                            .setTitle(track.title?.takeIf(String::isNotBlank) ?: track.name)
-                                            .setArtist(track.artist)
-                                            .setAlbumTitle(track.album)
-                                            .build()
-                                    )
-                                    .build()
-                            }
-                        )
+                        player.setMediaItems(mediaItemsFor(foundSongs))
                         player.prepare()
                         player.play()
                     }
