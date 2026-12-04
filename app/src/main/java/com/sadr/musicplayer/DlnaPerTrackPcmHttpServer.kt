@@ -19,6 +19,9 @@ import kotlin.concurrent.thread
 /**
  * HTTP transport for one immutable URL per playlist item.
  *
+ * Instances are deliberately single-use: close/failure shuts down the worker pool
+ * and coordinator permanently. Create a fresh server for each DLNA session.
+ *
  * The accept loop never performs media I/O. A bounded worker pool can hold the
  * current GET and a prefetched next GET concurrently, while the coordinator
  * grants exactly one worker permission to consume the shared PCM queue.
@@ -30,6 +33,7 @@ internal class DlnaPerTrackPcmHttpServer(
     private val bindAddress: InetAddress? = null
 ) : AutoCloseable {
     private val running = AtomicBoolean(false)
+    private val startedOnce = AtomicBoolean(false)
     private val coordinator = DlnaTrackStreamCoordinator()
     private val clients = ConcurrentHashMap.newKeySet<Socket>()
     private val workers = ThreadPoolExecutor(
@@ -45,6 +49,9 @@ internal class DlnaPerTrackPcmHttpServer(
     @Volatile private var baseUrl = ""
 
     fun start(): String {
+        check(startedOnce.compareAndSet(false, true)) {
+            "Per-track DLNA server instances cannot be restarted; create a new instance"
+        }
         check(running.compareAndSet(false, true)) { "Per-track DLNA server is already running" }
         try {
             val address = bindAddress ?: findLocalIpv4()
@@ -167,12 +174,12 @@ internal class DlnaPerTrackPcmHttpServer(
             return
         }
 
-        firstGetSeen = true
         val lease = coordinator.acquire(resource.path, GET_LEASE_TIMEOUT_MILLIS) ?: run {
             writeError(client, 410, "Track Resource Not Active")
             return
         }
         try {
+            firstGetSeen = true
             if (!coordinator.isCurrent(lease)) return
             var firstPacket: ByteArray? = null
             var attempts = 0
