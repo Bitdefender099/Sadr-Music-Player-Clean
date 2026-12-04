@@ -64,7 +64,7 @@ class DlnaIntegratedPcmCommandPathTest {
         val commands = DlnaPlaybackCommandController()
         var transition = 1L
         val events = mutableListOf<String>()
-        val currentSession = { session }
+        val currentSession = { 41L }
         val currentTransition = { transition }
 
         try {
