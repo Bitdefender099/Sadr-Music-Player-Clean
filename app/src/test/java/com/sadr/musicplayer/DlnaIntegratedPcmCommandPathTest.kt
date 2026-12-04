@@ -8,6 +8,7 @@ import java.net.URI
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -49,7 +50,7 @@ class DlnaIntegratedPcmCommandPathTest {
     }
 
     @Test
-    fun startPauseResumeSeekNextAndStopUseOneGenerationFencedPcmPath() {
+    fun startPauseResumeSeekNextAndStopUseOneGenerationFencedPcmPath() = runBlocking {
         val firstPacket = byteArrayOf(0x10, 0x11, 0x12, 0x13)
         val seekPacket = byteArrayOf(0x20, 0x21, 0x22, 0x23)
         val nextPacket = byteArrayOf(0x30, 0x31, 0x32, 0x33)
@@ -61,7 +62,6 @@ class DlnaIntegratedPcmCommandPathTest {
             bindAddress = InetAddress.getLoopbackAddress()
         )
         val commands = DlnaPlaybackCommandController()
-        var session = 41L
         var transition = 1L
         val events = mutableListOf<String>()
         val currentSession = { session }
@@ -128,7 +128,6 @@ class DlnaIntegratedPcmCommandPathTest {
                 ),
                 events
             )
-            session++
         } finally {
             server.close()
         }
