@@ -27,7 +27,7 @@ class NovaPlaybackService : MediaSessionService() {
 
     private lateinit var player: ExoPlayer
     private lateinit var mediaSession: MediaSession
-    lateinit var dlnaSessionOwner: DlnaSessionOwner
+    internal lateinit var dlnaSessionOwner: DlnaSessionOwner
         private set
 
     override fun onCreate() {
