@@ -440,10 +440,10 @@ private fun SadrPlayer(
     // HTTP session must never tear down a newer session or restore its volume.
     var dlnaSessionGeneration by remember { mutableLongStateOf(0L) }
     var dlnaTrackTransitionGeneration by remember { mutableLongStateOf(0L) }
-    val dlnaCommandGate = remember { DlnaCommandGate() }
+    val dlnaCommandController = remember { DlnaPlaybackCommandController() }
     val coroutineScope = rememberCoroutineScope()
     suspend fun runDlnaCommand(sessionId: Long, command: suspend () -> Unit): Boolean =
-        dlnaCommandGate.executeIfCurrent(sessionId, { dlnaSessionGeneration }, command)
+        dlnaCommandController.withSession(sessionId, { dlnaSessionGeneration }, command)
     var dspSettingsLoaded by remember { mutableStateOf(false) }
 
     // The playback service outlives this screen. If the screen is removed
@@ -620,13 +620,18 @@ private fun SadrPlayer(
                     val sessionId = dlnaSessionGeneration
                     if (nextTrack != null && server != null && renderer != null) {
                         coroutineScope.launch {
-                            dlnaCommandGate.withLock {
+                            dlnaCommandController.withTransition(
+                                sessionId,
+                                transitionId,
+                                { dlnaSessionGeneration },
+                                { dlnaTrackTransitionGeneration }
+                            ) {
                             try {
                                 // Rapid skips are coalesced: only the newest transition
                                 // may issue SOAP commands or publish the active resource.
                                 if (transitionId != dlnaTrackTransitionGeneration ||
                                     sessionId != dlnaSessionGeneration
-                                ) return@withLock
+                                ) return@withTransition
 
                                 val resource = withContext(Dispatchers.IO) {
                                     server.reserveTrack(
@@ -636,7 +641,7 @@ private fun SadrPlayer(
                                 }
                                 if (transitionId != dlnaTrackTransitionGeneration ||
                                     sessionId != dlnaSessionGeneration
-                                ) return@withLock
+                                ) return@withTransition
                                 check(server.activateTrack(resource.path)) {
                                     "Could not activate next DLNA track"
                                 }
@@ -650,11 +655,11 @@ private fun SadrPlayer(
                                 )
                                 if (transitionId != dlnaTrackTransitionGeneration ||
                                     sessionId != dlnaSessionGeneration
-                                ) return@withLock
+                                ) return@withTransition
                                 DlnaDiscovery.setAvTransportUri(renderer, mediaUrl, metadata)
                                 if (transitionId != dlnaTrackTransitionGeneration ||
                                     sessionId != dlnaSessionGeneration
-                                ) return@withLock
+                                ) return@withTransition
                                 DlnaDiscovery.play(renderer)
                                 if (transitionId == dlnaTrackTransitionGeneration &&
                                     sessionId == dlnaSessionGeneration
@@ -1547,7 +1552,7 @@ private fun SadrPlayer(
                             dlnaPcmTap.discardQueuedPackets()
                             val sessionId = dlnaSessionGeneration
                             coroutineScope.launch {
-                                dlnaCommandGate.withLock {
+                                dlnaCommandController.withLock {
                                     val server = dlnaHttpServer
                                     val resource = dlnaCurrentTrackResource
                                     val renderer = dlnaSelectedRenderer
@@ -1666,7 +1671,7 @@ private fun SadrPlayer(
                                     dlnaSelectedRenderer?.let { renderer ->
                                         val sessionId = dlnaSessionGeneration
                                         coroutineScope.launch {
-                                            dlnaCommandGate.withLock {
+                                            dlnaCommandController.withLock {
                                                 if (dlnaSessionGeneration == sessionId && dlnaPlaybackActive) {
                                                     runCatching { DlnaDiscovery.pause(renderer) }
                                                         .onFailure {
@@ -1686,7 +1691,7 @@ private fun SadrPlayer(
                                     dlnaSelectedRenderer?.let { renderer ->
                                         val sessionId = dlnaSessionGeneration
                                         coroutineScope.launch {
-                                            dlnaCommandGate.withLock {
+                                            dlnaCommandController.withLock {
                                                 if (dlnaSessionGeneration == sessionId && dlnaPlaybackActive) {
                                                     runCatching { DlnaDiscovery.play(renderer) }
                                                         .onFailure {
@@ -2101,16 +2106,22 @@ private fun SadrPlayer(
                                         check(dlnaSessionGeneration == sessionId) {
                                             "DLNA session cancelled before renderer setup"
                                         }
-                                        check(runDlnaCommand(sessionId) {
-                                            check(dlnaSessionGeneration == sessionId) {
-                                                "DLNA session cancelled before renderer setup"
+                                        check(dlnaCommandController.start(
+                                            sessionId,
+                                            { dlnaSessionGeneration },
+                                            setUri = {
+                                                check(dlnaSessionGeneration == sessionId) {
+                                                    "DLNA session cancelled before renderer setup"
+                                                }
+                                                DlnaDiscovery.setAvTransportUri(renderer, mediaUrl, metadata)
+                                            },
+                                            play = {
+                                                check(dlnaSessionGeneration == sessionId) {
+                                                    "DLNA session cancelled before remote playback"
+                                                }
+                                                DlnaDiscovery.play(renderer)
                                             }
-                                            DlnaDiscovery.setAvTransportUri(renderer, mediaUrl, metadata)
-                                            check(dlnaSessionGeneration == sessionId) {
-                                                "DLNA session cancelled before remote playback"
-                                            }
-                                            DlnaDiscovery.play(renderer)
-                                        }) { "DLNA session expired before transport command" }
+                                        )) { "DLNA session expired before transport command" }
                                     }.onSuccess {
                                         if (dlnaSessionGeneration == sessionId) {
                                             dlnaPlaybackActive = true
