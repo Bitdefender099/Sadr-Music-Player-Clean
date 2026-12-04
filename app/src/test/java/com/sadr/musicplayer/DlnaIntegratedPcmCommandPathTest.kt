@@ -8,6 +8,9 @@ import java.net.URI
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
+import androidx.media3.common.C
+import androidx.media3.common.audio.AudioProcessor
+import androidx.media3.common.util.UnstableApi
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -18,6 +21,7 @@ import org.junit.Test
  * command controller used by the playback screen. Renderer SOAP is represented
  * by an event recorder; this is a JVM integration test, not a physical renderer test.
  */
+@OptIn(UnstableApi::class)
 class DlnaIntegratedPcmCommandPathTest {
     private class FakeTap(initialGeneration: Long) : DlnaTrackPcmSource {
         private val generation = AtomicLong(initialGeneration)
@@ -130,6 +134,58 @@ class DlnaIntegratedPcmCommandPathTest {
             )
         } finally {
             server.close()
+        }
+    }
+
+    @Test
+    fun postDspPcmTapFeedsThePerTrackHttpWavStream() {
+        val tap = DlnaPcmTapAudioProcessor().apply {
+            configure(AudioProcessor.AudioFormat(48_000, 2, C.ENCODING_PCM_16BIT))
+            flush()
+            streamingEnabled = true
+        }
+        val server = DlnaPerTrackPcmHttpServer(
+            tap = tap,
+            bindAddress = InetAddress.getLoopbackAddress()
+        )
+        var response: ActiveResponse? = null
+
+        try {
+            server.start()
+            val resource = server.reserveTrack(tap.currentPacketGeneration(), "processed PCM")
+            assertTrue(server.activateTrack(resource.path))
+
+            val input = ByteBuffer.allocateDirect(64 * 4).order(ByteOrder.nativeOrder())
+            repeat(64) {
+                input.putShort(3_000)
+                input.putShort((-3_000).toShort())
+            }
+            input.flip()
+            tap.queueInput(input)
+
+            // The same processor output remains available to local playback.
+            val localOutput = tap.getOutput().order(ByteOrder.nativeOrder())
+            assertEquals(3_000.toShort(), localOutput.short)
+            assertEquals((-3_000).toShort(), localOutput.short)
+
+            // At 48 kHz, the 32-tap FIR emits 48 frames from this 64-frame input.
+            // Constant input is preserved by the normalized filter coefficients.
+            val expectedNetworkPcm = ByteBuffer.allocate(48 * 4)
+                .order(ByteOrder.LITTLE_ENDIAN)
+                .apply {
+                    repeat(48) {
+                        putShort(3_000)
+                        putShort((-3_000).toShort())
+                    }
+                }
+                .array()
+
+            response = openGet(server.mediaUrl(resource))
+            assertPcmBody(response, expectedNetworkPcm)
+        } finally {
+            response?.socket?.close()
+            server.close()
+            tap.close()
         }
     }
 
