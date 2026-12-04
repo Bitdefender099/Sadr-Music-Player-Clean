@@ -143,8 +143,7 @@ class DlnaIntegratedPcmCommandPathTest {
         val uri = URI(url)
         val socket = Socket(uri.host, uri.port).apply { soTimeout = 5_000 }
         socket.getOutputStream().write(
-            "GET ${uri.rawPath} HTTP/1.1\\r\\nHost: ${uri.host}\\r\\nConnection: close\\r\\n\\r\\n"
-                .replace("\\r", "\r").replace("\\n", "\n")
+            "GET ${uri.rawPath} HTTP/1.1\r\nHost: ${uri.host}\r\nConnection: close\r\n\r\n"
                 .toByteArray(Charsets.US_ASCII)
         )
         val input = BufferedInputStream(socket.getInputStream())
