@@ -27,6 +27,7 @@ class DlnaPerTrackPcmHttpServerTest {
         override fun hasOverflowed(): Boolean = false
         override fun isStreamEnded(): Boolean = true
         override fun currentPacketGeneration(): Long = generation.get()
+        fun advanceGeneration() { generation.incrementAndGet() }
 
         override fun takePacketForGeneration(
             expectedGeneration: Long,
@@ -92,6 +93,33 @@ class DlnaPerTrackPcmHttpServerTest {
                 assertTrue(responseText.contains("Content-Type: audio/wav"))
                 assertTrue(responseText.contains("RIFF"))
                 assertTrue(response.takeLast(packet.size).toByteArray().contentEquals(packet))
+            }
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun getForOldGenerationClosesWithoutServingNewTrackPcm() {
+        val tap = FakeTap(12L, listOf(byteArrayOf(0x55, 0x66)))
+        val server = DlnaPerTrackPcmHttpServer(
+            tap = tap,
+            bindAddress = InetAddress.getLoopbackAddress()
+        )
+        try {
+            server.start()
+            val resource = server.reserveTrack(12L, "old track")
+            assertTrue(server.activateTrack(resource.path))
+            tap.advanceGeneration()
+            val uri = URI(server.mediaUrl(resource))
+            Socket(uri.host, uri.port).use { socket ->
+                socket.soTimeout = 3_000
+                socket.getOutputStream().write(
+                    "GET ${uri.rawPath} HTTP/1.1\\r\\nHost: ${uri.host}\\r\\nConnection: close\\r\\n\\r\\n"
+                        .toByteArray(Charsets.US_ASCII)
+                )
+                assertTrue("A stale URL must not receive PCM or a success response",
+                    socket.getInputStream().readBytes().isEmpty())
             }
         } finally {
             server.close()
