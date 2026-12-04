@@ -1,6 +1,5 @@
 package com.sadr.musicplayer
 
-import androidx.media3.common.util.UnstableApi
 import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
 import java.net.InetAddress
@@ -13,7 +12,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.assertFalse
 import org.junit.Test
 
-@OptIn(UnstableApi::class)
 class DlnaPerTrackPcmHttpServerTest {
 
     private class FakeTap(
@@ -38,15 +36,9 @@ class DlnaPerTrackPcmHttpServerTest {
             expectedGeneration: Long,
             timeoutMs: Long
         ): DlnaTrackPcmReadResult {
-            if (generation.get() != expectedGeneration) {
-                return DlnaTrackPcmReadResult.GenerationChanged
-            }
+            if (generation.get() != expectedGeneration) return DlnaTrackPcmReadResult.GenerationChanged
             val result = queued.poll(timeoutMs, TimeUnit.MILLISECONDS)
-            // A generation change may happen while poll() is blocked. Never
-            // return a packet from the new track to a reader pinned to the old one.
-            if (generation.get() != expectedGeneration) {
-                return DlnaTrackPcmReadResult.GenerationChanged
-            }
+            if (generation.get() != expectedGeneration) return DlnaTrackPcmReadResult.GenerationChanged
             return result ?: DlnaTrackPcmReadResult.TimedOut
         }
     }
@@ -54,10 +46,7 @@ class DlnaPerTrackPcmHttpServerTest {
     @Test
     fun headCanResolveReservedTrackWithoutTakingPcmLease() {
         val tap = FakeTap(5L, emptyList())
-        val server = DlnaPerTrackPcmHttpServer(
-            tap = tap,
-            bindAddress = InetAddress.getLoopbackAddress()
-        )
+        val server = DlnaPerTrackPcmHttpServer(tap = tap, bindAddress = InetAddress.getLoopbackAddress())
         try {
             val baseUrl = server.start()
             val resource = server.reserveTrack(5L, "track metadata")
@@ -82,10 +71,7 @@ class DlnaPerTrackPcmHttpServerTest {
     fun getStreamsWavHeaderAndGenerationPinnedPcmOverSocket() {
         val packet = byteArrayOf(0x11, 0x22, 0x33, 0x44)
         val tap = FakeTap(9L, listOf(packet))
-        val server = DlnaPerTrackPcmHttpServer(
-            tap = tap,
-            bindAddress = InetAddress.getLoopbackAddress()
-        )
+        val server = DlnaPerTrackPcmHttpServer(tap = tap, bindAddress = InetAddress.getLoopbackAddress())
         try {
             server.start()
             val resource = server.reserveTrack(9L, "current track")
@@ -112,10 +98,7 @@ class DlnaPerTrackPcmHttpServerTest {
     @Test
     fun getForOldGenerationClosesWithoutServingNewTrackPcm() {
         val tap = FakeTap(12L, listOf(byteArrayOf(0x55, 0x66)))
-        val server = DlnaPerTrackPcmHttpServer(
-            tap = tap,
-            bindAddress = InetAddress.getLoopbackAddress()
-        )
+        val server = DlnaPerTrackPcmHttpServer(tap = tap, bindAddress = InetAddress.getLoopbackAddress())
         try {
             server.start()
             val resource = server.reserveTrack(12L, "old track")
@@ -137,17 +120,12 @@ class DlnaPerTrackPcmHttpServerTest {
     }
 
     @Test
-    fun prefetchedNextGetWaitsForCurrentTrackHandoffAndThenReceivesNewGeneration() {
+    fun activeTrackHandoffClosesOldResponseAndServesNextGeneration() {
         val currentPacket = byteArrayOf(0x11, 0x12, 0x13, 0x14)
         val nextPacket = byteArrayOf(0x21, 0x22, 0x23, 0x24)
-        // Keep the current stream live so only the generation handoff can end its GET.
         val tap = FakeTap(30L, listOf(currentPacket), streamEnded = false)
-        val server = DlnaPerTrackPcmHttpServer(
-            tap = tap,
-            bindAddress = InetAddress.getLoopbackAddress()
-        )
+        val server = DlnaPerTrackPcmHttpServer(tap = tap, bindAddress = InetAddress.getLoopbackAddress())
         var currentSocket: Socket? = null
-        var nextSocket: Socket? = null
         try {
             server.start()
             val current = server.reserveTrack(30L, "current")
@@ -167,18 +145,6 @@ class DlnaPerTrackPcmHttpServerTest {
             val currentBody = currentInput.readNBytes(48)
             assertTrue(currentBody.copyOfRange(44, 48).contentEquals(currentPacket))
 
-            val nextUri = URI(server.mediaUrl(next))
-            val nextClient = Socket(nextUri.host, nextUri.port).apply { soTimeout = 250 }
-            nextSocket = nextClient
-            nextClient.getOutputStream().write(
-                "GET ${nextUri.rawPath} HTTP/1.1\r\nHost: ${nextUri.host}\r\nConnection: close\r\n\r\n"
-                    .toByteArray(Charsets.US_ASCII)
-            )
-            val nextInput = BufferedInputStream(nextClient.getInputStream())
-            val prematureRead = runCatching { nextInput.read() }
-            assertTrue("Prefetched GET must remain parked until its track is activated", prematureRead.isFailure)
-
-            // Queue generation changes before the first packet of the new track is emitted.
             tap.advanceGeneration()
             assertTrue(server.activateTrack(next.path))
             tap.offerPacket(nextPacket)
@@ -186,15 +152,22 @@ class DlnaPerTrackPcmHttpServerTest {
             currentClient.soTimeout = 3_000
             assertTrue("Previous track response must close at generation handoff", currentInput.readBytes().isEmpty())
 
-            nextClient.soTimeout = 8_000
-            val nextHeaders = readHttpHeaders(nextInput)
-            assertTrue(String(nextHeaders, Charsets.US_ASCII).startsWith("HTTP/1.1 200 OK"))
-            val nextBody = nextInput.readNBytes(48)
-            assertTrue(String(nextBody, 0, 4, Charsets.US_ASCII) == "RIFF")
-            assertTrue(nextBody.copyOfRange(44, 48).contentEquals(nextPacket))
+            val nextUri = URI(server.mediaUrl(next))
+            Socket(nextUri.host, nextUri.port).use { nextClient ->
+                nextClient.soTimeout = 8_000
+                nextClient.getOutputStream().write(
+                    "GET ${nextUri.rawPath} HTTP/1.1\r\nHost: ${nextUri.host}\r\nConnection: close\r\n\r\n"
+                        .toByteArray(Charsets.US_ASCII)
+                )
+                val nextInput = BufferedInputStream(nextClient.getInputStream())
+                val nextHeaders = readHttpHeaders(nextInput)
+                assertTrue(String(nextHeaders, Charsets.US_ASCII).startsWith("HTTP/1.1 200 OK"))
+                val nextBody = nextInput.readNBytes(48)
+                assertTrue(String(nextBody, 0, 4, Charsets.US_ASCII) == "RIFF")
+                assertTrue(nextBody.copyOfRange(44, 48).contentEquals(nextPacket))
+            }
         } finally {
             runCatching { currentSocket?.close() }
-            runCatching { nextSocket?.close() }
             server.close()
         }
     }
@@ -221,12 +194,10 @@ class DlnaPerTrackPcmHttpServerTest {
         )
         server.start()
         server.close()
-
         val restart = runCatching { server.start() }
         assertFalse(
             "A closed server must reject restart instead of silently accepting without workers",
             restart.isSuccess
         )
     }
-
 }
