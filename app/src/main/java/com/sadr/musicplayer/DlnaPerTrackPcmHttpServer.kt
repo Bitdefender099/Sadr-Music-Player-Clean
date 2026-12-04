@@ -1,5 +1,7 @@
 package com.sadr.musicplayer
 
+import androidx.media3.common.util.UnstableApi
+
 import java.io.BufferedInputStream
 import java.net.Inet4Address
 import java.net.InetAddress
@@ -21,6 +23,7 @@ import kotlin.concurrent.thread
  * current GET and a prefetched next GET concurrently, while the coordinator
  * grants exactly one worker permission to consume the shared PCM queue.
  */
+@UnstableApi
 internal class DlnaPerTrackPcmHttpServer(
     private val tap: DlnaTrackPcmSource,
     private val onStreamFailed: () -> Unit = {},
