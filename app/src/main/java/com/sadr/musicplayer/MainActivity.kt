@@ -108,7 +108,7 @@ class MainActivity : ComponentActivity() {
             val service by NovaPlaybackService.serviceState.collectAsState()
             val currentService = service
             if (controller != null && currentService != null) {
-                NavaYarEntry(controller, currentService.dsp, currentService.dlnaPcmTap)
+                NavaYarEntry(controller, currentService)
             } else {
                 Box(
                     Modifier.fillMaxSize().background(Color(0xFF090B12)),
@@ -149,8 +149,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun NavaYarEntry(
     player: androidx.media3.common.Player,
-    dsp: ParametricEqAudioProcessor,
-    dlnaPcmTap: DlnaPcmTapAudioProcessor
+    service: NovaPlaybackService
 ) {
     var splashFinished by remember { mutableStateOf(false) }
     val pulse = rememberInfiniteTransition(label = "nava-yar-splash")
@@ -168,7 +167,7 @@ private fun NavaYarEntry(
         splashFinished = true
     }
     if (splashFinished) {
-        SadrPlayer(player, dsp, dlnaPcmTap)
+        SadrPlayer(player, service)
     } else {
         Box(
             Modifier.fillMaxSize().background(
@@ -218,9 +217,10 @@ private fun NavaYarEntry(
 @Composable
 private fun SadrPlayer(
     player: androidx.media3.common.Player,
-    dsp: ParametricEqAudioProcessor,
-    dlnaPcmTap: DlnaPcmTapAudioProcessor
+    service: NovaPlaybackService
 ) {
+    val dsp = service.dsp
+    val dlnaPcmTap = service.dlnaPcmTap
     val context = androidx.compose.ui.platform.LocalContext.current
     val resolver = context.contentResolver
     val languagePreferences = remember(context) {
@@ -438,12 +438,17 @@ private fun SadrPlayer(
     var dlnaSearching by remember { mutableStateOf(false) }
     // Each remote playback attempt owns a generation. Late callbacks from an older
     // HTTP session must never tear down a newer session or restore its volume.
-    var dlnaSessionGeneration by remember { mutableLongStateOf(0L) }
+    var dlnaSessionGeneration by remember { mutableLongStateOf(service.dlnaSessionOwner.currentSessionId()) }
     var dlnaTrackTransitionGeneration by remember { mutableLongStateOf(0L) }
-    val dlnaCommandController = remember { DlnaPlaybackCommandController() }
+    val dlnaCommandController = service.dlnaSessionOwner.commands
+    fun advanceDlnaSession(): Long {
+        val next = service.dlnaSessionOwner.advanceSession()
+        dlnaSessionGeneration = next
+        return next
+    }
     val coroutineScope = rememberCoroutineScope()
     suspend fun runDlnaCommand(sessionId: Long, command: suspend () -> Unit): Boolean =
-        dlnaCommandController.withSession(sessionId, { dlnaSessionGeneration }, command)
+        dlnaCommandController.withSession(sessionId, { service.dlnaSessionOwner.currentSessionId() }, command)
     var dspSettingsLoaded by remember { mutableStateOf(false) }
 
     // The playback service outlives this screen. If the screen is removed
@@ -453,6 +458,7 @@ private fun SadrPlayer(
     val latestDlnaPlaybackActive = rememberUpdatedState(dlnaPlaybackActive)
     val latestDlnaStreaming = rememberUpdatedState(dlnaStreaming)
     val latestDlnaServer = rememberUpdatedState(dlnaHttpServer)
+    val latestDlnaRenderer = rememberUpdatedState(dlnaSelectedRenderer)
     val latestVolumeBeforeDlna = rememberUpdatedState(volumeBeforeDlna)
     val latestCastMediaServer = rememberUpdatedState(castMediaServer)
     DisposableEffect(Unit) {
@@ -462,19 +468,25 @@ private fun SadrPlayer(
     }
     DisposableEffect(dlnaPcmTap, player) {
         onDispose {
-            // Always invalidate any coroutine that may still be preparing a session.
-            dlnaSessionGeneration++
-            if (latestDlnaPlaybackActive.value ||
+            // Retire this screen's session first. A newer screen/session gets a
+            // different token, so this best-effort SOAP Stop cannot stop its playback.
+            val cleanupSessionId = advanceDlnaSession()
+            val shouldStopRemote = latestDlnaPlaybackActive.value ||
                 latestDlnaStreaming.value ||
                 latestDlnaServer.value != null ||
                 dlnaPcmTap.streamingEnabled ||
                 dlnaMuteApplied.get()
-            ) {
+            if (shouldStopRemote) {
                 dlnaPcmTap.streamingEnabled = false
                 dlnaPcmTap.clearStream()
                 latestDlnaServer.value?.close()
                 player.volume = latestVolumeBeforeDlna.value
                 dlnaMuteApplied.set(false)
+                latestDlnaRenderer.value?.let { renderer ->
+                    service.dlnaSessionOwner.launchStop(cleanupSessionId) {
+                        DlnaDiscovery.stop(renderer)
+                    }
+                }
             }
         }
     }
@@ -1998,7 +2010,7 @@ private fun SadrPlayer(
                             val track = songs.getOrNull(selectedIndex)
                             if (renderer != null && track != null) {
                                 dlnaStreaming = true
-                                val sessionId = ++dlnaSessionGeneration
+                                val sessionId = advanceDlnaSession()
                                 coroutineScope.launch {
                                     runCatching {
                                         val wavMime = "audio/wav"
