@@ -98,4 +98,35 @@ class BuiltInEqPresetsTest {
         }
     }
 
+    @Test
+    fun applyingAnyPresetWithHeadroomKeepsItsLargestPositiveBoostAtOrBelowZeroDb() {
+        BuiltInEqPresets.all.forEach { preset ->
+            val processor = ParametricEqAudioProcessor()
+            processor.preampDb = 3f
+
+            val appliedPreamp = BuiltInEqPresets.applyWithHeadroom(preset, processor)
+            val maximumBoost = (0 until processor.bandCount)
+                .maxOf { processor.bandSettings(it).gainDb }
+                .coerceAtLeast(0f)
+
+            assertEquals("Returned preamp for ${preset.id}", appliedPreamp, processor.preampDb, 0f)
+            assertTrue("Headroom for ${preset.id}", appliedPreamp in -18f..0f)
+            assertTrue(
+                "EQ boost plus automatic headroom for ${preset.id}",
+                maximumBoost + appliedPreamp <= 0.0001f
+            )
+        }
+    }
+
+    @Test
+    fun flatPresetDoesNotAddUnnecessaryPreampAttenuation() {
+        val processor = ParametricEqAudioProcessor()
+        val appliedPreamp = BuiltInEqPresets.applyWithHeadroom(
+            BuiltInEqPresets.find("flat")!!,
+            processor
+        )
+        assertEquals(0f, appliedPreamp, 0f)
+        assertEquals(0f, processor.preampDb, 0f)
+    }
+
 }
