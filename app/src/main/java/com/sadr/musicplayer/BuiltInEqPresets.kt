@@ -128,4 +128,21 @@ object BuiltInEqPresets {
         }
         processor.setBandGains(gains)
     }
+
+    /**
+     * Applies a preset and sets conservative automatic headroom for its maximum
+     * positive band gain. Returns the preamp value that the UI should display.
+     */
+    fun applyWithHeadroom(
+        preset: EqPreset,
+        processor: ParametricEqAudioProcessor
+    ): Float {
+        apply(preset, processor)
+        val maximumBoost = (0 until processor.bandCount)
+            .maxOf { processor.bandSettings(it).gainDb }
+            .coerceAtLeast(0f)
+        val safePreampDb = (-maximumBoost).coerceIn(-18f, 0f)
+        processor.updatePreampDb(safePreampDb)
+        return safePreampDb
+    }
 }
