@@ -433,6 +433,22 @@ private fun SadrPlayer(
     var limiterCeilingDb by remember { mutableFloatStateOf(dspPreferences.getFloat("limiter_ceiling_db", -1f).let { if (it.isFinite()) it.coerceIn(-6f, 0f) else -1f }) }
     var selectedEqPreset by remember { mutableStateOf(dspPreferences.getString("selected_preset", "flat")?.takeIf { it == "custom" || BuiltInEqPresets.find(it) != null } ?: "flat") }
     var presetMenuExpanded by remember { mutableStateOf(false) }
+    val customPresetPreferences = remember(context) {
+        context.getSharedPreferences("nova_ai_custom_eq_presets", Context.MODE_PRIVATE)
+    }
+    var customEqPresets by remember {
+        mutableStateOf(
+            customPresetPreferences.getStringSet("presets", emptySet()).orEmpty()
+                .mapNotNull { CustomEqPresetCodec.decode(it, dsp.bandCount) }
+                .sortedBy { it.name.lowercase(java.util.Locale.ROOT) }
+        )
+    }
+    var selectedCustomPresetName by remember {
+        mutableStateOf(dspPreferences.getString("selected_custom_preset_name", "") ?: "")
+    }
+    var customPresetName by remember { mutableStateOf("") }
+    var showSaveCustomPresetDialog by remember { mutableStateOf(false) }
+    var customPresetError by remember { mutableStateOf<String?>(null) }
     var smartMenuExpanded by remember { mutableStateOf(false) }
     var pendingSmartPreset by remember { mutableStateOf<EqPreset?>(null) }
     var helpTopic by remember { mutableStateOf<String?>(null) }
@@ -2236,6 +2252,7 @@ private fun SadrPlayer(
                         dsp = dsp,
                         onApplied = {
                             selectedEqPreset = "custom"
+                                    selectedCustomPresetName = ""
                             eqSettings = dsp.bandSettings(selectedEqBand)
                         }
                     )
@@ -2542,7 +2559,7 @@ private fun SadrPlayer(
                             }
                             Box {
                                 OutlinedButton(onClick = { presetMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) {
-                                    Text("${BuiltInEqPresets.find(selectedEqPreset)?.let { presetTitle(it.id, it.title) } ?: customPresetTitle()}  ▾")
+                                    Text("${BuiltInEqPresets.find(selectedEqPreset)?.let { presetTitle(it.id, it.title) } ?: selectedCustomPresetName.takeIf { selectedEqPreset == "custom" && it.isNotBlank() } ?: customPresetTitle()}  ▾")
                                 }
                                 DropdownMenu(expanded = presetMenuExpanded, onDismissRequest = { presetMenuExpanded = false }) {
                                     BuiltInEqPresets.all.forEach { preset ->
@@ -2556,7 +2573,51 @@ private fun SadrPlayer(
                                             }
                                         )
                                     }
+                                    if (customEqPresets.isNotEmpty()) {
+                                        Divider()
+                                        customEqPresets.forEach { preset ->
+                                            DropdownMenuItem(
+                                                text = { Text("★ ${preset.name}", fontWeight = FontWeight.SemiBold) },
+                                                onClick = {
+                                                    preset.bands.forEachIndexed { index, band ->
+                                                        dsp.setBand(index, band.frequencyHz, band.gainDb, band.q)
+                                                    }
+                                                    val safePreamp = (-dsp.estimateMaximumEqBoostDb()).coerceIn(-18f, 0f)
+                                                    preampDb = safePreamp
+                                                    dsp.updatePreampDb(safePreamp)
+                                                    selectedEqPreset = "custom"
+                                                    selectedCustomPresetName = preset.name
+                                                    dspPreferences.edit().putString("selected_custom_preset_name", preset.name).apply()
+                                                    eqSettings = dsp.bandSettings(selectedEqBand)
+                                                    presetMenuExpanded = false
+                                                },
+                                                trailingIcon = {
+                                                    TextButton(onClick = {
+                                                        val updated = customEqPresets.filterNot { it.name == preset.name }
+                                                        customEqPresets = updated
+                                                        customPresetPreferences.edit()
+                                                            .putStringSet("presets", updated.map(CustomEqPresetCodec::encode).toSet())
+                                                            .apply()
+                                                        if (selectedCustomPresetName == preset.name) {
+                                                            selectedCustomPresetName = ""
+                                                            dspPreferences.edit().remove("selected_custom_preset_name").apply()
+                                                        }
+                                                    }) { Text("×") }
+                                                }
+                                            )
+                                        }
+                                    }
                                 }
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    customPresetName = ""
+                                    customPresetError = null
+                                    showSaveCustomPresetDialog = true
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(if (uiLanguage == "fa") "ذخیره منحنی فعلی به‌عنوان پیش‌تنظیم شخصی" else "Save current EQ as a custom preset")
                             }
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Box(Modifier.weight(1f)) {
@@ -2676,6 +2737,7 @@ private fun SadrPlayer(
                                 val safeFrequency = frequency.coerceIn(20f, 20000f)
                                 eqSettings = eqSettings.copy(frequencyHz = safeFrequency)
                                 selectedEqPreset = "custom"
+                                    selectedCustomPresetName = ""
                                 dsp.setBand(selectedEqBand, safeFrequency, eqSettings.gainDb, eqSettings.q)
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2707,6 +2769,7 @@ private fun SadrPlayer(
                                 onValueChange = { value ->
                                     eqSettings = eqSettings.copy(gainDb = value)
                                     selectedEqPreset = "custom"
+                                    selectedCustomPresetName = ""
                                     dsp.setBand(selectedEqBand, eqSettings.frequencyHz, value, eqSettings.q)
                                 }
                             )
@@ -2724,6 +2787,7 @@ private fun SadrPlayer(
                                 onValueChange = { value ->
                                     eqSettings = eqSettings.copy(q = value)
                                     selectedEqPreset = "custom"
+                                    selectedCustomPresetName = ""
                                     dsp.setBand(selectedEqBand, eqSettings.frequencyHz, eqSettings.gainDb, value)
                                 }
                             )
@@ -2735,12 +2799,14 @@ private fun SadrPlayer(
                                     }
                                     eqSettings = dsp.bandSettings(selectedEqBand)
                                     selectedEqPreset = "custom"
+                                    selectedCustomPresetName = ""
                                 }) { Text(tx("صفر کردن بهره همه باندها")) }
                                 OutlinedButton(onClick = {
                                     val band = dsp.bandSettings(selectedEqBand)
                                     dsp.setBand(selectedEqBand, band.frequencyHz, 0f, 1f)
                                     eqSettings = dsp.bandSettings(selectedEqBand)
                                     selectedEqPreset = "custom"
+                                    selectedCustomPresetName = ""
                                 }) { Text(tx("بازنشانی باند")) }
                             }
                             Text(
@@ -2752,6 +2818,58 @@ private fun SadrPlayer(
                     }
                 }
 
+                if (showSaveCustomPresetDialog) {
+                    AlertDialog(
+                        onDismissRequest = { showSaveCustomPresetDialog = false },
+                        title = { Text(if (uiLanguage == "fa") "ذخیره پیش‌تنظیم شخصی" else "Save custom preset") },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    if (uiLanguage == "fa") "نامی برای منحنی فعلی ۶۴ بانده انتخاب کن. فرکانس، Gain و Q همهٔ باندها ذخیره می‌شوند."
+                                    else "Name this 64-band curve. Frequency, gain and Q for every band will be saved."
+                                )
+                                OutlinedTextField(
+                                    value = customPresetName,
+                                    onValueChange = { customPresetName = it.take(60); customPresetError = null },
+                                    singleLine = true,
+                                    label = { Text(if (uiLanguage == "fa") "نام پیش‌تنظیم" else "Preset name") },
+                                    isError = customPresetError != null
+                                )
+                                if (customPresetError != null) {
+                                    Text(customPresetError!!, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                                }
+                            }
+                        },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                val name = customPresetName.trim()
+                                if (!CustomEqPresetCodec.isValidName(name)) {
+                                    customPresetError = if (uiLanguage == "fa") "نام باید بین ۱ تا ۴۰ نویسه باشد." else "Name must contain 1 to 40 characters."
+                                } else {
+                                    val preset = CustomEqPreset(
+                                        name,
+                                        (0 until dsp.bandCount).map(dsp::bandSettings)
+                                    )
+                                    val updated = (customEqPresets.filterNot { it.name.equals(name, ignoreCase = true) } + preset)
+                                        .sortedBy { it.name.lowercase(java.util.Locale.ROOT) }
+                                    customPresetPreferences.edit()
+                                        .putStringSet("presets", updated.map(CustomEqPresetCodec::encode).toSet())
+                                        .apply()
+                                    customEqPresets = updated
+                                    selectedEqPreset = "custom"
+                                    selectedCustomPresetName = name
+                                    dspPreferences.edit().putString("selected_custom_preset_name", name).apply()
+                                    showSaveCustomPresetDialog = false
+                                }
+                            }) { Text(if (uiLanguage == "fa") "ذخیره" else "Save") }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { showSaveCustomPresetDialog = false }) {
+                                Text(if (uiLanguage == "fa") "انصراف" else "Cancel")
+                            }
+                        }
+                    )
+                }
                 if (showFirstRunLanguageChoice) {
                     AlertDialog(
                         onDismissRequest = { },
