@@ -121,7 +121,7 @@ Never mark hardware-dependent playback, audio quality, codec negotiation, or rec
 
 ## 7. Artwork and artist metadata
 - [~] Embedded artwork and opt-in online Cover Art Archive lookup with local cache.
-- [~] Offline artist alias normalization for Moein, Hayedeh and Ebi.
+- [x] Offline artist alias normalization for all six featured artists: Ebi, Moein, Hayedeh, Ghomayshi, Shadmehr and Yas; whole-token matching and Persian/Arabic character variants are covered by JVM tests.
 - [~] Optional MusicBrainz artist metadata matching with conservative confidence threshold.
 - [ ] Test privacy disclosures, cache expiry, offline behavior, false matches and large artwork memory use.
 - [ ] Keep all online metadata lookups opt-in and never upload audio files.
