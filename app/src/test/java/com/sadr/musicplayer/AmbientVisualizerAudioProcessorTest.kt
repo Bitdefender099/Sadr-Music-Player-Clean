@@ -1,0 +1,53 @@
+package com.sadr.musicplayer
+
+import androidx.media3.common.C
+import androidx.media3.common.audio.AudioProcessor
+import androidx.media3.common.util.UnstableApi
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.math.PI
+import kotlin.math.sin
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+@OptIn(UnstableApi::class)
+class AmbientVisualizerAudioProcessorTest {
+    @Test
+    fun analyzesPostDspPcmWithoutChangingAnyAudioBytes() {
+        val processor = AmbientVisualizerAudioProcessor()
+        processor.configure(AudioProcessor.AudioFormat(48_000, 2, C.ENCODING_PCM_16BIT))
+        processor.flush()
+
+        val input = ByteBuffer.allocateDirect(512 * 2 * 2).order(ByteOrder.nativeOrder())
+        repeat(512) { frame ->
+            val sample = (sin(2.0 * PI * 120.0 * frame / 48_000.0) * 12_000.0).toInt().toShort()
+            input.putShort(sample)
+            input.putShort(sample)
+        }
+        input.flip()
+        val expected = input.duplicate().order(ByteOrder.nativeOrder()).let { buffer ->
+            buildList { while (buffer.remaining() >= 2) add(buffer.short) }
+        }
+
+        processor.queueInput(input)
+        val output = processor.getOutput()
+        val actual = output.duplicate().order(ByteOrder.nativeOrder()).let { buffer ->
+            buildList { while (buffer.remaining() >= 2) add(buffer.short) }
+        }
+
+        assertEquals("Visualizer must be bit-transparent to the audio path", expected, actual)
+        assertTrue("A real low-frequency signal should produce visible energy", processor.snapshot().maxOrNull()!! > 0.2f)
+    }
+
+    @Test
+    fun handlesEndOfStreamAndFlushLifecycle() {
+        val processor = AmbientVisualizerAudioProcessor()
+        processor.configure(AudioProcessor.AudioFormat(48_000, 2, C.ENCODING_PCM_16BIT))
+        processor.flush()
+        processor.queueEndOfStream()
+        assertTrue(processor.isEnded())
+        processor.flush()
+        assertTrue(processor.snapshot().all { it == 0f })
+    }
+}
