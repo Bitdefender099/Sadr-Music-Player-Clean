@@ -1,5 +1,6 @@
 package com.sadr.musicplayer
 
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -25,5 +26,23 @@ class AudioRouteEvidenceTest {
         val note = audioRouteEvidenceNote(hasMetadata = false)
         assertTrue(note.contains("did not expose"))
         assertTrue(note.contains("unknown"))
+    }
+
+    @Test
+    fun dlnaProtocolsAreClearlyIdentifiedAsReceiverAdvertisedNotVerifiedPlayback() {
+        val note = localizedDlnaSinkEvidenceNote("en")
+        assertTrue(note.contains("receiver-advertised"))
+        assertTrue(note.contains("not yet verified"))
+        assertTrue(localizedDlnaSinkEvidenceNote("fa").contains("اعلام‌شده"))
+        assertTrue(localizedDlnaSinkEvidenceNote("ru").contains("объявленные"))
+        assertTrue(localizedDlnaSinkEvidenceNote("ar").contains("مُعلنة"))
+    }
+
+    @Test
+    fun benchmarkDisclaimerDoesNotClaimAnOverallCapabilityOrQualityIndex() {
+        val note = localizedBenchmarkLimitNote("en")
+        assertTrue(note.contains("does not score sound quality"))
+        assertFalse(note.contains("index"))
+        assertTrue(localizedBenchmarkLimitNote("fa").contains("امتیاز کیفیت صدا نمی‌دهد"))
     }
 }
