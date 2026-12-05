@@ -1235,10 +1235,10 @@ private fun SadrPlayer(
                         Divider(color = Color(0xFF34384A))
                         Text(
                             when (uiLanguage) {
-                                "fa" -> "گیرنده‌های شبکه (DLNA):"
-                                "ru" -> "Сетевые приёмники (DLNA):"
-                                "ar" -> "أجهزة الشبكة (DLNA):"
-                                else -> "Network renderers (DLNA):"
+                                "fa" -> "پروتکل‌های اعلام‌شده گیرنده‌های DLNA:"
+                                "ru" -> "Протоколы, объявленные DLNA-приёмниками:"
+                                "ar" -> "البروتوكولات المُعلنة من أجهزة DLNA:"
+                                else -> "DLNA receiver-advertised protocols:"
                             },
                             color = Mint, fontWeight = FontWeight.Bold
                         )
@@ -1256,6 +1256,10 @@ private fun SadrPlayer(
                             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0xFF171B29)).padding(10.dp)) {
                                 Text(renderer.friendlyName, color = Color.White, fontWeight = FontWeight.SemiBold)
                                 Text(
+                                    localizedDlnaSinkEvidenceNote(uiLanguage),
+                                    color = Color(0xFF9BA4BA), fontSize = 10.sp
+                                )
+                                Text(
                                     renderer.sinkProtocols.joinToString("\n") { "${it.protocol} / ${it.contentFormat} / ${it.additionalInfo}" }
                                         .ifBlank { "No sink protocol details reported" },
                                     color = Color(0xFFB9C1D2), fontSize = 10.sp
@@ -1263,12 +1267,7 @@ private fun SadrPlayer(
                             }
                         }
                         Text(
-                            when (uiLanguage) {
-                                "fa" -> "محدودیت مهم: مدل چیپ، قدرت پردازنده، توان آمپلی‌فایر، کیفیت درایورها و کیفیت واقعی صدا از این اطلاعات قابل استخراج نیست. امتیاز بالا فقط شاخص قابلیت‌های فنی اعلام‌شده است، نه رتبه کیفیت صدا."
-                                "ru" -> "Ограничение: эти данные не раскрывают чип, мощность усилителя или реальное качество звука. Индекс отражает только заявленные возможности."
-                                "ar" -> "تنبيه: لا تكشف هذه البيانات عن الشريحة أو قدرة المضخم أو جودة الصوت الفعلية. المؤشر يعكس الإمكانات المعلنة فقط."
-                                else -> "Important: chip model, CPU power, amplifier power, driver quality and actual sound quality cannot be inferred here. The index reflects reported capabilities only."
-                            },
+                            localizedBenchmarkLimitNote(uiLanguage),
                             color = Color(0xFFFFC979), fontSize = 11.sp
                         )
                     }
