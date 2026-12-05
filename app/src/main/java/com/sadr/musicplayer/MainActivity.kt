@@ -1198,10 +1198,20 @@ private fun SadrPlayer(
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Text(route.name, color = Color.White, fontWeight = FontWeight.Bold)
-                                Text(route.type, color = Mint, fontSize = 12.sp)
-                                Text("Sample rates: " + (route.sampleRates.takeIf { it.isNotEmpty() }?.joinToString { "${it / 1000.0} kHz" } ?: "Not reported"), fontSize = 11.sp)
-                                Text("Formats: " + (route.encodings.takeIf { it.isNotEmpty() }?.joinToString() ?: "Not reported"), fontSize = 11.sp)
-                                Text("Channels: " + (route.channelCounts.takeIf { it.isNotEmpty() }?.joinToString() ?: "Not reported"), fontSize = 11.sp)
+                                Text(localizedAudioRouteType(route.type, uiLanguage), color = Mint, fontSize = 12.sp)
+                                val notReported = when (uiLanguage) {
+                                    "fa" -> "گزارش نشده"
+                                    "ru" -> "Не сообщается"
+                                    "ar" -> "غير مُعلن"
+                                    else -> "Not reported"
+                                }
+                                val ratesLabel = when (uiLanguage) { "fa" -> "نرخ نمونه"; "ru" -> "Частоты дискретизации"; "ar" -> "معدلات أخذ العينات"; else -> "Sample rates" }
+                                val formatsLabel = when (uiLanguage) { "fa" -> "قالب‌ها"; "ru" -> "Форматы"; "ar" -> "التنسيقات"; else -> "Formats" }
+                                val channelsLabel = when (uiLanguage) { "fa" -> "کانال‌ها"; "ru" -> "Каналы"; "ar" -> "القنوات"; else -> "Channels" }
+                                val rateUnit = when (uiLanguage) { "fa" -> "کیلوهرتز"; "ru" -> "кГц"; "ar" -> "كيلوهرتز"; else -> "kHz" }
+                                Text("$ratesLabel: " + (route.sampleRates.takeIf { it.isNotEmpty() }?.joinToString { "${it / 1000.0} $rateUnit" } ?: notReported), fontSize = 11.sp)
+                                Text("$formatsLabel: " + (route.encodings.takeIf { it.isNotEmpty() }?.joinToString() ?: notReported), fontSize = 11.sp)
+                                Text("$channelsLabel: " + (route.channelCounts.takeIf { it.isNotEmpty() }?.joinToString() ?: notReported), fontSize = 11.sp)
                                 Text(
                                     when (uiLanguage) {
                                         "fa" -> "وضعیت: فقط اطلاعات اعلام‌شده توسط اندروید"

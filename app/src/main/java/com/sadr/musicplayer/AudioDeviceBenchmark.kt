@@ -67,3 +67,14 @@ internal fun audioRouteEvidenceNote(hasMetadata: Boolean): String =
     } else {
         "Android did not expose format capabilities. Active negotiated format is unknown."
     }
+
+
+internal fun localizedAudioRouteType(type: String, language: String): String {
+    val labels = when (language) {
+        "fa" -> mapOf("Bluetooth A2DP" to "بلوتوث A2DP", "Bluetooth LE headset" to "هدست بلوتوث کم‌مصرف", "Bluetooth LE speaker" to "بلندگوی بلوتوث کم‌مصرف", "Bluetooth SCO" to "بلوتوث SCO", "Wired headphones" to "هدفون سیمی", "Wired headset" to "هدست سیمی", "USB audio" to "صدای USB", "HDMI" to "HDMI", "Phone speaker" to "بلندگوی گوشی")
+        "ru" -> mapOf("Bluetooth LE headset" to "Гарнитура Bluetooth LE", "Bluetooth LE speaker" to "Колонка Bluetooth LE", "Wired headphones" to "Проводные наушники", "Wired headset" to "Проводная гарнитура", "USB audio" to "USB-аудио", "Phone speaker" to "Динамик телефона")
+        "ar" -> mapOf("Bluetooth LE headset" to "سماعة Bluetooth LE", "Bluetooth LE speaker" to "مكبر Bluetooth LE", "Wired headphones" to "سماعات سلكية", "Wired headset" to "سماعة رأس سلكية", "USB audio" to "صوت USB", "Phone speaker" to "مكبر الهاتف")
+        else -> emptyMap()
+    }
+    return labels[type] ?: type
+}

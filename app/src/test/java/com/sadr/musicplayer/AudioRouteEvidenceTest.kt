@@ -13,6 +13,14 @@ class AudioRouteEvidenceTest {
     }
 
     @Test
+    fun routeTypesAreLocalizedAndUnknownTypesStayVisible() {
+        assertTrue(localizedAudioRouteType("Bluetooth A2DP", "fa").contains("بلوتوث"))
+        assertTrue(localizedAudioRouteType("Wired headphones", "ru").contains("наушники"))
+        assertTrue(localizedAudioRouteType("HDMI", "ar") == "HDMI")
+        assertTrue(localizedAudioRouteType("Future route", "fa") == "Future route")
+    }
+
+    @Test
     fun missingCapabilitiesAreExplicitlyUnknown() {
         val note = audioRouteEvidenceNote(hasMetadata = false)
         assertTrue(note.contains("did not expose"))
