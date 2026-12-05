@@ -247,7 +247,7 @@ class AmbientVisualizerAudioProcessor : AudioProcessor {
     }
 }
 
-@OptIn(UnstableApi::class)
+@UnstableApi
 @Composable
 fun AmbientVisualizerDialog(
     processor: AmbientVisualizerAudioProcessor,
