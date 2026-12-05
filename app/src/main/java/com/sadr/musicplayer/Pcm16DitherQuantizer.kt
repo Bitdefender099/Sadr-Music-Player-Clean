@@ -21,17 +21,14 @@ internal class Pcm16DitherQuantizer(
     fun configure(channelCount: Int) {
         require(channelCount > 0)
         errors = DoubleArray(channelCount)
-        randomStates = LongArray(channelCount) { index ->
-            0x4D595DF4D0F33173L xor ((index + 1L) * 0x9E3779B97F4A7C15UL.toLong())
-        }
+        // Identical left/right samples receive identical dither, preserving
+        // exact stereo symmetry while keeping independent error-feedback state.
+        randomStates = LongArray(channelCount) { 0x4D595DF4D0F33173L }
     }
 
     fun reset() {
         errors.fill(0.0)
-        for (index in randomStates.indices) {
-            randomStates[index] = 0x4D595DF4D0F33173L xor
-                ((index + 1L) * 0x9E3779B97F4A7C15UL.toLong())
-        }
+        randomStates.fill(0x4D595DF4D0F33173L)
     }
 
     fun quantize(sample: Double, channel: Int): Short {
