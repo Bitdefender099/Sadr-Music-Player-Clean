@@ -332,6 +332,7 @@ class ParametricEqAudioProcessor : AudioProcessor {
         val bytes = inputBuffer.remaining()
         if (bytes == 0) return
         if (!enabled) {
+            resetSignalStateForBypass()
             val bypass = obtainOutputBuffer(bytes)
             if (inputFormat.encoding == C.ENCODING_PCM_FLOAT) {
                 // Disabling EQ must not turn the processor into a NaN/Infinity
