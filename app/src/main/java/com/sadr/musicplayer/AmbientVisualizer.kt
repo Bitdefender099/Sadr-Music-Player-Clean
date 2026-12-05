@@ -70,6 +70,8 @@ class AmbientVisualizerAudioProcessor : AudioProcessor {
     private var inputFormat = AudioProcessor.AudioFormat.NOT_SET
     private var outputFormat = AudioProcessor.AudioFormat.NOT_SET
     private var outputBuffer: ByteBuffer = AudioProcessor.EMPTY_BUFFER
+    private var reusableOutputBuffer: ByteBuffer? = null
+    private var ended = false
     private var sampleRate = 48_000
     private var channelCount = 2
     private val frame = FloatArray(FFT_SIZE)
@@ -79,7 +81,6 @@ class AmbientVisualizerAudioProcessor : AudioProcessor {
         0.5 - 0.5 * cos(2.0 * PI * index / (FFT_SIZE - 1))
     }
     private var framePosition = 0
-    private var bands = Array(BAND_COUNT) { 0f }
     @Volatile private var publishedBands = FloatArray(BAND_COUNT)
     private var bandRanges = Array(BAND_COUNT) { 1..1 }
 
@@ -209,10 +210,13 @@ class AmbientVisualizerAudioProcessor : AudioProcessor {
     }
 
     private fun obtainBuffer(size: Int): ByteBuffer {
-        if (outputBuffer.capacity() < size) {
-            outputBuffer = ByteBuffer.allocateDirect(size).order(ByteOrder.nativeOrder())
-        } else outputBuffer.clear()
-        return outputBuffer
+        var buffer = reusableOutputBuffer
+        if (buffer == null || buffer.capacity() < size) {
+            buffer = ByteBuffer.allocateDirect(size).order(ByteOrder.nativeOrder())
+            reusableOutputBuffer = buffer
+        }
+        buffer.clear()
+        return buffer
     }
 
     fun snapshot(): FloatArray = publishedBands.copyOf()
@@ -220,7 +224,6 @@ class AmbientVisualizerAudioProcessor : AudioProcessor {
     private fun resetAnalysis() {
         framePosition = 0
         publishedBands = FloatArray(BAND_COUNT)
-        bands = Array(BAND_COUNT) { 0f }
     }
 
     override fun getOutput(): ByteBuffer {
@@ -229,17 +232,17 @@ class AmbientVisualizerAudioProcessor : AudioProcessor {
         return result
     }
 
-    override fun queueEndOfStream() = Unit
-    override fun isEnded(): Boolean = false
+    override fun queueEndOfStream() { ended = true }
+    override fun isEnded(): Boolean = ended && outputBuffer === AudioProcessor.EMPTY_BUFFER
     override fun flush() {
         outputBuffer = AudioProcessor.EMPTY_BUFFER
+        ended = false
         resetAnalysis()
     }
     override fun reset() {
         flush()
         inputFormat = AudioProcessor.AudioFormat.NOT_SET
         outputFormat = AudioProcessor.AudioFormat.NOT_SET
-        bands = Array(BAND_COUNT) { 0f }
     }
 }
 
@@ -262,6 +265,7 @@ fun AmbientVisualizerDialog(
         }.getOrNull()
     }
     var levels by remember { mutableStateOf(FloatArray(32)) }
+    val latestLevels by androidx.compose.runtime.rememberUpdatedState(levels)
     var flashEnabled by remember { mutableStateOf(false) }
     var flashAvailable by remember { mutableStateOf(flashCameraId != null) }
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -278,15 +282,23 @@ fun AmbientVisualizerDialog(
         }
     }
 
-    LaunchedEffect(flashEnabled, levels, flashCameraId) {
+    LaunchedEffect(flashEnabled, flashCameraId) {
         val id = flashCameraId
         if (!flashEnabled || id == null ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED
         ) {
             if (id != null) runCatching { cameraManager.setTorchMode(id, false) }
         } else {
-            val bass = levels.take(8).maxOrNull() ?: 0f
-            runCatching { cameraManager.setTorchMode(id, bass > 0.42f) }
+            var torchOn = false
+            while (true) {
+                val bass = latestLevels.take(8).maxOrNull() ?: 0f
+                val next = if (torchOn) bass > 0.30f else bass > 0.48f
+                if (next != torchOn) {
+                    runCatching { cameraManager.setTorchMode(id, next) }
+                    torchOn = next
+                }
+                delay(180)
+            }
         }
     }
 
