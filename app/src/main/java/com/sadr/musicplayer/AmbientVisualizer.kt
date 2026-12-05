@@ -368,7 +368,7 @@ fun AmbientVisualizerDialog(
                         Column(Modifier.weight(1f)) {
                             Text("فلش هماهنگ با ضرب‌آهنگ", color = Color.White)
                             Text(
-                                if (flashAvailable) "فقط هنگام ضرب‌های قوی روشن می‌شود؛ برای استفادهٔ طولانی مناسب نیست."
+                                if (flashAvailable) "نور چشمک‌زن؛ در صورت حساسیت به نور یا سابقهٔ تشنج خاموش نگه دار."
                                 else "فلش یا مجوز دوربین در دسترس نیست.",
                                 color = Color(0xFF9BA4BA), fontSize = 10.sp
                             )
