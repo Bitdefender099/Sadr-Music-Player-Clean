@@ -18,6 +18,7 @@ class AmbientVisualizerAudioProcessorTest {
         val processor = AmbientVisualizerAudioProcessor()
         processor.configure(AudioProcessor.AudioFormat(48_000, 2, C.ENCODING_PCM_16BIT))
         processor.flush()
+        processor.setAnalysisEnabled(true)
 
         val input = ByteBuffer.allocateDirect(512 * 2 * 2).order(ByteOrder.nativeOrder())
         repeat(512) { frame ->
@@ -50,4 +51,39 @@ class AmbientVisualizerAudioProcessorTest {
         processor.flush()
         assertTrue(processor.snapshot().all { it == 0f })
     }
+
+    @Test
+    fun fftIsSkippedWhenVisualizerIsClosedAndReopensWithFreshAudio() {
+        val processor = AmbientVisualizerAudioProcessor()
+        processor.configure(AudioProcessor.AudioFormat(48_000, 2, C.ENCODING_PCM_16BIT))
+        processor.flush()
+
+        fun renderTone() : List<Short> {
+            val input = ByteBuffer.allocateDirect(512 * 2 * 2).order(ByteOrder.nativeOrder())
+            repeat(512) { frame ->
+                val sample = (sin(2.0 * PI * 120.0 * frame / 48_000.0) * 12_000.0).toInt().toShort()
+                input.putShort(sample)
+                input.putShort(sample)
+            }
+            input.flip()
+            processor.queueInput(input)
+            val output = processor.getOutput().order(ByteOrder.nativeOrder())
+            return buildList { while (output.remaining() >= 2) add(output.short) }
+        }
+
+        val closedOutput = renderTone()
+        assertTrue("Closed visualizer must not spend time publishing FFT data", processor.snapshot().all { it == 0f })
+        assertEquals(1_024, closedOutput.size)
+
+        processor.setAnalysisEnabled(true)
+        val openOutput = renderTone()
+        assertTrue("Opening visualizer must analyze fresh incoming audio", processor.snapshot().maxOrNull()!! > 0.2f)
+        assertEquals(closedOutput, openOutput)
+
+        processor.setAnalysisEnabled(false)
+        assertTrue("Closing visualizer clears stale display levels", processor.snapshot().all { it == 0f })
+        assertEquals(1_024, renderTone().size)
+        assertTrue("Closed visualizer remains analysis-free", processor.snapshot().all { it == 0f })
+    }
+
 }
