@@ -2253,6 +2253,7 @@ private fun SadrPlayer(
                         onApplied = {
                             selectedEqPreset = "custom"
                                     selectedCustomPresetName = ""
+                                    dspPreferences.edit().remove("selected_custom_preset_name").apply()
                             eqSettings = dsp.bandSettings(selectedEqBand)
                         }
                     )
@@ -2568,6 +2569,8 @@ private fun SadrPlayer(
                                             onClick = {
                                                 preampDb = BuiltInEqPresets.applyWithHeadroom(preset, dsp)
                                                 selectedEqPreset = preset.id
+                                                selectedCustomPresetName = ""
+                                                dspPreferences.edit().remove("selected_custom_preset_name").apply()
                                                 eqSettings = dsp.bandSettings(selectedEqBand)
                                                 presetMenuExpanded = false
                                             }
@@ -2600,6 +2603,7 @@ private fun SadrPlayer(
                                                             .apply()
                                                         if (selectedCustomPresetName == preset.name) {
                                                             selectedCustomPresetName = ""
+                                    dspPreferences.edit().remove("selected_custom_preset_name").apply()
                                                             dspPreferences.edit().remove("selected_custom_preset_name").apply()
                                                         }
                                                     }) { Text("×") }
@@ -2738,6 +2742,7 @@ private fun SadrPlayer(
                                 eqSettings = eqSettings.copy(frequencyHz = safeFrequency)
                                 selectedEqPreset = "custom"
                                     selectedCustomPresetName = ""
+                                    dspPreferences.edit().remove("selected_custom_preset_name").apply()
                                 dsp.setBand(selectedEqBand, safeFrequency, eqSettings.gainDb, eqSettings.q)
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2770,6 +2775,7 @@ private fun SadrPlayer(
                                     eqSettings = eqSettings.copy(gainDb = value)
                                     selectedEqPreset = "custom"
                                     selectedCustomPresetName = ""
+                                    dspPreferences.edit().remove("selected_custom_preset_name").apply()
                                     dsp.setBand(selectedEqBand, eqSettings.frequencyHz, value, eqSettings.q)
                                 }
                             )
@@ -2788,6 +2794,7 @@ private fun SadrPlayer(
                                     eqSettings = eqSettings.copy(q = value)
                                     selectedEqPreset = "custom"
                                     selectedCustomPresetName = ""
+                                    dspPreferences.edit().remove("selected_custom_preset_name").apply()
                                     dsp.setBand(selectedEqBand, eqSettings.frequencyHz, eqSettings.gainDb, value)
                                 }
                             )
@@ -2800,6 +2807,7 @@ private fun SadrPlayer(
                                     eqSettings = dsp.bandSettings(selectedEqBand)
                                     selectedEqPreset = "custom"
                                     selectedCustomPresetName = ""
+                                    dspPreferences.edit().remove("selected_custom_preset_name").apply()
                                 }) { Text(tx("صفر کردن بهره همه باندها")) }
                                 OutlinedButton(onClick = {
                                     val band = dsp.bandSettings(selectedEqBand)
@@ -2807,6 +2815,7 @@ private fun SadrPlayer(
                                     eqSettings = dsp.bandSettings(selectedEqBand)
                                     selectedEqPreset = "custom"
                                     selectedCustomPresetName = ""
+                                    dspPreferences.edit().remove("selected_custom_preset_name").apply()
                                 }) { Text(tx("بازنشانی باند")) }
                             }
                             Text(
