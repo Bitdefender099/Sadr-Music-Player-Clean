@@ -211,7 +211,7 @@ class AmbientVisualizerAudioProcessor : AudioProcessor {
 
     private fun obtainBuffer(size: Int): ByteBuffer {
         var buffer = reusableOutputBuffer
-        if (buffer == null || buffer.capacity() < size) {
+        if (buffer == null || buffer.capacity() < size || buffer.hasRemaining()) {
             buffer = ByteBuffer.allocateDirect(size).order(ByteOrder.nativeOrder())
             reusableOutputBuffer = buffer
         }
@@ -236,6 +236,7 @@ class AmbientVisualizerAudioProcessor : AudioProcessor {
     override fun isEnded(): Boolean = ended && outputBuffer === AudioProcessor.EMPTY_BUFFER
     override fun flush() {
         outputBuffer = AudioProcessor.EMPTY_BUFFER
+        reusableOutputBuffer = null
         ended = false
         resetAnalysis()
     }
@@ -246,6 +247,7 @@ class AmbientVisualizerAudioProcessor : AudioProcessor {
     }
 }
 
+@OptIn(UnstableApi::class)
 @Composable
 fun AmbientVisualizerDialog(
     processor: AmbientVisualizerAudioProcessor,
