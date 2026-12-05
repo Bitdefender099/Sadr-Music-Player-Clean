@@ -88,32 +88,7 @@ object BuiltInEqPresets {
             20f to 0.5f, 60f to 0.5f, 120f to 0f, 250f to 0f, 500f to 0f,
             1000f to 0f, 2500f to -0.5f, 5000f to -1f, 10000f to -1f, 20000f to -1f
         )),
-        // Artist-inspired starting curves, not measurements of an artist's masters.
-        // Each is deliberately restrained so headroom remains manageable.
-        EqPreset("artist_ebi", "Ebi • ابی", "گرمای ملایم بیس، بدنهٔ وکال و وضوح حضور؛ نقطهٔ شروع برای آثار ابی، نه تنظیم مرجع مسترینگ", curve(
-            20f to 0.5f, 60f to 1.2f, 120f to 0.8f, 250f to -0.3f, 500f to -0.2f,
-            1000f to 0.4f, 2500f to 1.2f, 5000f to 0.8f, 10000f to 0.4f, 20000f to 0f
-        )),
-        EqPreset("artist_moein", "Moein • معین", "تمرکز ملایم بر وضوح وکال و حفظ گرمای صدای میانی برای آثار معین", curve(
-            20f to 0.3f, 60f to 0.8f, 120f to 0.5f, 250f to -0.4f, 500f to 0f,
-            1000f to 0.7f, 2500f to 1.3f, 5000f to 0.6f, 10000f to 0.2f, 20000f to 0f
-        )),
-        EqPreset("artist_hayedeh", "Hayedeh • هایده", "بدنهٔ گرم وکال، با حضور کنترل‌شده و حفظ لطافت صدا برای آثار هایده", curve(
-            20f to 0.5f, 60f to 0.8f, 120f to 0.7f, 250f to 0.3f, 500f to 0.2f,
-            1000f to 0.5f, 2500f to 1.1f, 5000f to 0.5f, 10000f to 0.2f, 20000f to 0f
-        )),
-        EqPreset("artist_ghomayshi", "Ghomayshi • قمیشی", "کمی عمق و فضا در پایین‌ها و جزئیات ملایم در بالا برای آثار قمیشی", curve(
-            20f to 0.8f, 60f to 1.1f, 120f to 0.5f, 250f to -0.5f, 500f to -0.2f,
-            1000f to 0.2f, 2500f to 0.6f, 5000f to 0.9f, 10000f to 0.8f, 20000f to 0.2f
-        )),
-        EqPreset("artist_shadmehr", "Shadmehr • شادمهر", "بیس و انرژی پاپ کمی برجسته‌تر، بدون بالا بردن افراطی تریبل", curve(
-            20f to 1f, 60f to 1.5f, 120f to 1f, 250f to -0.5f, 500f to -0.3f,
-            1000f to 0.3f, 2500f to 1f, 5000f to 0.8f, 10000f to 0.4f, 20000f to 0f
-        )),
-        EqPreset("artist_yas", "Yas • یاس", "پایهٔ بیس کنترل‌شده و حضور شفاف گفتار برای آثار رپ؛ بدون ادعای تطبیق با هر ترک", curve(
-            20f to 0.8f, 60f to 1.3f, 120f to 0.7f, 250f to -0.8f, 500f to -0.2f,
-            1000f to 0.6f, 2500f to 1.4f, 5000f to 0.8f, 10000f to 0.2f, 20000f to 0f
-        ))
+
     )
 
     fun find(id: String): EqPreset? = all.firstOrNull { it.id == id }
