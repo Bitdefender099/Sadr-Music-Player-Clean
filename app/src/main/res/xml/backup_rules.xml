@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <!-- Preserve only user-approved preferences. All other app-private data,
+         including listening history and personal taste, is excluded. -->
+    <include domain="sharedpref" path="nova_ai_language.xml" />
+    <include domain="sharedpref" path="nova_ai_dsp_settings.xml" />
+    <include domain="sharedpref" path="nova_ai_custom_eq_presets.xml" />
+</full-backup-content>
