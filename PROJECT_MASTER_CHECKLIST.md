@@ -39,11 +39,11 @@ Never mark hardware-dependent playback, audio quality, codec negotiation, or rec
 - [~] Presets: Flat, Rock, Pop, Jazz, Classical, Hip-Hop, Electronic, Acoustic, Vocal, Bass Boost, Treble Clarity and Lounge.
 - [~] Preamp, compressor and sample-peak limiter.
 - [~] Persist DSP settings and custom preset changes.
-- [ ] Verify DSP settings survive service recreation and are shared by local, Bluetooth, Cast and DLNA routes.
+- [ ] Verify DSP settings survive service recreation and remain consistent across local, Bluetooth, Cast and DLNA routes on physical devices.
 - [ ] Verify no clipping, channel bleed, clicks, zipper noise or state leakage between tracks.
-- [~] Add automated frequency-response, gain, channel-isolation, clipping and sample-format tests; frequency-response, stereo, dynamics and PCM bypass tests exist, but latest CI is pending.
+- [x] Automated frequency-response, gain, channel-isolation, clipping and sample-format regression tests are present; current main CI run [47520781960](https://github.com/Bitdefender099/Sadr-Music-Player-Clean/actions/runs/47520781960) passed all five stages.
 - [ ] Improve limiter if required: true-peak oversampling/look-ahead, with CPU and latency measurements.
-- [ ] Add quality-controlled resampling and dither/noise shaping where technically justified.
+- [~] Quality-controlled FIR resampling is present (32-tap / 1024-phase for the current DLNA conversion path); broader route/quality measurements remain open.\n- [x] Add TPDF dithering with noise shaping for PCM bit-depth reduction; PR #71 merged and CI verified in run [47412847092](https://github.com/Bitdefender099/Sadr-Music-Player-Clean/actions/runs/47412847092).
 - [ ] Validate 16-bit and float processor paths and document output bit-depth limits.
 - [ ] Gapless playback and DSP state continuity must be verified with test tracks.
 
@@ -63,7 +63,7 @@ Never mark hardware-dependent playback, audio quality, codec negotiation, or rec
 - [ ] Discover Cast receivers on the local network and show receiver name/status.
 - [~] Add visible Cast session lifecycle/status, connect/disconnect cleanup, remote pause/resume and seek controls; code and PR CI verified, physical reconnect/control behavior remains untested.
 - [~] Show remote stream position/duration and allow seeking through the Cast RemoteMediaClient; polling and command feedback are implemented, but seek accuracy and receiver-specific behavior need physical-device validation.
-- [~] Current Cast handoff sends the original local file to the receiver; UI explicitly discloses that phone DSP is not applied. Processed-PCM Cast transport remains unimplemented.
+- [~] Chromecast DSP playback is implemented through a buffered AAC/MP4 export using an independent processor built from a frozen DSP settings snapshot, then served over the local HTTP endpoint. PR #77 and main-branch CI passed; physical receiver playback and codec compatibility remain unverified.
 - [~] Local-file handoff uses a tokenized, bounded local HTTP server with GET/HEAD and single byte-range support, MIME validation, LAN-first interface selection, lifecycle cleanup and request-framing hardening; format compatibility still requires real receiver testing.
 - [ ] Test Chromecast generations and Google TV devices; document codec/container limitations.
 - [ ] Show active Cast route and distinguish it from Bluetooth and DLNA.
@@ -153,14 +153,13 @@ Never mark hardware-dependent playback, audio quality, codec negotiation, or rec
 - [ ] Record Android version, app commit, device firmware, route, format and test result for every test.
 
 ## Current known release blockers
-1. Main commit `b3a64e17cce82219296d69cae12266f476cd4bc4` passed Kotlin compilation and JVM unit tests in run [46956148193](https://github.com/Bitdefender099/Sadr-Music-Player-Clean/actions/runs/46956148193). Subsequent merged PRs #2, #3 and #4 each passed their PR verification; the combined main-branch run after these merges is pending.
-2. Activity observes MediaSessionService lifecycle through a StateFlow registry and releases MediaController on stop. A DisposableEffect now closes an active DLNA server, disables/clears the PCM tap and restores local volume if the screen is disposed. CI passes; process recreation and real-device lifecycle still need testing.
-3. No verified proof that DSP is audible over Sony DLNA.
-4. DLNA queue-overflow and post-overflow local-PCM regression tests pass in CI. Screen disposal also cleans up the HTTP server and restores local volume. Socket-level timeout and physical Sony disconnect/reconnect tests remain pending.
-5. Chromecast route discovery/picker and Wi-Fi Direct peer discovery are now in code but not compiled or device-tested; Cast media transfer and Wi-Fi Direct audio transport remain unimplemented.
-6. Bluetooth metadata is preliminary; active codec/negotiated format reporting is not complete.
-7. No final release APK; do not build until blockers are resolved and the project is near release.
-
+1. Main commit `698c82002957ae121b0d2a761e2fd45f3251c665` passed all five main-branch CI stages in run [47520781960](https://github.com/Bitdefender099/Sadr-Music-Player-Clean/actions/runs/47520781960): Kotlin compilation, unit tests, Android lint, debug package assembly and verification summary.
+2. MediaSessionService/MediaController lifecycle and the DSP → visualizer → DLNA PCM tap chain are present in code; service/process recreation, screen-off playback, notification controls and long-run lifecycle still need physical-device verification.
+3. Sony BDV-E880: actual DSP audibility, 16-bit stereo 48 kHz playback, seeking, track transitions and disconnect/reconnect recovery remain unverified on the physical receiver.
+4. Chromecast: DSP-processed AAC/MP4 export and HTTP delivery are implemented; actual receiver discovery/playback, remote controls, seek accuracy, codec compatibility and cleanup need a physical Chromecast/Google TV test.
+5. Bluetooth: active codec and negotiated format reporting, plus SBC/AAC/aptX/LDAC device-matrix testing, remain incomplete.
+6. UI/language/accessibility review, app upgrade/migration, release signing and store-specific billing integration remain open.
+7. No release APK has been produced, by design; keep APK generation for the release-candidate stage.
 
 ## DSP robustness follow-up (2026-12-02)
 - [x] Guard preamp, compressor, limiter and EQ band updates against NaN/Infinity values.
@@ -258,7 +257,7 @@ Never mark hardware-dependent playback, audio quality, codec negotiation, or rec
 - [~] Make MediaSessionService teardown release the DLNA tap, media session and ExoPlayer independently so one cleanup failure does not block the rest.
 - [~] On Media3 playback/decoder error during DLNA, invalidate the remote session, close the stream, restore local volume immediately and send best-effort SOAP Stop.
 - [ ] Verify current main compilation and full JVM test suite in GitHub Actions; current HEAD has not yet been confirmed by a completed run.
-- [ ] Verify Cast media handoff and DSP behavior on actual Chromecast hardware; current Cast SDK integration provides route selection/session setup only.
+- [ ] Verify Cast receiver discovery, DSP-processed AAC/MP4 playback, pause/resume, seek accuracy, disconnect/reconnect and cache-file cleanup on actual Chromecast/Google TV hardware.
 - [ ] Verify Bluetooth negotiated codec reporting on supported physical devices; no codec is inferred from device brand/model.
 - [ ] Verify local-file and processed-PCM DLNA playback, pause/resume/seek/track transitions and long-run reconnect behavior on Sony BDV-E880.
 
@@ -278,7 +277,7 @@ Never mark hardware-dependent playback, audio quality, codec negotiation, or rec
 - [~] Add FIR sample-rate-transition test: flush the prior rate's delayed tail before starting the new decoder-rate segment, and verify exact combined output frame count.
 - [~] Reject interleaved stereo buffers with an incomplete final frame instead of silently ignoring the trailing channel sample.
 - [~] Add FIR tests for incomplete stereo-frame rejection and normalized PCM16 clipping.
-- [ ] Confirm the latest test additions pass together on the current main HEAD; no check run has yet been reported for the newest commit.
+- [x] Current main compile, unit tests, Android lint, debug package assembly and verification summary all passed in run [47520781960](https://github.com/Bitdefender099/Sadr-Music-Player-Clean/actions/runs/47520781960).
 
 
 ## DLNA PCM HTTP request hardening (2026-12-02)
@@ -304,7 +303,7 @@ Never mark hardware-dependent playback, audio quality, codec negotiation, or rec
 - [x] Observe Cast session lifecycle, invalidate pending handoffs and close the temporary media server when the receiver session ends; remove the listener when the screen is disposed. PR #10 passed CI run [46961818203](https://github.com/Bitdefender099/Sadr-Music-Player-Clean/actions/runs/46961818203).
 - [x] Combined main branch after PR #10 passed CI run [47039637970](https://github.com/Bitdefender099/Sadr-Music-Player-Clean/actions/runs/47039637970).
 - [ ] Verify receiver discovery, local-file playback, pause/resume, disconnect/reconnect and supported container/codec combinations on physical Chromecast/Google TV hardware.
-- [ ] Implement a separate processed-PCM Cast transport only after confirming a receiver-compatible live format and validating that the receiver can fetch and play it. Current local-file handoff does not carry phone DSP.
+- [x] Implement DSP-processed Cast export: Media3 Transformer renders the selected local track to buffered AAC/MP4 using a separate processor created from the captured EQ, preamp, compressor and limiter settings. PR #77 and main-branch CI passed. This is a buffered transcode, not live PCM streaming.
 - [ ] Validate the local HTTP server and byte-range behavior against real renderers; passing JVM tests is not a hardware compatibility claim.
 
 
@@ -333,3 +332,11 @@ Never mark hardware-dependent playback, audio quality, codec negotiation, or rec
 - [x] Ignore blank document IDs/names and deduplicate audio document IDs during traversal.
 - [x] Keep diagnostic logging limited to the exception class; do not log user file names, document IDs or content URIs.
 - [ ] Verify permission revocation, cursor failures and partial provider outages with instrumented tests and real Android SAF providers.
+
+
+## Latest verified feature batch (2026-12-05)
+
+- [x] PR #74: add a post-DSP, read-only 32-band ambient visualizer processor and Compose visualizer. The service audio chain is `DSP → visualizer → DLNA PCM tap`, so analysis observes the processed signal without changing PCM. PR CI run [47494835381](https://github.com/Bitdefender099/Sadr-Music-Player-Clean/actions/runs/47494835381) and main CI run [47496154467](https://github.com/Bitdefender099/Sadr-Music-Player-Clean/actions/runs/47496154467) passed. Flash is optional and permission-gated; camera permission is only used for torch control. Actual phone/flash behavior still needs device testing.
+- [x] PR #76: add validated, versioned custom EQ preset save/load/delete with Unicode names, 1–64 bands and safe frequency/gain/Q bounds. Applying a preset updates bands atomically and recalculates headroom. Main CI run [47501495365](https://github.com/Bitdefender099/Sadr-Music-Player-Clean/actions/runs/47501495365) passed.
+- [x] PR #77: add DSP-processed Chromecast export using Media3 Transformer, AAC in MP4, isolated DSP processor snapshots, local HTTP file delivery and session cleanup. PR CI run [47519930329](https://github.com/Bitdefender099/Sadr-Music-Player-Clean/actions/runs/47519930329) and main CI run [47520781960](https://github.com/Bitdefender099/Sadr-Music-Player-Clean/actions/runs/47520781960) passed. Physical receiver playback remains open.
+- [ ] Physical route testing remains the next evidence gate: Sony BDV-E880 DLNA, Chromecast/Google TV, Bluetooth codecs, ambient visualizer/flash and screen-off service behavior.
