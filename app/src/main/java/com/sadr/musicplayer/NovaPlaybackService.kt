@@ -24,6 +24,8 @@ class NovaPlaybackService : MediaSessionService() {
         private set
     lateinit var dlnaPcmTap: DlnaPcmTapAudioProcessor
         private set
+    lateinit var ambientVisualizer: AmbientVisualizerAudioProcessor
+        private set
 
     private lateinit var player: ExoPlayer
     private lateinit var mediaSession: MediaSession
@@ -35,6 +37,7 @@ class NovaPlaybackService : MediaSessionService() {
         dsp = ParametricEqAudioProcessor()
         dlnaSessionOwner = DlnaSessionOwner()
         dlnaPcmTap = DlnaPcmTapAudioProcessor()
+        ambientVisualizer = AmbientVisualizerAudioProcessor()
         val renderersFactory = object : DefaultRenderersFactory(this) {
             override fun buildAudioSink(
                 context: Context,
@@ -46,7 +49,7 @@ class NovaPlaybackService : MediaSessionService() {
                     .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
                     // Media3 applies processors in array order: EQ/dynamics first,
                     // then the DLNA tap captures the already-processed PCM.
-                    .setAudioProcessors(createNovaAudioProcessorChain(dsp, dlnaPcmTap))
+                    .setAudioProcessors(createNovaAudioProcessorChain(dsp, ambientVisualizer, dlnaPcmTap))
                     .build()
             }
         }
@@ -93,5 +96,6 @@ class NovaPlaybackService : MediaSessionService() {
 @UnstableApi
 internal fun createNovaAudioProcessorChain(
     dsp: ParametricEqAudioProcessor,
+    visualizer: AmbientVisualizerAudioProcessor,
     dlnaTap: DlnaPcmTapAudioProcessor
-): Array<androidx.media3.common.audio.AudioProcessor> = arrayOf(dsp, dlnaTap)
+): Array<androidx.media3.common.audio.AudioProcessor> = arrayOf(dsp, visualizer, dlnaTap)
