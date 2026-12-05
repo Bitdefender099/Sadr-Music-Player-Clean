@@ -22,10 +22,13 @@ internal object ArtistNameResolver {
             .split(Regex("[^\\p{L}\\p{N}]+"))
             .filter { it.isNotBlank() }
 
-        // Filename aliases can recover known artists even when ID3 artist tags are wrong.
+        // Match complete aliases only, so names such as "Yasmin" are not mistaken for Yas.
         val moeinAliases = listOf("moein", "moeen", "moin", "معين", "معین")
-        val hayedehAliases = listOf("hayedeh", "haydeh", "haideh", "هایده")
+        val hayedehAliases = listOf("hayedeh", "haydeh", "haideh", "هایده", "هايده")
         val ebiAliases = listOf("ebi", "abie", "ابی")
+        val ghomayshiAliases = listOf("ghomayshi", "ghomaishi", "ghomayshi", "ghomayshy", "قمیشی", "قميشي")
+        val shadmehrAliases = listOf("shadmehr", "shadmehr", "shadmehr", "شادمهر")
+        val yasAliases = listOf("yas", "یاس", "ياس")
         return when {
             moeinAliases.any { tagKey == it || it in fileTokens } ->
                 if (language == "fa") "معین" else "Moein"
@@ -33,6 +36,12 @@ internal object ArtistNameResolver {
                 if (language == "fa") "هایده" else "Hayedeh"
             ebiAliases.any { tagKey == it || it in fileTokens } ->
                 if (language == "fa") "ابی" else "Ebi"
+            ghomayshiAliases.any { tagKey == it || it in fileTokens } ->
+                if (language == "fa") "قمیشی" else "Ghomayshi"
+            shadmehrAliases.any { tagKey == it || it in fileTokens } ->
+                if (language == "fa") "شادمهر" else "Shadmehr"
+            yasAliases.any { tagKey == it || it in fileTokens } ->
+                if (language == "fa") "یاس" else "Yas"
             cleaned.isNotBlank() -> cleaned
             else -> unknownArtistLabel
         }
