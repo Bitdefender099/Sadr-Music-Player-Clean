@@ -18,15 +18,15 @@ internal object M3uPlaylistCodec {
     )
 
     fun write(entries: List<Entry>): String = buildString {
-        append("#EXTM3U\\n")
+        append("#EXTM3U\n")
         entries.forEach { entry ->
             val seconds = entry.durationMs?.takeIf { it >= 0L }?.div(1_000L) ?: -1L
             val label = buildString {
                 if (!entry.artist.isNullOrBlank()) append(entry.artist).append(" - ")
                 append(entry.title.ifBlank { entry.reference })
             }
-            append("#EXTINF:").append(seconds).append(',').append(label).append('\\n')
-            append(entry.reference).append('\\n')
+            append("#EXTINF:").append(seconds).append(',').append(label).append('\n')
+            append(entry.reference).append('\n')
         }
     }
 
@@ -35,7 +35,7 @@ internal object M3uPlaylistCodec {
         .map { it.trim().removePrefix("\uFEFF") }
         .filter { it.isNotEmpty() && !it.startsWith("#") }
         .map { line ->
-            if (line.matches(Regex("^[A-Za-z]:[\\\\/].*"))) line.replace('\\\\', '/')
+            if (line.matches(Regex("^[A-Za-z]:[\\\\/].*"))) line.replace('\\', '/')
             else line
         }
         .toList()
