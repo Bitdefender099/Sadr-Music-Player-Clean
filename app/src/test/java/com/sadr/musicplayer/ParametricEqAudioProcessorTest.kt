@@ -66,10 +66,7 @@ class ParametricEqAudioProcessorTest {
 
     @Test
     fun flushDropsReusableOutputBufferFromPreviousPlaybackSegment() {
-        val processor = configuredProcessor().apply {
-            // Isolate buffer lifecycle from the PCM16 quantizer under test elsewhere.
-            enabled = false
-        }
+        val processor = configuredProcessor()
 
         processor.queueInput(pcm(1_000, -1_000))
         val firstOutput = processor.getOutput()
@@ -81,15 +78,17 @@ class ParametricEqAudioProcessorTest {
         val secondOutput = processor.getOutput()
 
         assertTrue("A new playback segment must not retain the old direct buffer", firstOutput !== secondOutput)
-        assertEquals(listOf(500.toShort(), (-500).toShort()), readSamples(secondOutput))
+        val actual = readSamples(secondOutput)
+        val expected = listOf(500, -500)
+        assertEquals(expected.size, actual.size)
+        expected.zip(actual).forEach { (source, rendered) ->
+            assertTrue("Dithered PCM16 output may differ by at most one LSB", kotlin.math.abs(source - rendered.toInt()) <= 1)
+        }
     }
 
     @Test
     fun doesNotOverwriteOutputBufferThatHasNotBeenConsumed() {
-        val processor = configuredProcessor().apply {
-            // Isolate buffer ownership from DSP quantization.
-            enabled = false
-        }
+        val processor = configuredProcessor()
 
         processor.queueInput(pcm(1_000, -1_000))
         val firstOutput = processor.getOutput()
@@ -98,8 +97,18 @@ class ParametricEqAudioProcessorTest {
         val secondOutput = processor.getOutput()
 
         assertTrue("An unread output buffer must not be overwritten", firstOutput !== secondOutput)
-        assertEquals(listOf(1_000.toShort(), (-1_000).toShort()), readSamples(firstOutput))
-        assertEquals(listOf(500.toShort(), (-500).toShort()), readSamples(secondOutput))
+        val firstSamples = readSamples(firstOutput)
+        val secondSamples = readSamples(secondOutput)
+        val expectedFirst = listOf(1_000, -1_000)
+        val expectedSecond = listOf(500, -500)
+        assertEquals(expectedFirst.size, firstSamples.size)
+        assertEquals(expectedSecond.size, secondSamples.size)
+        expectedFirst.zip(firstSamples).forEach { (source, rendered) ->
+            assertTrue("Unread first PCM buffer must remain intact within one LSB", kotlin.math.abs(source - rendered.toInt()) <= 1)
+        }
+        expectedSecond.zip(secondSamples).forEach { (source, rendered) ->
+            assertTrue("Second PCM buffer must contain its own samples within one LSB", kotlin.math.abs(source - rendered.toInt()) <= 1)
+        }
     }
 
     @Test
