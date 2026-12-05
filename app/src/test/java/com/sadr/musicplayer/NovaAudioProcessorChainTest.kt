@@ -9,11 +9,13 @@ class NovaAudioProcessorChainTest {
     @Test
     fun dlnaTapRunsAfterDspSoReceiverGetsProcessedPcm() {
         val dsp = ParametricEqAudioProcessor()
+        val visualizer = AmbientVisualizerAudioProcessor()
         val tap = DlnaPcmTapAudioProcessor()
 
-        val chain = createNovaAudioProcessorChain(dsp, tap)
+        val chain = createNovaAudioProcessorChain(dsp, visualizer, tap)
 
         assertSame(dsp, chain[0])
-        assertSame(tap, chain[1])
+        assertSame(visualizer, chain[1])
+        assertSame(tap, chain[2])
     }
 }
