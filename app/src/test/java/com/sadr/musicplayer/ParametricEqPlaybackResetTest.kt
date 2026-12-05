@@ -65,4 +65,28 @@ class ParametricEqPlaybackResetTest {
             )
         }
     }
+
+    @Test
+    fun bypassIntervalClearsFilterAndDynamicsHistoryBeforeDspIsReenabled() {
+        val reused = configuredProcessor()
+        val priming = render(reused, stereoTone(4_096, 1.8f, 1_000.0))
+        assertTrue(priming.all { it.isFinite() })
+
+        reused.enabled = false
+        render(reused, stereoTone(128, 0f, 1_000.0))
+        reused.enabled = true
+
+        val fresh = configuredProcessor()
+        val reusedOutput = render(reused, stereoTone(2_048, 0.12f, 1_000.0))
+        val freshOutput = render(fresh, stereoTone(2_048, 0.12f, 1_000.0))
+
+        assertEquals(freshOutput.size, reusedOutput.size)
+        reusedOutput.indices.forEach { index ->
+            assertTrue(
+                "Re-enabling DSP leaked pre-bypass state at sample $index: " +
+                    "reused=${reusedOutput[index]}, fresh=${freshOutput[index]}",
+                kotlin.math.abs(reusedOutput[index] - freshOutput[index]) <= 0.000001f
+            )
+        }
+    }
 }
