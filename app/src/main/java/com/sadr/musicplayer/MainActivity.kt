@@ -2048,8 +2048,10 @@ private fun SadrPlayer(
                     FilledIconButton(
                         onClick = {
                             if (player.currentPosition > 3000L || !player.hasPreviousMediaItem()) {
+                                if (player.currentPosition > 3000L) recordArtistEvent(songs.getOrNull(selectedIndex), ListeningEvent.REPLAYED)
                                 player.seekTo(0L)
                             } else {
+                                recordArtistEvent(songs.getOrNull(selectedIndex), ListeningEvent.SKIPPED)
                                 player.seekToPreviousMediaItem()
                             }
                         },
@@ -2117,7 +2119,10 @@ private fun SadrPlayer(
                     Spacer(Modifier.width(8.dp))
 
                     FilledIconButton(
-                        onClick = { player.seekToNextMediaItem() },
+                        onClick = {
+                            recordArtistEvent(songs.getOrNull(selectedIndex), ListeningEvent.SKIPPED)
+                            player.seekToNextMediaItem()
+                        },
                         enabled = selectedIndex >= 0 &&
                             (player.shuffleModeEnabled || player.hasNextMediaItem())
                     ) {
@@ -3096,8 +3101,8 @@ private fun SadrPlayer(
                                                 OfflineAssistantCommand.Play -> { player.play(); assistantMessage = if (uiLanguage == "fa") "پخش ادامه یافت" else "Playback resumed" }
                                                 OfflineAssistantCommand.Pause -> { player.pause(); assistantMessage = if (uiLanguage == "fa") "پخش مکث شد" else "Playback paused" }
                                                 OfflineAssistantCommand.Stop -> { player.stop(); assistantMessage = if (uiLanguage == "fa") "پخش متوقف شد" else "Playback stopped" }
-                                                OfflineAssistantCommand.Next -> { player.seekToNextMediaItem(); assistantMessage = if (uiLanguage == "fa") "آهنگ بعدی" else "Next track" }
-                                                OfflineAssistantCommand.Previous -> { player.seekToPreviousMediaItem(); assistantMessage = if (uiLanguage == "fa") "آهنگ قبلی" else "Previous track" }
+                                                OfflineAssistantCommand.Next -> { recordArtistEvent(songs.getOrNull(selectedIndex), ListeningEvent.SKIPPED); player.seekToNextMediaItem(); assistantMessage = if (uiLanguage == "fa") "آهنگ بعدی" else "Next track" }
+                                                OfflineAssistantCommand.Previous -> { recordArtistEvent(songs.getOrNull(selectedIndex), ListeningEvent.SKIPPED); player.seekToPreviousMediaItem(); assistantMessage = if (uiLanguage == "fa") "آهنگ قبلی" else "Previous track" }
                                                 OfflineAssistantCommand.LikeCurrent -> {
                                                     val uri = songs.getOrNull(selectedIndex)?.uri?.toString()
                                                     if (uri == null) assistantMessage = if (uiLanguage == "fa") "آهنگی انتخاب نشده" else "No track selected"
