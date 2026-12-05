@@ -814,3 +814,65 @@ class ParametricEqAudioProcessorTest {
 
 }
 
+
+
+    @Test
+    fun disabledFloatDspPreservesFiniteSamplesAndSanitizesNonFiniteValues() {
+        val processor = ParametricEqAudioProcessor().apply {
+            configure(AudioProcessor.AudioFormat(48_000, 2, C.ENCODING_PCM_FLOAT))
+            flush()
+            enabled = false
+        }
+        val input = ByteBuffer.allocateDirect(6 * Float.SIZE_BYTES)
+            .order(ByteOrder.nativeOrder())
+            .apply {
+                putFloat(0.125f)
+                putFloat(-0.25f)
+                putFloat(Float.NaN)
+                putFloat(Float.POSITIVE_INFINITY)
+                putFloat(Float.NEGATIVE_INFINITY)
+                putFloat(0.5f)
+                flip()
+            }
+
+        processor.queueInput(input)
+
+        val output = processor.getOutput().order(ByteOrder.nativeOrder())
+        assertEquals(0.125f, output.float, 0f)
+        assertEquals(-0.25f, output.float, 0f)
+        assertEquals(0f, output.float, 0f)
+        assertEquals(0f, output.float, 0f)
+        assertEquals(0f, output.float, 0f)
+        assertEquals(0.5f, output.float, 0f)
+        assertEquals(0, output.remaining())
+    }
+
+    @Test
+    fun activeFloatDspClampsFiniteSamplesToFullScale() {
+        val processor = ParametricEqAudioProcessor().apply {
+            configure(AudioProcessor.AudioFormat(48_000, 2, C.ENCODING_PCM_FLOAT))
+            flush()
+            compressorEnabled = false
+            limiterEnabled = false
+            updatePreampDb(6f)
+        }
+        val input = ByteBuffer.allocateDirect(4 * Float.SIZE_BYTES)
+            .order(ByteOrder.nativeOrder())
+            .apply {
+                putFloat(0.9f)
+                putFloat(-0.9f)
+                putFloat(0.25f)
+                putFloat(-0.25f)
+                flip()
+            }
+
+        processor.queueInput(input)
+
+        val output = processor.getOutput().order(ByteOrder.nativeOrder())
+        val samples = FloatArray(4) { output.float }
+        assertTrue("Float DSP output must remain finite", samples.all(Float::isFinite))
+        assertTrue("Positive float output must not exceed full scale", samples.all { it <= 1f })
+        assertTrue("Negative float output must not exceed full scale", samples.all { it >= -1f })
+        assertEquals(1f, samples[0], 0f)
+        assertEquals(-1f, samples[1], 0f)
+    }
