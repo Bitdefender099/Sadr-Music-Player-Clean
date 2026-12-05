@@ -2582,9 +2582,7 @@ private fun SadrPlayer(
                                             DropdownMenuItem(
                                                 text = { Text("★ ${preset.name}", fontWeight = FontWeight.SemiBold) },
                                                 onClick = {
-                                                    preset.bands.forEachIndexed { index, band ->
-                                                        dsp.setBand(index, band.frequencyHz, band.gainDb, band.q)
-                                                    }
+                                                    dsp.setBands(preset.bands)
                                                     val safePreamp = (-dsp.estimateMaximumEqBoostDb()).coerceIn(-18f, 0f)
                                                     preampDb = safePreamp
                                                     dsp.updatePreampDb(safePreamp)
