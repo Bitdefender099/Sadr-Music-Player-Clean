@@ -15,6 +15,7 @@ import java.io.File
 import android.os.Bundle
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
+import android.speech.RecognizerIntent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -399,6 +400,30 @@ private fun SadrPlayer(
     val libraryPreferences = remember(context) {
         context.getSharedPreferences("nova_ai_library", Context.MODE_PRIVATE)
     }
+    val tastePreferences = remember(context) {
+        context.getSharedPreferences("nova_ai_local_taste", Context.MODE_PRIVATE)
+    }
+    var tasteProfile by remember {
+        mutableStateOf(
+            LocalTasteProfileCodec.decode(tastePreferences.getString("profile_v1", null))
+                ?: LocalTasteProfile()
+        )
+    }
+    fun updateTasteProfile(transform: (LocalTasteProfile) -> LocalTasteProfile) {
+        val latest = LocalTasteProfileCodec.decode(tastePreferences.getString("profile_v1", null))
+            ?: tasteProfile
+        val updated = transform(latest)
+        tastePreferences.edit().putString("profile_v1", LocalTasteProfileCodec.encode(updated)).apply()
+        tasteProfile = updated
+    }
+    fun recordArtistEvent(track: AudioTrack?, event: ListeningEvent) {
+        if (track == null) return
+        val artist = artistOverrides[track.uri.toString()]
+            ?: ArtistNameResolver.resolve(track.artist, track.name, tx("هنرمند نامشخص"), uiLanguage)
+        if (artist != tx("هنرمند نامشخص")) {
+            updateTasteProfile { it.record(artist, event) }
+        }
+    }
     var likedSongs by remember {
         mutableStateOf(likesPreferences.getStringSet("liked_uris", emptySet())?.toSet() ?: emptySet())
     }
@@ -450,6 +475,34 @@ private fun SadrPlayer(
     var customPresetName by remember { mutableStateOf("") }
     var showSaveCustomPresetDialog by remember { mutableStateOf(false) }
     var customPresetError by remember { mutableStateOf<String?>(null) }
+    var showSpecialProfiles by remember { mutableStateOf(false) }
+    var artistNameInput by remember { mutableStateOf("") }
+    var assistantCommandText by remember { mutableStateOf("") }
+    var assistantMessage by remember { mutableStateOf("") }
+    var voiceInputTarget by remember { mutableStateOf("artist") }
+    val personalArtistPreferences = remember(context) {
+        context.getSharedPreferences("nova_ai_personal_artist_profiles", Context.MODE_PRIVATE)
+    }
+    var personalArtistProfiles by remember {
+        mutableStateOf(
+            personalArtistPreferences.getStringSet("profiles", emptySet()).orEmpty()
+                .mapNotNull { CustomEqPresetCodec.decode(it, dsp.bandCount) }
+                .sortedBy { it.name.lowercase(java.util.Locale.ROOT) }
+        )
+    }
+    val voiceInputLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val spoken = result.data
+            ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+            ?.firstOrNull()
+            ?.trim()
+            .orEmpty()
+        if (spoken.isNotBlank()) {
+            if (voiceInputTarget == "command") assistantCommandText = spoken
+            else artistNameInput = spoken
+        }
+    }
     var smartMenuExpanded by remember { mutableStateOf(false) }
     var pendingSmartPreset by remember { mutableStateOf<EqPreset?>(null) }
     var helpTopic by remember { mutableStateOf<String?>(null) }
@@ -766,7 +819,17 @@ private fun SadrPlayer(
                 mediaItem: MediaItem?,
                 reason: Int
             ) {
-                selectedIndex = player.currentMediaItemIndex
+                val previousIndex = selectedIndex
+                val nextIndex = player.currentMediaItemIndex
+                if (previousIndex in songs.indices && previousIndex != nextIndex &&
+                    reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO
+                ) {
+                    recordArtistEvent(songs.getOrNull(previousIndex), ListeningEvent.COMPLETED)
+                }
+                selectedIndex = nextIndex
+                if (nextIndex in songs.indices) {
+                    recordArtistEvent(songs.getOrNull(nextIndex), ListeningEvent.PLAYED)
+                }
                 if (selectedIndex in songs.indices) {
                     selectedName = songs[selectedIndex].title?.takeIf(String::isNotBlank) ?: songs[selectedIndex].name
                 }
@@ -1843,9 +1906,11 @@ private fun SadrPlayer(
                     onToggle = {
                         val uri = currentTrackUri
                         if (uri != null) {
-                            val updated = if (uri in likedSongs) likedSongs - uri else likedSongs + uri
+                            val wasLiked = uri in likedSongs
+                            val updated = if (wasLiked) likedSongs - uri else likedSongs + uri
                             likedSongs = updated
                             likesPreferences.edit().putStringSet("liked_uris", updated).apply()
+                            if (!wasLiked) recordArtistEvent(songs.getOrNull(selectedIndex), ListeningEvent.LIKED)
                         }
                     }
                 )
@@ -2629,6 +2694,16 @@ private fun SadrPlayer(
                     )
                 }
 
+                OutlinedButton(
+                    onClick = {
+                        showSpecialProfiles = true
+                        assistantMessage = ""
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (uiLanguage == "fa") "✦ بخش ویژه: دستیار و یادگیری سلیقه" else "✦ Special: Assistant & Taste Learning")
+                }
+
                 if (showEqualizer) {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
@@ -2974,6 +3049,211 @@ private fun SadrPlayer(
                         dismissButton = {
                             TextButton(onClick = { showSaveCustomPresetDialog = false }) {
                                 Text(if (uiLanguage == "fa") "انصراف" else "Cancel")
+                            }
+                        }
+                    )
+                }
+                if (showSpecialProfiles) {
+                    AlertDialog(
+                        onDismissRequest = { showSpecialProfiles = false },
+                        title = { Text(if (uiLanguage == "fa") "بخش ویژه هوشمند" else "Special Intelligence") },
+                        text = {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp)
+                                    .verticalScroll(rememberScrollState()),
+                                verticalArrangement = Arrangement.spacedBy(9.dp)
+                            ) {
+                                Text(
+                                    if (uiLanguage == "fa")
+                                        "دستیار و یادگیری سلیقه کاملاً روی گوشی اجرا می‌شوند. صدا و تاریخچه به سرور فرستاده نمی‌شود."
+                                    else "Assistant and taste learning run locally. Audio and listening history are not uploaded.",
+                                    color = Color(0xFF9BA4BA), fontSize = 11.sp
+                                )
+                                Text(if (uiLanguage == "fa") "دستیار صوتی و متنی" else "Voice and text assistant", fontWeight = FontWeight.SemiBold)
+                                OutlinedTextField(
+                                    value = assistantCommandText,
+                                    onValueChange = { assistantCommandText = it },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true,
+                                    label = { Text(if (uiLanguage == "fa") "مثلاً آهنگ بعدی یا جستجو ابی" else "e.g. next or search Ebi") }
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            voiceInputTarget = "command"
+                                            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                                                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                                                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, uiLanguage)
+                                                .putExtra(RecognizerIntent.EXTRA_PROMPT, if (uiLanguage == "fa") "فرمانت را بگو" else "Speak a command")
+                                            runCatching { voiceInputLauncher.launch(intent) }
+                                                .onFailure { assistantMessage = if (uiLanguage == "fa") "سرویس تشخیص گفتار در دسترس نیست؛ فرمان را تایپ کن." else "Speech recognition is unavailable; type the command." }
+                                        },
+                                        modifier = Modifier.weight(1f)
+                                    ) { Text(if (uiLanguage == "fa") "🎙 گفتن فرمان" else "🎙 Speak") }
+                                    Button(
+                                        onClick = {
+                                            when (val command = OfflineAssistantParser.parse(assistantCommandText)) {
+                                                OfflineAssistantCommand.Play -> { player.play(); assistantMessage = if (uiLanguage == "fa") "پخش ادامه یافت" else "Playback resumed" }
+                                                OfflineAssistantCommand.Pause -> { player.pause(); assistantMessage = if (uiLanguage == "fa") "پخش مکث شد" else "Playback paused" }
+                                                OfflineAssistantCommand.Stop -> { player.stop(); assistantMessage = if (uiLanguage == "fa") "پخش متوقف شد" else "Playback stopped" }
+                                                OfflineAssistantCommand.Next -> { player.seekToNextMediaItem(); assistantMessage = if (uiLanguage == "fa") "آهنگ بعدی" else "Next track" }
+                                                OfflineAssistantCommand.Previous -> { player.seekToPreviousMediaItem(); assistantMessage = if (uiLanguage == "fa") "آهنگ قبلی" else "Previous track" }
+                                                OfflineAssistantCommand.LikeCurrent -> {
+                                                    val uri = songs.getOrNull(selectedIndex)?.uri?.toString()
+                                                    if (uri == null) assistantMessage = if (uiLanguage == "fa") "آهنگی انتخاب نشده" else "No track selected"
+                                                    else if (uri !in likedSongs) {
+                                                        likedSongs = likedSongs + uri
+                                                        likesPreferences.edit().putStringSet("liked_uris", likedSongs).apply()
+                                                        recordArtistEvent(songs.getOrNull(selectedIndex), ListeningEvent.LIKED)
+                                                        assistantMessage = if (uiLanguage == "fa") "به علاقه‌مندی‌ها اضافه شد" else "Added to likes"
+                                                    } else assistantMessage = if (uiLanguage == "fa") "این آهنگ قبلاً پسندیده شده" else "Already liked"
+                                                }
+                                                OfflineAssistantCommand.OpenSpecial -> assistantMessage = if (uiLanguage == "fa") "همین حالا در بخش ویژه هستی" else "You are already in Special"
+                                                is OfflineAssistantCommand.Search -> {
+                                                    searchQuery = command.query
+                                                    assistantMessage = if (uiLanguage == "fa") "جست‌وجو: ${command.query}" else "Search: ${command.query}"
+                                                }
+                                                is OfflineAssistantCommand.Unknown -> assistantMessage = if (uiLanguage == "fa") "این فرمان هنوز پشتیبانی نمی‌شود؛ می‌توانی آهنگ بعدی، قبلی، پخش، مکث یا جست‌وجو را بگویی." else "That command is not supported yet. Try play, pause, next, previous, or search."
+                                            }
+                                        },
+                                        modifier = Modifier.weight(1f)
+                                    ) { Text(if (uiLanguage == "fa") "اجرا" else "Run") }
+                                }
+                                if (assistantMessage.isNotBlank()) Text(assistantMessage, color = Mint, fontSize = 11.sp)
+
+                                Divider()
+                                Text(if (uiLanguage == "fa") "یادگیری سلیقه شنیداری" else "Listening taste", fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    if (uiLanguage == "fa") "با انتخاب‌های زیر به پلیر یاد بده چه صدایی را بیشتر می‌پسندی:"
+                                    else "Teach the player which tonal balance you prefer:",
+                                    color = Color(0xFF9BA4BA), fontSize = 10.sp
+                                )
+                                val feedbackButtons = listOf(
+                                    ToneFeedback.MORE_BASS to if (uiLanguage == "fa") "بیس بیشتر" else "More bass",
+                                    ToneFeedback.LESS_BASS to if (uiLanguage == "fa") "بیس کمتر" else "Less bass",
+                                    ToneFeedback.CLEARER_VOCALS to if (uiLanguage == "fa") "وکال واضح‌تر" else "Clearer vocals",
+                                    ToneFeedback.MORE_DETAIL to if (uiLanguage == "fa") "جزئیات بیشتر" else "More detail",
+                                    ToneFeedback.WARMER to if (uiLanguage == "fa") "صدای گرم‌تر" else "Warmer",
+                                    ToneFeedback.LESS_TREBLE to if (uiLanguage == "fa") "تریبل نرم‌تر" else "Softer treble"
+                                )
+                                feedbackButtons.chunked(2).forEach { pair ->
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        pair.forEach { (feedback, label) ->
+                                            OutlinedButton(
+                                                onClick = { updateTasteProfile { it.feedback(feedback) } },
+                                                modifier = Modifier.weight(1f)
+                                            ) { Text(label, fontSize = 10.sp) }
+                                        }
+                                    }
+                                }
+                                Text(
+                                    if (uiLanguage == "fa")
+                                        "خواننده‌های محبوب بر اساس پخش، کامل‌شنیدن و لایک: " +
+                                            (tasteProfile.favoriteArtists(5).joinToString { "${it.artist} (${it.plays})" }.ifBlank { "هنوز داده‌ای ثبت نشده" })
+                                    else
+                                        "Favorite artists: " + tasteProfile.favoriteArtists(5).joinToString { "${it.artist} (${it.plays})" }.ifBlank { "No listening data yet" },
+                                    color = Color(0xFFB9C1D3), fontSize = 10.sp
+                                )
+
+                                Divider()
+                                Text(if (uiLanguage == "fa") "پروفایل شخصی خواننده" else "Personal artist profile", fontWeight = FontWeight.SemiBold)
+                                OutlinedTextField(
+                                    value = artistNameInput,
+                                    onValueChange = { artistNameInput = it.take(40) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true,
+                                    label = { Text(if (uiLanguage == "fa") "نام خواننده را بنویس یا بگو" else "Type or speak an artist name") }
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            voiceInputTarget = "artist"
+                                            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                                                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                                                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, uiLanguage)
+                                                .putExtra(RecognizerIntent.EXTRA_PROMPT, if (uiLanguage == "fa") "نام خواننده را بگو" else "Speak an artist name")
+                                            runCatching { voiceInputLauncher.launch(intent) }
+                                                .onFailure { assistantMessage = if (uiLanguage == "fa") "تشخیص گفتار در دسترس نیست؛ نام را تایپ کن." else "Speech recognition unavailable; type the name." }
+                                        },
+                                        modifier = Modifier.weight(1f)
+                                    ) { Text(if (uiLanguage == "fa") "🎙 نام خواننده" else "🎙 Artist name") }
+                                    Button(
+                                        onClick = {
+                                            val name = artistNameInput.trim()
+                                            if (!CustomEqPresetCodec.isValidName(name)) {
+                                                assistantMessage = if (uiLanguage == "fa") "نام خواننده باید بین ۱ تا ۴۰ نویسه باشد." else "Artist name must be 1 to 40 characters."
+                                            } else {
+                                                val frequencies = (0 until dsp.bandCount).map { dsp.bandSettings(it).frequencyHz }
+                                                val profile = PersonalArtistEqGenerator.generate(name, frequencies, tasteProfile.tone)
+                                                val updated = (personalArtistProfiles.filterNot { it.name.equals(name, true) } + profile)
+                                                    .sortedBy { it.name.lowercase(java.util.Locale.ROOT) }
+                                                personalArtistPreferences.edit()
+                                                    .putStringSet("profiles", updated.map(CustomEqPresetCodec::encode).toSet())
+                                                    .apply()
+                                                personalArtistProfiles = updated
+                                                dsp.setBands(profile.bands)
+                                                val safePreamp = (-dsp.estimateMaximumEqBoostDb()).coerceIn(-18f, 0f)
+                                                preampDb = safePreamp
+                                                dsp.updatePreampDb(safePreamp)
+                                                selectedEqPreset = "custom"
+                                                selectedCustomPresetName = name
+                                                dspPreferences.edit().putString("selected_custom_preset_name", name).apply()
+                                                eqSettings = dsp.bandSettings(selectedEqBand)
+                                                assistantMessage = if (uiLanguage == "fa") "پروفایل شخصی $name ساخته و اعمال شد. می‌توانی ۶۴ باند را تغییر بدهی و دوباره ذخیره کنی." else "Personal profile for $name created and applied. Edit the 64 bands and save again."
+                                            }
+                                        },
+                                        modifier = Modifier.weight(1f)
+                                    ) { Text(if (uiLanguage == "fa") "ساخت پروفایل" else "Create profile") }
+                                }
+                                personalArtistProfiles.forEach { profile ->
+                                    Row(
+                                        Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Text(profile.name, color = Color.White, modifier = Modifier.weight(1f), fontSize = 12.sp)
+                                        TextButton(onClick = {
+                                            dsp.setBands(profile.bands)
+                                            val safePreamp = (-dsp.estimateMaximumEqBoostDb()).coerceIn(-18f, 0f)
+                                            preampDb = safePreamp
+                                            dsp.updatePreampDb(safePreamp)
+                                            selectedEqPreset = "custom"
+                                            selectedCustomPresetName = profile.name
+                                            dspPreferences.edit().putString("selected_custom_preset_name", profile.name).apply()
+                                            eqSettings = dsp.bandSettings(selectedEqBand)
+                                            assistantMessage = if (uiLanguage == "fa") "پروفایل ${profile.name} اعمال شد" else "Applied ${profile.name}"
+                                        }) { Text(if (uiLanguage == "fa") "اعمال" else "Apply") }
+                                        TextButton(onClick = {
+                                            val currentBands = (0 until dsp.bandCount).map(dsp::bandSettings)
+                                            val edited = CustomEqPreset(profile.name, currentBands)
+                                            val updated = personalArtistProfiles.map { if (it.name == profile.name) edited else it }
+                                            personalArtistPreferences.edit()
+                                                .putStringSet("profiles", updated.map(CustomEqPresetCodec::encode).toSet())
+                                                .apply()
+                                            personalArtistProfiles = updated
+                                            assistantMessage = if (uiLanguage == "fa") "تنظیم فعلی برای ${profile.name} ذخیره شد" else "Saved current EQ for ${profile.name}"
+                                        }) { Text(if (uiLanguage == "fa") "ذخیره فعلی" else "Save EQ") }
+                                        TextButton(onClick = {
+                                            val updated = personalArtistProfiles.filterNot { it.name == profile.name }
+                                            personalArtistPreferences.edit()
+                                                .putStringSet("profiles", updated.map(CustomEqPresetCodec::encode).toSet())
+                                                .apply()
+                                            personalArtistProfiles = updated
+                                        }) { Text("×") }
+                                    }
+                                }
+                                if (personalArtistProfiles.isEmpty()) {
+                                    Text(
+                                        if (uiLanguage == "fa") "هنوز پروفایل خواننده‌ای نساخته‌ای. فهرست عمومی عمداً خالی است."
+                                        else "No artist profiles yet. The general release intentionally starts empty.",
+                                        color = Color(0xFF9BA4BA), fontSize = 10.sp
+                                    )
+                                }
+                            }
+                        },
+                        confirmButton = {
+                            TextButton(onClick = { showSpecialProfiles = false }) {
+                                Text(if (uiLanguage == "fa") "بستن" else "Close")
                             }
                         }
                     )
