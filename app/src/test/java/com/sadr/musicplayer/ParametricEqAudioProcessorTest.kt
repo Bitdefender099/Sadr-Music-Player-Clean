@@ -66,7 +66,10 @@ class ParametricEqAudioProcessorTest {
 
     @Test
     fun flushDropsReusableOutputBufferFromPreviousPlaybackSegment() {
-        val processor = configuredProcessor()
+        val processor = configuredProcessor().apply {
+            // Isolate buffer lifecycle from the PCM16 quantizer under test elsewhere.
+            enabled = false
+        }
 
         processor.queueInput(pcm(1_000, -1_000))
         val firstOutput = processor.getOutput()
@@ -83,7 +86,10 @@ class ParametricEqAudioProcessorTest {
 
     @Test
     fun doesNotOverwriteOutputBufferThatHasNotBeenConsumed() {
-        val processor = configuredProcessor()
+        val processor = configuredProcessor().apply {
+            // Isolate buffer ownership from DSP quantization.
+            enabled = false
+        }
 
         processor.queueInput(pcm(1_000, -1_000))
         val firstOutput = processor.getOutput()
