@@ -88,6 +88,7 @@ class ParametricEqAudioProcessor : AudioProcessor {
     private var limiterEnvelope = 0.0
     private var frameSamples = DoubleArray(0)
     private var dynamicsSampleRate = 0
+    private val pcm16Quantizer = Pcm16DitherQuantizer(noiseShapingEnabled = true)
     // Audio-thread-owned gain state. UI updates only change preampDbValue;
     // the actual gain follows it smoothly over roughly 15 ms.
     private var currentPreampGain = 1.0
@@ -303,6 +304,7 @@ class ParametricEqAudioProcessor : AudioProcessor {
         outputFormat = inputAudioFormat
         sampleRate = inputAudioFormat.sampleRate
         channelCount = inputAudioFormat.channelCount
+        pcm16Quantizer.configure(channelCount)
         dynamicsSampleRate = sampleRate
         currentPreampGain = 10.0.pow(preampDb.toDouble() / 20.0)
         compressorEnvelope = 0.0
@@ -464,7 +466,7 @@ class ParametricEqAudioProcessor : AudioProcessor {
             for (channel in 0 until channelCount) {
                 val processed = frameSamples[channel]
                 if (inputFormat.encoding == C.ENCODING_PCM_16BIT) {
-                    output.putShort((processed.coerceIn(-1.0, 0.999969) * 32768.0).toInt().toShort())
+                    output.putShort(pcm16Quantizer.quantize(processed, channel))
                 } else {
                     output.putFloat(processed.coerceIn(-1.0, 1.0).toFloat())
                 }
@@ -523,6 +525,7 @@ class ParametricEqAudioProcessor : AudioProcessor {
         currentPreampGain = 10.0.pow(preampDb.toDouble() / 20.0)
         compressorEnvelope = 0.0
         limiterEnvelope = 0.0
+        pcm16Quantizer.reset()
         frameSamples.fill(0.0)
         for (band in 0 until bandCount) {
             for (channel in 0 until channelCount) {
