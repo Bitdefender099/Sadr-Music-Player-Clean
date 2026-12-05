@@ -812,9 +812,6 @@ class ParametricEqAudioProcessorTest {
         assertEquals(0f, processor.estimateMaximumEqBoostDb(48_000), 0.0001f)
     }
 
-}
-
-
 
     @Test
     fun disabledFloatDspPreservesFiniteSamplesAndSanitizesNonFiniteValues() {
@@ -877,3 +874,4 @@ class ParametricEqAudioProcessorTest {
         assertTrue("Positive output should reach the full-scale ceiling", samples[samples.lastIndex - 1] in 0.999f..1f)
         assertTrue("Negative output should reach the full-scale floor", samples.last() in -1f..-0.999f)
     }
+}
