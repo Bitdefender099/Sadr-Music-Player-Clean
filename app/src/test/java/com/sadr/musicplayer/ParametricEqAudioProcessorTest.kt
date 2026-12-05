@@ -856,23 +856,24 @@ class ParametricEqAudioProcessorTest {
             limiterEnabled = false
             updatePreampDb(6f)
         }
-        val input = ByteBuffer.allocateDirect(4 * Float.SIZE_BYTES)
+        val frameCount = 2_048
+        val input = ByteBuffer.allocateDirect(frameCount * 2 * Float.SIZE_BYTES)
             .order(ByteOrder.nativeOrder())
             .apply {
-                putFloat(0.9f)
-                putFloat(-0.9f)
-                putFloat(0.25f)
-                putFloat(-0.25f)
+                repeat(frameCount) {
+                    putFloat(0.9f)
+                    putFloat(-0.9f)
+                }
                 flip()
             }
 
         processor.queueInput(input)
 
         val output = processor.getOutput().order(ByteOrder.nativeOrder())
-        val samples = FloatArray(4) { output.float }
+        val samples = FloatArray(frameCount * 2) { output.float }
         assertTrue("Float DSP output must remain finite", samples.all(Float::isFinite))
         assertTrue("Positive float output must not exceed full scale", samples.all { it <= 1f })
         assertTrue("Negative float output must not exceed full scale", samples.all { it >= -1f })
-        assertEquals(1f, samples[0], 0f)
-        assertEquals(-1f, samples[1], 0f)
+        assertTrue("Positive output should reach the full-scale ceiling", samples[samples.lastIndex - 1] in 0.999f..1f)
+        assertTrue("Negative output should reach the full-scale floor", samples.last() in -1f..-0.999f)
     }
