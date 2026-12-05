@@ -1,5 +1,6 @@
 package com.sadr.musicplayer
 
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -32,6 +33,49 @@ class Pcm16DitherQuantizerTest {
         assertTrue(right.all { kotlin.math.abs(it.toInt()) <= 2 })
         assertTrue(left.any { it != 0.toShort() })
         assertTrue(right.any { it != 0.toShort() })
+    }
+
+    @Test
+    fun identicalStereoInputsUseIndependentDitherSequences() {
+        val quantizer = Pcm16DitherQuantizer(noiseShapingEnabled = false)
+        quantizer.configure(2)
+        val left = ShortArray(4_096)
+        val right = ShortArray(4_096)
+
+        repeat(left.size) { frame ->
+            val sample = 0.25 / 32768.0
+            left[frame] = quantizer.quantize(sample, 0)
+            right[frame] = quantizer.quantize(sample, 1)
+        }
+
+        assertTrue(
+            "Identical channel input must not receive the same correlated dither sequence",
+            left.indices.any { left[it] != right[it] }
+        )
+        assertTrue(left.map { it.toInt() }.average() in 0.15..0.35)
+        assertTrue(right.map { it.toInt() }.average() in 0.15..0.35)
+    }
+
+    @Test
+    fun resetRestoresIndependentDeterministicChannelSequences() {
+        val quantizer = Pcm16DitherQuantizer(noiseShapingEnabled = true)
+        quantizer.configure(2)
+        repeat(128) {
+            quantizer.quantize(0.4 / 32768.0, 0)
+            quantizer.quantize(0.4 / 32768.0, 1)
+        }
+
+        quantizer.reset()
+        val resetLeft = ShortArray(256) { quantizer.quantize(0.4 / 32768.0, 0) }
+        val resetRight = ShortArray(256) { quantizer.quantize(0.4 / 32768.0, 1) }
+
+        val fresh = Pcm16DitherQuantizer(noiseShapingEnabled = true).apply { configure(2) }
+        val freshLeft = ShortArray(256) { fresh.quantize(0.4 / 32768.0, 0) }
+        val freshRight = ShortArray(256) { fresh.quantize(0.4 / 32768.0, 1) }
+
+        assertArrayEquals(freshLeft, resetLeft)
+        assertArrayEquals(freshRight, resetRight)
+        assertTrue(resetLeft.indices.any { resetLeft[it] != resetRight[it] })
     }
 
     @Test
