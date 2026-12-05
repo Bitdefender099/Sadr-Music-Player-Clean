@@ -340,3 +340,9 @@ Never mark hardware-dependent playback, audio quality, codec negotiation, or rec
 - [x] PR #76: add validated, versioned custom EQ preset save/load/delete with Unicode names, 1–64 bands and safe frequency/gain/Q bounds. Applying a preset updates bands atomically and recalculates headroom. Main CI run [47501495365](https://github.com/Bitdefender099/Sadr-Music-Player-Clean/actions/runs/47501495365) passed.
 - [x] PR #77: add DSP-processed Chromecast export using Media3 Transformer, AAC in MP4, isolated DSP processor snapshots, local HTTP file delivery and session cleanup. PR CI run [47519930329](https://github.com/Bitdefender099/Sadr-Music-Player-Clean/actions/runs/47519930329) and main CI run [47520781960](https://github.com/Bitdefender099/Sadr-Music-Player-Clean/actions/runs/47520781960) passed. Physical receiver playback remains open.
 - [ ] Physical route testing remains the next evidence gate: Sony BDV-E880 DLNA, Chromecast/Google TV, Bluetooth codecs, ambient visualizer/flash and screen-off service behavior.
+
+
+## Latest verification (2026-12-05, PR #79)
+- [x] Fix Chromecast resource cleanup on Compose screen disposal by reading the latest server/export-file state in `DisposableEffect` via `rememberUpdatedState`; PR #79 passed all five verification stages in run [47532161433](https://github.com/Bitdefender099/Sadr-Music-Player-Clean/actions/runs/47532161433).
+- [x] Merge PR #79 at commit `0500ce67c72610fb57caf9ddff0649a9c192ef75`; main-branch CI run [47534086832](https://github.com/Bitdefender099/Sadr-Music-Player-Clean/actions/runs/47534086832) passed all five stages: Kotlin compilation, unit tests, Android lint, debug package assembly and verification summary.
+- [ ] Physical Chromecast receiver discovery, playback, seek, disconnect/reconnect and resource cleanup remain unverified on hardware.
