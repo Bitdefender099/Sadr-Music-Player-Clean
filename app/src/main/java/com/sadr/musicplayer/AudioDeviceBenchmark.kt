@@ -78,3 +78,18 @@ internal fun localizedAudioRouteType(type: String, language: String): String {
     }
     return labels[type] ?: type
 }
+
+
+internal fun localizedDlnaSinkEvidenceNote(language: String): String = when (language) {
+    "fa" -> "این‌ها فقط پروتکل‌های اعلام‌شده توسط گیرنده‌اند؛ مذاکره موفق و پخش واقعی هنوز تأیید نشده است."
+    "ru" -> "Это только объявленные приёмником протоколы; успешное согласование и реальное воспроизведение ещё не проверены."
+    "ar" -> "هذه البروتوكولات مُعلنة من جهاز الاستقبال فقط؛ لم يتم التحقق بعد من التفاوض الناجح أو التشغيل الفعلي."
+    else -> "These are receiver-advertised protocols only; successful negotiation and actual playback are not yet verified."
+}
+
+internal fun localizedBenchmarkLimitNote(language: String): String = when (language) {
+    "fa" -> "این گزارش امتیاز کیفیت صدا نمی‌دهد. مدل چیپ، توان آمپلی‌فایر، کیفیت درایورها و کیفیت واقعی صدا از اطلاعات اعلام‌شده قابل تعیین نیست."
+    "ru" -> "Отчёт не оценивает качество звука. По заявленным данным нельзя определить чип, мощность усилителя, качество динамиков или реальное звучание."
+    "ar" -> "لا يمنح هذا التقرير درجة لجودة الصوت. لا يمكن تحديد الشريحة أو قدرة المضخم أو جودة المشغلات أو الصوت الفعلي من البيانات المُعلنة."
+    else -> "This report does not score sound quality. Chip model, amplifier power, driver quality and actual sound cannot be determined from advertised metadata."
+}
