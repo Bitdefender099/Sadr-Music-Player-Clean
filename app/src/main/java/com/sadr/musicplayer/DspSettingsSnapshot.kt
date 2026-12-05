@@ -105,6 +105,7 @@ internal data class DspSettingsSnapshot(
      * Creates an independent audio-thread state machine for offline export.
      * Never share the live player's processor with Transformer.
      */
+    @androidx.media3.common.util.UnstableApi
     fun createAudioProcessor(): ParametricEqAudioProcessor =
         ParametricEqAudioProcessor().apply {
             enabled = eqEnabled
