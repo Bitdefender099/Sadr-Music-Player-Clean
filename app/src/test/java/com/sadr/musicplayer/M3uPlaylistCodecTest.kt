@@ -16,7 +16,7 @@ class M3uPlaylistCodecTest {
 
     @Test
     fun parseSkipsDirectivesBlanksAndBomAndNormalizesWindowsPaths() {
-        val text = "\uFEFF#EXTM3U\r\n#EXTINF:180,Artist - Title\r\n\r\n/music/one.mp3\r\nC:\\\\Users\\\\me\\\\Music\\\\two.mp3\r\n"
+        val text = "\uFEFF#EXTM3U\r\n#EXTINF:180,Artist - Title\r\n\r\n/music/one.mp3\r\nC:\\Users\\me\\Music\\two.mp3\r\n"
         assertEquals(
             listOf("/music/one.mp3", "C:/Users/me/Music/two.mp3"),
             M3uPlaylistCodec.parse(text)
