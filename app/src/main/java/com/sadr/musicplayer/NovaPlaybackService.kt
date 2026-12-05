@@ -47,8 +47,7 @@ class NovaPlaybackService : MediaSessionService() {
                 return DefaultAudioSink.Builder(context)
                     .setEnableFloatOutput(enableFloatOutput)
                     .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-                    // Media3 applies processors in array order: EQ/dynamics first,
-                    // then the DLNA tap captures the already-processed PCM.
+                    // EQ/dynamics run first, then the read-only visualizer, then the DLNA tap.
                     .setAudioProcessors(createNovaAudioProcessorChain(dsp, ambientVisualizer, dlnaPcmTap))
                     .build()
             }
