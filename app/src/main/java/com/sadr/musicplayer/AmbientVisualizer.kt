@@ -81,7 +81,17 @@ class AmbientVisualizerAudioProcessor : AudioProcessor {
         0.5 - 0.5 * cos(2.0 * PI * index / (FFT_SIZE - 1))
     }
     private var framePosition = 0
+    @Volatile private var analysisEnabled = false
     @Volatile private var publishedBands = FloatArray(BAND_COUNT)
+
+    /**
+     * FFT analysis is opt-in while the visualizer UI is visible. The processor
+     * remains in the audio chain as a transparent pass-through when disabled.
+     */
+    fun setAnalysisEnabled(enabled: Boolean) {
+        analysisEnabled = enabled
+        if (!enabled) publishedBands = FloatArray(BAND_COUNT)
+    }
     private var bandRanges = Array(BAND_COUNT) { 1..1 }
 
     override fun configure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
@@ -126,19 +136,25 @@ class AmbientVisualizerAudioProcessor : AudioProcessor {
             outputBuffer = copy
             return
         }
-        while (source.remaining() >= bytesPerFrame) {
-            var mono = 0f
-            repeat(channelCount) {
-                val sample = if (inputFormat.encoding == C.ENCODING_PCM_FLOAT) {
-                    source.float.let { if (it.isFinite()) it.coerceIn(-1f, 1f) else 0f }
-                } else source.short.toFloat() / 32768f
-                mono += sample
+        if (analysisEnabled) {
+            while (source.remaining() >= bytesPerFrame) {
+                var mono = 0f
+                repeat(channelCount) {
+                    val sample = if (inputFormat.encoding == C.ENCODING_PCM_FLOAT) {
+                        source.float.let { if (it.isFinite()) it.coerceIn(-1f, 1f) else 0f }
+                    } else source.short.toFloat() / 32768f
+                    mono += sample
+                }
+                frame[framePosition++] = mono / channelCount
+                if (framePosition == FFT_SIZE) {
+                    analyzeFrame()
+                    framePosition = 0
+                }
             }
-            frame[framePosition++] = mono / channelCount
-            if (framePosition == FFT_SIZE) {
-                analyzeFrame()
-                framePosition = 0
-            }
+        } else {
+            // Discard any partial analysis frame so reopening the visualizer
+            // never combines audio from before and after the disabled interval.
+            framePosition = 0
         }
         val copy = obtainBuffer(inputBuffer.remaining())
         copy.put(inputBuffer).flip()
@@ -275,6 +291,11 @@ fun AmbientVisualizerDialog(
     ) { granted ->
         flashEnabled = granted && flashCameraId != null
         if (!granted) flashAvailable = false
+    }
+
+    DisposableEffect(processor) {
+        processor.setAnalysisEnabled(true)
+        onDispose { processor.setAnalysisEnabled(false) }
     }
 
     LaunchedEffect(processor, isPlaying) {
