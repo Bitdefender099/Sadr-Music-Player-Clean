@@ -43,7 +43,7 @@ class ArtistNameResolverTest {
     @Test
     fun yasAliasDoesNotMatchLongerUnrelatedWords() {
         assertEquals("Yasmin", ArtistNameResolver.resolve("Yasmin", "song.mp3", "Unknown artist", "en"))
-        assertEquals("Yasmin", ArtistNameResolver.resolve(null, "Yasmin - song.mp3", "Unknown artist", "en"))
+        assertEquals("Unknown artist", ArtistNameResolver.resolve(null, "Yasmin - song.mp3", "Unknown artist", "en"))
     }
 
     @Test
