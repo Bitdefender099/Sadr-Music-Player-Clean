@@ -18,7 +18,7 @@ internal object ArtistNameResolver {
         val tagKey = cleaned.lowercase(Locale.ROOT)
             .replace(Regex("[\\p{Punct}\\s]+"), "")
         val fileTokens = fileName.substringBeforeLast('.')
-            .lowercase()
+            .lowercase(Locale.ROOT)
             .replace('ي', 'ی')
             .replace('ك', 'ک')
             .split(Regex("[^\\p{L}\\p{N}]+"))
