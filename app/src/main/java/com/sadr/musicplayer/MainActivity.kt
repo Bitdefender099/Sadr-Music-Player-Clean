@@ -417,6 +417,7 @@ private fun SadrPlayer(
     var searchQuery by remember { mutableStateOf("") }
     var selectedArtist by remember { mutableStateOf<String?>(null) }
     var showEqualizer by remember { mutableStateOf(false) }
+    var showAmbientVisualizer by remember { mutableStateOf(false) }
     var showBenchmarkDialog by remember { mutableStateOf(false) }
     var benchmarkRoutes by remember { mutableStateOf(AudioDeviceBenchmark.inspect(context)) }
     var benchmarkDlnaRenderers by remember { mutableStateOf<List<DlnaRenderer>>(emptyList()) }
@@ -1205,6 +1206,14 @@ private fun SadrPlayer(
             )
         }
 
+        if (showAmbientVisualizer) {
+            AmbientVisualizerDialog(
+                processor = service.ambientVisualizer,
+                isPlaying = isPlaying,
+                onDismiss = { showAmbientVisualizer = false }
+            )
+        }
+
         Box(
             Modifier
                 .fillMaxSize()
@@ -1241,6 +1250,13 @@ private fun SadrPlayer(
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold
                 )
+
+                OutlinedButton(
+                    onClick = { showAmbientVisualizer = true },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(tx("نورپردازی واکنشی"))
+                }
 
                 Box {
                     OutlinedButton(onClick = { languageMenuExpanded = true }) {
