@@ -233,7 +233,7 @@ class AmbientVisualizerAudioProcessor : AudioProcessor {
     }
 
     override fun queueEndOfStream() { ended = true }
-    override fun isEnded(): Boolean = ended && outputBuffer === AudioProcessor.EMPTY_BUFFER
+    override fun isEnded(): Boolean = ended && reusableOutputBuffer?.hasRemaining() != true
     override fun flush() {
         outputBuffer = AudioProcessor.EMPTY_BUFFER
         reusableOutputBuffer = null
