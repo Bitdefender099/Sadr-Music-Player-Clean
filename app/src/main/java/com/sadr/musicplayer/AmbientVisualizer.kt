@@ -299,7 +299,7 @@ fun AmbientVisualizerDialog(
                     runCatching { cameraManager.setTorchMode(id, next) }
                     torchOn = next
                 }
-                delay(180)
+                delay(350)
             }
         }
     }
