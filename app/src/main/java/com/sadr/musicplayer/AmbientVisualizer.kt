@@ -82,6 +82,8 @@ class AmbientVisualizerAudioProcessor : AudioProcessor {
     }
     private var framePosition = 0
     @Volatile private var analysisEnabled = false
+    @Volatile private var analysisGeneration = 0L
+    private var observedAnalysisGeneration = 0L
     @Volatile private var publishedBands = FloatArray(BAND_COUNT)
 
     /**
@@ -89,7 +91,9 @@ class AmbientVisualizerAudioProcessor : AudioProcessor {
      * remains in the audio chain as a transparent pass-through when disabled.
      */
     fun setAnalysisEnabled(enabled: Boolean) {
+        if (analysisEnabled == enabled) return
         analysisEnabled = enabled
+        analysisGeneration++
         if (!enabled) publishedBands = FloatArray(BAND_COUNT)
     }
     private var bandRanges = Array(BAND_COUNT) { 1..1 }
@@ -135,6 +139,14 @@ class AmbientVisualizerAudioProcessor : AudioProcessor {
             copy.put(inputBuffer).flip()
             outputBuffer = copy
             return
+        }
+        val generation = analysisGeneration
+        if (generation != observedAnalysisGeneration) {
+            // Fence partial FFT frames across every enable/disable transition,
+            // including a rapid close/reopen with no audio buffer in between.
+            framePosition = 0
+            observedAnalysisGeneration = generation
+            if (!analysisEnabled) publishedBands = FloatArray(BAND_COUNT)
         }
         if (analysisEnabled) {
             while (source.remaining() >= bytesPerFrame) {

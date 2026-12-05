@@ -86,4 +86,38 @@ class AmbientVisualizerAudioProcessorTest {
         assertTrue("Closed visualizer remains analysis-free", processor.snapshot().all { it == 0f })
     }
 
+
+    @Test
+    fun rapidCloseAndReopenDiscardsPartialFftFrameEvenWithoutAnInterveningBuffer() {
+        val processor = AmbientVisualizerAudioProcessor()
+        processor.configure(AudioProcessor.AudioFormat(48_000, 2, C.ENCODING_PCM_16BIT))
+        processor.flush()
+        processor.setAnalysisEnabled(true)
+
+        fun renderFrames(count: Int) {
+            val input = ByteBuffer.allocateDirect(count * 2 * 2).order(ByteOrder.nativeOrder())
+            repeat(count) { frame ->
+                val sample = (sin(2.0 * PI * 120.0 * frame / 48_000.0) * 12_000.0).toInt().toShort()
+                input.putShort(sample)
+                input.putShort(sample)
+            }
+            input.flip()
+            processor.queueInput(input)
+            val output = processor.getOutput()
+            assertEquals(count * 2, output.remaining() / 2)
+        }
+
+        renderFrames(256)
+        processor.setAnalysisEnabled(false)
+        processor.setAnalysisEnabled(true)
+        renderFrames(256)
+        assertTrue(
+            "A partial frame from before the close/reopen cycle must not be completed with new audio",
+            processor.snapshot().all { it == 0f }
+        )
+
+        renderFrames(512)
+        assertTrue("A complete fresh frame should be analyzed", processor.snapshot().maxOrNull()!! > 0.2f)
+    }
+
 }
