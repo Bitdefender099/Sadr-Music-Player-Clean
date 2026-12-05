@@ -161,6 +161,88 @@ class ParametricEqAudioProcessor : AudioProcessor {
 
     fun bandSettings(index: Int): EqBandSettings = settings[index]
 
+
+    /**
+     * Estimates the maximum magnitude response of the complete cascaded EQ.
+     * Uses the same peaking-biquad coefficients as the audio path and evaluates
+     * a logarithmic frequency grid plus every band center. This is a practical
+     * headroom estimate, not a true-peak or inter-sample-peak measurement.
+     */
+    fun estimateMaximumEqBoostDb(
+        sampleRateHz: Int = sampleRate.takeIf { it > 0 } ?: 48_000
+    ): Float {
+        val rate = sampleRateHz.coerceAtLeast(8_000).toDouble()
+        val bands = settings
+        val activeBands = bands.filter { kotlin.math.abs(it.gainDb) >= 0.0001f }
+        if (activeBands.isEmpty()) return 0f
+
+        val minFrequency = 20.0
+        val maxFrequency = minOf(20_000.0, rate * 0.49)
+        if (maxFrequency <= minFrequency) return 0f
+
+        val candidates = ArrayList<Double>(2_200)
+        val gridSteps = 2_048
+        val logRange = ln(maxFrequency / minFrequency)
+        for (step in 0..gridSteps) {
+            candidates += minFrequency * exp(logRange * step / gridSteps)
+        }
+        activeBands.forEach { band ->
+            val center = band.frequencyHz.toDouble().coerceIn(minFrequency, maxFrequency)
+            candidates += center
+            candidates += (center * 0.99).coerceAtLeast(minFrequency)
+            candidates += (center * 1.01).coerceAtMost(maxFrequency)
+        }
+
+        val coefficients = activeBands.map { band ->
+            val frequency = band.frequencyHz.toDouble().coerceIn(20.0, rate * 0.49)
+            val qValue = band.q.toDouble().coerceIn(0.1, 10.0)
+            val amplitude = 10.0.pow(band.gainDb.toDouble() / 40.0)
+            val omega = 2.0 * PI * frequency / rate
+            val alpha = sin(omega) / (2.0 * qValue)
+            val cosine = cos(omega)
+            val a0 = 1.0 + alpha / amplitude
+            Coefficients(
+                b0 = (1.0 + alpha * amplitude) / a0,
+                b1 = (-2.0 * cosine) / a0,
+                b2 = (1.0 - alpha * amplitude) / a0,
+                a1 = (-2.0 * cosine) / a0,
+                a2 = (1.0 - alpha / amplitude) / a0,
+                active = true
+            )
+        }
+
+        var maximumDb = 0.0
+        for (frequency in candidates) {
+            val omega = 2.0 * PI * frequency / rate
+            val cosine1 = cos(omega)
+            val sine1 = sin(omega)
+            val cosine2 = cos(2.0 * omega)
+            val sine2 = sin(2.0 * omega)
+            var cascadeDb = 0.0
+            for (coefficient in coefficients) {
+                val numeratorReal = coefficient.b0 + coefficient.b1 * cosine1 +
+                    coefficient.b2 * cosine2
+                val numeratorImaginary = -coefficient.b1 * sine1 -
+                    coefficient.b2 * sine2
+                val denominatorReal = 1.0 + coefficient.a1 * cosine1 +
+                    coefficient.a2 * cosine2
+                val denominatorImaginary = -coefficient.a1 * sine1 -
+                    coefficient.a2 * sine2
+                val numeratorMagnitudeSquared =
+                    numeratorReal * numeratorReal + numeratorImaginary * numeratorImaginary
+                val denominatorMagnitudeSquared =
+                    denominatorReal * denominatorReal + denominatorImaginary * denominatorImaginary
+                if (numeratorMagnitudeSquared > 0.0 && denominatorMagnitudeSquared > 0.0) {
+                    cascadeDb += 10.0 * kotlin.math.log10(
+                        numeratorMagnitudeSquared / denominatorMagnitudeSquared
+                    )
+                }
+            }
+            if (cascadeDb.isFinite()) maximumDb = maxOf(maximumDb, cascadeDb)
+        }
+        return maximumDb.toFloat().coerceAtLeast(0f)
+    }
+
     /** Update a complete EQ curve in one coefficient rebuild. */
     @Synchronized
     fun setBandGains(gainsDb: List<Float>) {
