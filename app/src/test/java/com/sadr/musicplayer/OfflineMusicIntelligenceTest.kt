@@ -54,7 +54,7 @@ class OfflineMusicIntelligenceTest {
     @Test
     fun artistProfileUsesOnlyListenerFeedbackAndCreatesEditableSixtyFourBandCurve() {
         val frequencies = (0 until 64).map { index ->
-            20f * kotlin.math.pow(1000.0, index / 63.0).toFloat()
+            20f * kotlin.math.exp(kotlin.math.ln(1000.0) * index / 63.0).toFloat()
         }
         val neutral = PersonalArtistEqGenerator.generate("Singer A", frequencies, ToneTaste())
         val bassForward = PersonalArtistEqGenerator.generate(
