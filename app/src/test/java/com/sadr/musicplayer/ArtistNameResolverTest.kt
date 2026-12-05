@@ -32,6 +32,21 @@ class ArtistNameResolverTest {
     }
 
     @Test
+    fun allSixFeaturedPersianArtistsResolveFromEnglishAndPersianAliases() {
+        assertEquals("قمیشی", ArtistNameResolver.resolve("Ghomayshi", "song.mp3", "نامشخص", "fa"))
+        assertEquals("Shadmehr", ArtistNameResolver.resolve("شادمهر", "song.mp3", "Unknown artist", "en"))
+        assertEquals("یاس", ArtistNameResolver.resolve("Yas", "song.mp3", "نامشخص", "fa"))
+        assertEquals("Ghomayshi", ArtistNameResolver.resolve(null, "Ghomayshi - song.mp3", "Unknown artist", "en"))
+        assertEquals("شادمهر", ArtistNameResolver.resolve("Wrong Tag", "Shadmehr – track.mp3", "نامشخص", "fa"))
+    }
+
+    @Test
+    fun yasAliasDoesNotMatchLongerUnrelatedWords() {
+        assertEquals("Yasmin", ArtistNameResolver.resolve("Yasmin", "song.mp3", "Unknown artist", "en"))
+        assertEquals("Yasmin", ArtistNameResolver.resolve(null, "Yasmin - song.mp3", "Unknown artist", "en"))
+    }
+
+    @Test
     fun unknownArtistsKeepTheirTagOrUseLocalizedFallback() {
         assertEquals("A Different Artist", ArtistNameResolver.resolve("A Different Artist", "song.mp3", "Unknown artist", "en"))
         assertEquals("Unknown artist", ArtistNameResolver.resolve(null, "01 - track.mp3", "Unknown artist", "en"))
