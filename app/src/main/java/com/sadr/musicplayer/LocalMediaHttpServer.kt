@@ -3,6 +3,7 @@ package com.sadr.musicplayer
 import android.content.ContentResolver
 import android.net.Uri
 import java.io.BufferedInputStream
+import java.io.File
 import java.io.FileInputStream
 import java.io.OutputStream
 import java.net.Inet4Address
@@ -24,10 +25,13 @@ import kotlin.concurrent.thread
  * Supports GET, HEAD, single byte ranges, bounded concurrent clients and a
  * per-instance unguessable path token. The file itself is never copied to RAM.
  */
-class LocalMediaHttpServer(
-    private val resolver: ContentResolver,
-    private val mediaUri: Uri
+class LocalMediaHttpServer private constructor(
+    private val resolver: ContentResolver?,
+    private val mediaUri: Uri?,
+    private val sourceFile: File?
 ) : AutoCloseable {
+    constructor(resolver: ContentResolver, mediaUri: Uri) : this(resolver, mediaUri, null)
+    constructor(file: File) : this(null, null, file)
     private val running = AtomicBoolean(false)
     @Volatile private var serverSocket: ServerSocket? = null
     @Volatile private var worker: Thread? = null
@@ -44,10 +48,18 @@ class LocalMediaHttpServer(
         if (worker?.isAlive == false) worker = null
         check(running.compareAndSet(false, true)) { "HTTP server is already running" }
         try {
-            val descriptor = resolver.openAssetFileDescriptor(mediaUri, "r")
-                ?: throw IllegalStateException("فایل انتخاب‌شده قابل خواندن نیست")
-            resourceLength = descriptor.use { it.length }
-            mimeType = sanitizeMediaMimeType(resolver.getType(mediaUri))
+            if (sourceFile != null) {
+                check(sourceFile.isFile && sourceFile.canRead()) { "Exported audio file is not readable" }
+                resourceLength = sourceFile.length()
+                mimeType = "audio/mp4"
+            } else {
+                val activeResolver = requireNotNull(resolver)
+                val activeUri = requireNotNull(mediaUri)
+                val descriptor = activeResolver.openAssetFileDescriptor(activeUri, "r")
+                    ?: throw IllegalStateException("فایل انتخاب‌شده قابل خواندن نیست")
+                resourceLength = descriptor.use { it.length }
+                mimeType = sanitizeMediaMimeType(activeResolver.getType(activeUri))
+            }
 
             val address = findLocalIpv4()
                 ?: throw IllegalStateException("آدرس IPv4 شبکهٔ Wi-Fi پیدا نشد")
@@ -211,12 +223,9 @@ class LocalMediaHttpServer(
         out.flush()
         if (method == "HEAD" || responseLength == 0L) return
 
-        resolver.openAssetFileDescriptor(mediaUri, "r")?.use { asset ->
-            // createInputStream honors both startOffset and declaredLength.
-            // Reading fileDescriptor directly can expose bytes beyond a sliced
-            // provider asset when its declared length is unknown.
-            asset.createInputStream().use { file ->
-                skipFully(file, start)
+        fun streamResource(file: FileInputStream) {
+            file.use { input ->
+                skipFully(input, start)
                 val buffer = ByteArray(32 * 1024)
                 var remaining = responseLength
                 while (running.get() && (remaining < 0L || remaining > 0L)) {
@@ -225,12 +234,23 @@ class LocalMediaHttpServer(
                     } else {
                         minOf(buffer.size.toLong(), remaining).toInt()
                     }
-                    val count = file.read(buffer, 0, requestSize)
+                    val count = input.read(buffer, 0, requestSize)
                     if (count < 0) break
                     out.write(buffer, 0, count)
                     if (remaining > 0L) remaining -= count
                 }
                 out.flush()
+            }
+        }
+        val file = sourceFile
+        if (file != null) {
+            streamResource(file.inputStream())
+        } else {
+            requireNotNull(resolver).openAssetFileDescriptor(requireNotNull(mediaUri), "r")?.use { asset ->
+                // createInputStream honors both startOffset and declaredLength.
+                // Reading fileDescriptor directly can expose bytes beyond a sliced
+                // provider asset when its declared length is unknown.
+                streamResource(asset.createInputStream())
             }
         }
     }

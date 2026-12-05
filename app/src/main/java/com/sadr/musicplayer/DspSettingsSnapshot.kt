@@ -100,4 +100,21 @@ internal data class DspSettingsSnapshot(
                 }
             }.getOrNull()
     }
+
+    /**
+     * Creates an independent audio-thread state machine for offline export.
+     * Never share the live player's processor with Transformer.
+     */
+    @androidx.media3.common.util.UnstableApi
+    fun createAudioProcessor(): ParametricEqAudioProcessor =
+        ParametricEqAudioProcessor().apply {
+            enabled = eqEnabled
+            setBands(bands)
+            preampDb = this@DspSettingsSnapshot.preampDb
+            compressorEnabled = this@DspSettingsSnapshot.compressorEnabled
+            compressorThresholdDb = this@DspSettingsSnapshot.compressorThresholdDb
+            compressorRatio = this@DspSettingsSnapshot.compressorRatio
+            limiterEnabled = this@DspSettingsSnapshot.limiterEnabled
+            limiterCeilingDb = this@DspSettingsSnapshot.limiterCeilingDb
+        }
 }

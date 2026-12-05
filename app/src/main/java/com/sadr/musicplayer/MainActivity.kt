@@ -11,6 +11,7 @@ import android.content.Context
 import android.media.AudioManager
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import java.io.File
 import android.os.Bundle
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
@@ -459,6 +460,10 @@ private fun SadrPlayer(
     var dlnaCurrentTrackIndex by remember { mutableIntStateOf(-1) }
     var dlnaCurrentTrackResource by remember { mutableStateOf<DlnaTrackResourceRegistry.Resource?>(null) }
     var castMediaServer by remember { mutableStateOf<LocalMediaHttpServer?>(null) }
+    var castExportFile by remember { mutableStateOf<File?>(null) }
+    var castExporting by remember { mutableStateOf(false) }
+    var castExportProgress by remember { mutableIntStateOf(-1) }
+    val castDspExporter = remember(context) { CastDspExporter(context) }
     var castStatus by remember { mutableStateOf("") }
     var castRequestGeneration by remember { mutableLongStateOf(0L) }
     var castPositionMs by remember { mutableLongStateOf(0L) }
@@ -1400,9 +1405,27 @@ private fun SadrPlayer(
                 }
                 val onCastSessionEnded = rememberUpdatedState {
                     castRequestGeneration++
+                    castDspExporter.cancel()
+                    castExporting = false
+                    castExportProgress = -1
                     castMediaServer?.close()
                     castMediaServer = null
+                    castExportFile?.delete()
+                    castExportFile = null
                     castStatus = tx("اتصال Chromecast قطع شد")
+                }
+                LaunchedEffect(castExporting, castDspExporter) {
+                    while (castExporting) {
+                        castDspExporter.progressPercent()?.let { castExportProgress = it }
+                        delay(500L)
+                    }
+                }
+                DisposableEffect(castDspExporter) {
+                    onDispose {
+                        castDspExporter.close()
+                        castMediaServer?.close()
+                        castExportFile?.delete()
+                    }
                 }
                 val onCastSessionStartFailed = rememberUpdatedState {
                     castStatus = tx("اتصال Chromecast ناموفق بود")
@@ -1472,7 +1495,7 @@ private fun SadrPlayer(
                         )
                     }
                     OutlinedButton(
-                        enabled = songs.getOrNull(selectedIndex) != null,
+                        enabled = songs.getOrNull(selectedIndex) != null && !castExporting,
                         onClick = {
                             val track = songs.getOrNull(selectedIndex)
                             if (track == null) {
@@ -1484,75 +1507,124 @@ private fun SadrPlayer(
                                     castStatus = tx("ابتدا Chromecast را از فهرست دستگاه‌ها متصل کن")
                                 } else {
                                     val requestId = ++castRequestGeneration
-                                    coroutineScope.launch {
-                                        val contentType = withContext(Dispatchers.IO) {
-                                            sanitizeMediaMimeType(resolver.getType(track.uri))
-                                        }
-                                        if (contentType == "application/octet-stream") {
-                                            castStatus = tx("نوع فایل برای ارسال به Chromecast مشخص نیست")
-                                            return@launch
-                                        }
-                                        castMediaServer?.close()
-                                        castMediaServer = null
-                                        val server = LocalMediaHttpServer(resolver, track.uri)
-                                        try {
-                                            val mediaUrl = withContext(Dispatchers.IO) {
-                                                server.start()
-                                            }
-                                            if (requestId != castRequestGeneration) {
-                                                server.close()
-                                                return@launch
-                                            }
-                                            castMediaServer = server
-                                            val metadata = com.google.android.gms.cast.MediaMetadata(
-                                                com.google.android.gms.cast.MediaMetadata.MEDIA_TYPE_MUSIC_TRACK
-                                            ).apply {
-                                                putString(
-                                                    com.google.android.gms.cast.MediaMetadata.KEY_TITLE,
-                                                    track.title?.takeIf { it.isNotBlank() } ?: track.name
-                                                )
-                                                track.artist?.takeIf { it.isNotBlank() }?.let {
-                                                    putString(
-                                                        com.google.android.gms.cast.MediaMetadata.KEY_ARTIST,
-                                                        it
-                                                    )
-                                                }
-                                                track.album?.takeIf { it.isNotBlank() }?.let {
-                                                    putString(
-                                                        com.google.android.gms.cast.MediaMetadata.KEY_ALBUM_TITLE,
-                                                        it
-                                                    )
-                                                }
-                                            }
-                                            val mediaInfo = com.google.android.gms.cast.MediaInfo.Builder(mediaUrl)
-                                                .setContentType(contentType)
-                                                .setStreamType(com.google.android.gms.cast.MediaInfo.STREAM_TYPE_BUFFERED)
-                                                .setMetadata(metadata)
-                                                .build()
-                                            val request = com.google.android.gms.cast.MediaLoadRequestData.Builder()
-                                                .setMediaInfo(mediaInfo)
-                                                .setAutoplay(true)
-                                                .setCurrentTime(0L)
-                                                .build()
-                                            remote.load(request).setResultCallback { result ->
+                                    castDspExporter.cancel()
+                                    castMediaServer?.close()
+                                    castMediaServer = null
+                                    castExportFile?.delete()
+                                    castExportFile = null
+                                    castExporting = true
+                                    castExportProgress = 0
+                                    castStatus = tx("در حال اعمال تنظیمات DSP و آماده‌سازی آهنگ برای Chromecast...")
+                                    val snapshot = DspSettingsSnapshot(
+                                        eqEnabled = eqEnabled,
+                                        preampDb = preampDb,
+                                        compressorEnabled = compressorEnabled,
+                                        compressorThresholdDb = compressorThresholdDb,
+                                        compressorRatio = compressorRatio,
+                                        limiterEnabled = limiterEnabled,
+                                        limiterCeilingDb = limiterCeilingDb,
+                                        selectedPreset = selectedEqPreset,
+                                        bands = (0 until dsp.bandCount).map(dsp::bandSettings)
+                                    )
+                                    val output = File(
+                                        context.cacheDir,
+                                        "sadr-cast-${System.currentTimeMillis()}-$requestId.m4a"
+                                    )
+                                    castDspExporter.start(
+                                        track.uri,
+                                        output,
+                                        snapshot,
+                                        object : CastDspExporter.Callback {
+                                            override fun onCompleted(outputFile: File) {
                                                 if (requestId != castRequestGeneration) {
-                                                    server.close()
-                                                } else if (result.status.isSuccess) {
-                                                    castStatus = tx("فایل اصلی برای Chromecast ارسال شد؛ DSP گوشی روی این مسیر اعمال نمی‌شود")
-                                                } else {
-                                                    server.close()
-                                                    if (castMediaServer === server) castMediaServer = null
-                                                    castStatus = tx("Chromecast فایل را نپذیرفت؛ قالب رسانه یا ارتباط شبکه را بررسی کن")
+                                                    outputFile.delete()
+                                                    return
+                                                }
+                                                castExporting = false
+                                                castExportProgress = 100
+                                                coroutineScope.launch {
+                                                    val server = LocalMediaHttpServer(outputFile)
+                                                    try {
+                                                        val mediaUrl = withContext(Dispatchers.IO) {
+                                                            server.start()
+                                                        }
+                                                        if (requestId != castRequestGeneration) {
+                                                            server.close()
+                                                            outputFile.delete()
+                                                            return@launch
+                                                        }
+                                                        castMediaServer = server
+                                                        castExportFile = outputFile
+                                                        val metadata = com.google.android.gms.cast.MediaMetadata(
+                                                            com.google.android.gms.cast.MediaMetadata.MEDIA_TYPE_MUSIC_TRACK
+                                                        ).apply {
+                                                            putString(
+                                                                com.google.android.gms.cast.MediaMetadata.KEY_TITLE,
+                                                                track.title?.takeIf { it.isNotBlank() } ?: track.name
+                                                            )
+                                                            track.artist?.takeIf { it.isNotBlank() }?.let {
+                                                                putString(
+                                                                    com.google.android.gms.cast.MediaMetadata.KEY_ARTIST,
+                                                                    it
+                                                                )
+                                                            }
+                                                            track.album?.takeIf { it.isNotBlank() }?.let {
+                                                                putString(
+                                                                    com.google.android.gms.cast.MediaMetadata.KEY_ALBUM_TITLE,
+                                                                    it
+                                                                )
+                                                            }
+                                                        }
+                                                        val mediaInfo = com.google.android.gms.cast.MediaInfo.Builder(mediaUrl)
+                                                            .setContentType("audio/mp4")
+                                                            .setStreamType(com.google.android.gms.cast.MediaInfo.STREAM_TYPE_BUFFERED)
+                                                            .setMetadata(metadata)
+                                                            .build()
+                                                        val request = com.google.android.gms.cast.MediaLoadRequestData.Builder()
+                                                            .setMediaInfo(mediaInfo)
+                                                            .setAutoplay(true)
+                                                            .setCurrentTime(0L)
+                                                            .build()
+                                                        remote.load(request).setResultCallback { result ->
+                                                            if (requestId != castRequestGeneration) {
+                                                                server.close()
+                                                                outputFile.delete()
+                                                            } else if (result.status.isSuccess) {
+                                                                castStatus = tx("نسخهٔ پردازش‌شده با DSP برای Chromecast ارسال شد")
+                                                            } else {
+                                                                server.close()
+                                                                outputFile.delete()
+                                                                if (castMediaServer === server) castMediaServer = null
+                                                                if (castExportFile == outputFile) castExportFile = null
+                                                                castStatus = tx("Chromecast فایل پردازش‌شده را نپذیرفت؛ قالب رسانه یا ارتباط شبکه را بررسی کن")
+                                                            }
+                                                        }
+                                                    } catch (failure: Exception) {
+                                                        server.close()
+                                                        outputFile.delete()
+                                                        if (castMediaServer === server) castMediaServer = null
+                                                        if (castExportFile == outputFile) castExportFile = null
+                                                        if (requestId == castRequestGeneration) {
+                                                            castStatus = tx("ارسال فایل پردازش‌شده به Chromecast ناموفق بود") +
+                                                                ": " + (failure.message ?: "unknown error")
+                                                        }
+                                                    }
                                                 }
                                             }
-                                        } catch (failure: Exception) {
-                                            server.close()
-                                            if (castMediaServer === server) castMediaServer = null
-                                            if (requestId == castRequestGeneration) {
-                                                castStatus = tx("ارسال فایل به Chromecast ناموفق بود") + ": " + (failure.message ?: "unknown error")
+
+                                            override fun onError(error: Exception) {
+                                                if (requestId != castRequestGeneration) {
+                                                    output.delete()
+                                                    return
+                                                }
+                                                castExporting = false
+                                                castExportProgress = -1
+                                                output.delete()
+                                                castStatus = tx("پردازش DSP برای Chromecast ناموفق بود") +
+                                                    ": " + (error.message ?: "unknown error")
                                             }
                                         }
-                                    }
+                                    )
                                 }
                             }
                         },
@@ -1560,12 +1632,31 @@ private fun SadrPlayer(
                     ) {
                         Text(
                             when (uiLanguage) {
-                                "fa" -> "پخش آهنگ انتخاب‌شده روی Chromecast"
-                                "ru" -> "Воспроизвести выбранный трек на Chromecast"
-                                "ar" -> "تشغيل المقطع المحدد على Chromecast"
-                                else -> "Play selected track on Chromecast"
+                                "fa" -> "پردازش و پخش آهنگ روی Chromecast"
+                                "ru" -> "Обработать и воспроизвести на Chromecast"
+                                "ar" -> "معالجة وتشغيل على Chromecast"
+                                else -> "Process and play on Chromecast"
                             }
                         )
+                    }
+                    if (castExporting) {
+                        Text(
+                            if (castExportProgress >= 0)
+                                tx("در حال پردازش صدا:") + " $castExportProgress%"
+                            else tx("در حال پردازش صدا برای Chromecast..."),
+                            color = Mint,
+                            fontSize = 12.sp
+                        )
+                        OutlinedButton(
+                            onClick = {
+                                castRequestGeneration++
+                                castDspExporter.cancel()
+                                castExporting = false
+                                castExportProgress = -1
+                                castStatus = tx("پردازش Chromecast لغو شد")
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text(tx("لغو پردازش")) }
                     }
                     if (castMediaServer != null) {
                         val castSliderMax = castDurationMs.coerceAtLeast(1L).toFloat()
@@ -1659,11 +1750,16 @@ private fun SadrPlayer(
                         OutlinedButton(
                             onClick = {
                                 castRequestGeneration++
+                                castDspExporter.cancel()
+                                castExporting = false
+                                castExportProgress = -1
                                 runCatching {
                                     castContext.sessionManager.currentCastSession?.remoteMediaClient?.stop()
                                 }
                                 castMediaServer?.close()
                                 castMediaServer = null
+                                castExportFile?.delete()
+                                castExportFile = null
                                 castStatus = tx("ارسال Chromecast متوقف شد")
                             },
                             modifier = Modifier.fillMaxWidth()
