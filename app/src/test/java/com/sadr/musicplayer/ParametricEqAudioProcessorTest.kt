@@ -812,5 +812,66 @@ class ParametricEqAudioProcessorTest {
         assertEquals(0f, processor.estimateMaximumEqBoostDb(48_000), 0.0001f)
     }
 
-}
 
+    @Test
+    fun disabledFloatDspPreservesFiniteSamplesAndSanitizesNonFiniteValues() {
+        val processor = ParametricEqAudioProcessor().apply {
+            configure(AudioProcessor.AudioFormat(48_000, 2, C.ENCODING_PCM_FLOAT))
+            flush()
+            enabled = false
+        }
+        val input = ByteBuffer.allocateDirect(6 * Float.SIZE_BYTES)
+            .order(ByteOrder.nativeOrder())
+            .apply {
+                putFloat(0.125f)
+                putFloat(-0.25f)
+                putFloat(Float.NaN)
+                putFloat(Float.POSITIVE_INFINITY)
+                putFloat(Float.NEGATIVE_INFINITY)
+                putFloat(0.5f)
+                flip()
+            }
+
+        processor.queueInput(input)
+
+        val output = processor.getOutput().order(ByteOrder.nativeOrder())
+        assertEquals(0.125f, output.float, 0f)
+        assertEquals(-0.25f, output.float, 0f)
+        assertEquals(0f, output.float, 0f)
+        assertEquals(0f, output.float, 0f)
+        assertEquals(0f, output.float, 0f)
+        assertEquals(0.5f, output.float, 0f)
+        assertEquals(0, output.remaining())
+    }
+
+    @Test
+    fun activeFloatDspClampsFiniteSamplesToFullScale() {
+        val processor = ParametricEqAudioProcessor().apply {
+            configure(AudioProcessor.AudioFormat(48_000, 2, C.ENCODING_PCM_FLOAT))
+            flush()
+            compressorEnabled = false
+            limiterEnabled = false
+            updatePreampDb(6f)
+        }
+        val frameCount = 2_048
+        val input = ByteBuffer.allocateDirect(frameCount * 2 * Float.SIZE_BYTES)
+            .order(ByteOrder.nativeOrder())
+            .apply {
+                repeat(frameCount) {
+                    putFloat(0.9f)
+                    putFloat(-0.9f)
+                }
+                flip()
+            }
+
+        processor.queueInput(input)
+
+        val output = processor.getOutput().order(ByteOrder.nativeOrder())
+        val samples = FloatArray(frameCount * 2) { output.float }
+        assertTrue("Float DSP output must remain finite", samples.all(Float::isFinite))
+        assertTrue("Positive float output must not exceed full scale", samples.all { it <= 1f })
+        assertTrue("Negative float output must not exceed full scale", samples.all { it >= -1f })
+        assertTrue("Positive output should reach the full-scale ceiling", samples[samples.lastIndex - 1] in 0.999f..1f)
+        assertTrue("Negative output should reach the full-scale floor", samples.last() in -1f..-0.999f)
+    }
+}
