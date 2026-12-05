@@ -1,5 +1,7 @@
 package com.sadr.musicplayer
 
+import java.util.Locale
+
 /** Offline-first artist alias normalizer. This is metadata/name matching, not audio fingerprinting. */
 internal object ArtistNameResolver {
     fun resolve(
@@ -13,7 +15,7 @@ internal object ArtistNameResolver {
             .replace('ي', 'ی')
             .replace('ك', 'ک')
             .replace(Regex("\\s+"), " ")
-        val tagKey = cleaned.lowercase()
+        val tagKey = cleaned.lowercase(Locale.ROOT)
             .replace(Regex("[\\p{Punct}\\s]+"), "")
         val fileTokens = fileName.substringBeforeLast('.')
             .lowercase()
@@ -26,8 +28,8 @@ internal object ArtistNameResolver {
         val moeinAliases = listOf("moein", "moeen", "moin", "معين", "معین")
         val hayedehAliases = listOf("hayedeh", "haydeh", "haideh", "هایده", "هايده")
         val ebiAliases = listOf("ebi", "abie", "ابی")
-        val ghomayshiAliases = listOf("ghomayshi", "ghomaishi", "ghomayshi", "ghomayshy", "قمیشی", "قميشي")
-        val shadmehrAliases = listOf("shadmehr", "shadmehr", "shadmehr", "شادمهر")
+        val ghomayshiAliases = listOf("ghomayshi", "ghomaishi", "ghomayshy", "ghomaysi", "قمیشی", "قميشي")
+        val shadmehrAliases = listOf("shadmehr", "shadmehraghili", "شادمهر", "شادمهرعقیلی")
         val yasAliases = listOf("yas", "یاس", "ياس")
         return when {
             moeinAliases.any { tagKey == it || it in fileTokens } ->
