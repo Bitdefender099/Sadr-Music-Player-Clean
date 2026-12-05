@@ -328,6 +328,34 @@ class ParametricEqAudioProcessor : AudioProcessor {
     override fun isActive(): Boolean =
         outputFormat != AudioProcessor.AudioFormat.NOT_SET
 
+    /**
+     * A disabled processor is a true bypass. Discard old filter and dynamics
+     * history so re-enabling DSP cannot resurrect stale state or create a
+     * transient from audio processed before the bypass interval.
+     */
+    private fun resetSignalStateForBypass() {
+        currentPreampGain = 1.0
+        compressorEnvelope = 0.0
+        limiterEnvelope = 0.0
+        transitionOldFilterBank = null
+        activeFilterBank = filterBank
+        transitionFramePosition = 0
+        transitionMix = 0.0
+        frameSamples.fill(0.0)
+        for (band in 0 until bandCount) {
+            for (channel in 0 until channelCount) {
+                x1[band][channel] = 0.0
+                x2[band][channel] = 0.0
+                y1[band][channel] = 0.0
+                y2[band][channel] = 0.0
+                oldX1[band][channel] = 0.0
+                oldX2[band][channel] = 0.0
+                oldY1[band][channel] = 0.0
+                oldY2[band][channel] = 0.0
+            }
+        }
+    }
+
     override fun queueInput(inputBuffer: ByteBuffer) {
         val bytes = inputBuffer.remaining()
         if (bytes == 0) return
