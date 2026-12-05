@@ -997,6 +997,69 @@ private fun SadrPlayer(
         }
     }
 
+    val importPlaylistPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        uri?.let { playlistUri ->
+            coroutineScope.launch {
+                runCatching {
+                    val playlistText = withContext(Dispatchers.IO) {
+                        resolver.openInputStream(playlistUri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                            ?: error("Unable to read playlist")
+                    }
+                    val available = songs.associateBy { it.uri.toString() }
+                    val references = M3uPlaylistCodec.parse(playlistText)
+                    val matched = M3uPlaylistCodec.matchToLibrary(references, available.keys)
+                        .mapNotNull(available::get)
+                    check(matched.isNotEmpty()) {
+                        tx("هیچ‌کدام از آهنگ‌های این فهرست در پوشهٔ فعلی پیدا نشد")
+                    }
+                    matched
+                }.onSuccess { matched ->
+                    songs = matched
+                    selectedArtist = null
+                    selectedIndex = 0
+                    selectedName = matched.first().title?.takeIf(String::isNotBlank) ?: matched.first().name
+                    player.setMediaItems(mediaItemsFor(matched))
+                    player.prepare()
+                    player.play()
+                    errorMessage = null
+                }.onFailure { failure ->
+                    errorMessage = tx("بارگذاری فهرست پخش ناموفق بود: ") + (failure.message ?: "")
+                }
+            }
+        }
+    }
+
+    val exportPlaylistPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("audio/x-mpegurl")
+    ) { uri: Uri? ->
+        uri?.let { destination ->
+            coroutineScope.launch {
+                runCatching {
+                    val playlist = M3uPlaylistCodec.write(
+                        songs.map { track ->
+                            M3uPlaylistCodec.Entry(
+                                reference = track.uri.toString(),
+                                title = track.title?.takeIf(String::isNotBlank) ?: track.name,
+                                artist = track.artist
+                            )
+                        }
+                    )
+                    withContext(Dispatchers.IO) {
+                        resolver.openOutputStream(destination)?.bufferedWriter(Charsets.UTF_8)?.use {
+                            it.write(playlist)
+                        } ?: error("Unable to create playlist file")
+                    }
+                }.onSuccess {
+                    errorMessage = null
+                }.onFailure { failure ->
+                    errorMessage = tx("ذخیرهٔ فهرست پخش ناموفق بود: ") + (failure.message ?: "")
+                }
+            }
+        }
+    }
+
     CompositionLocalProvider(
         LocalLayoutDirection provides if (uiLanguage == "fa" || uiLanguage == "ar") LayoutDirection.Rtl else LayoutDirection.Ltr
     ) {
@@ -1925,6 +1988,44 @@ private fun SadrPlayer(
                         enabled = selectedIndex >= 0
                     ) {
                         Icon(Icons.Default.Stop, contentDescription = tx("توقف"))
+                    }
+                }
+
+                if (songs.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                importPlaylistPicker.launch(
+                                    arrayOf("audio/x-mpegurl", "audio/mpegurl", "application/vnd.apple.mpegurl", "text/plain", "application/octet-stream")
+                                )
+                            }
+                        ) {
+                            Text(
+                                when (uiLanguage) {
+                                    "fa" -> "باز کردن M3U"
+                                    "ru" -> "Открыть M3U"
+                                    "ar" -> "فتح M3U"
+                                    else -> "Open M3U"
+                                }
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        OutlinedButton(
+                            onClick = { exportPlaylistPicker.launch("Sadr-playlist.m3u") }
+                        ) {
+                            Text(
+                                when (uiLanguage) {
+                                    "fa" -> "ذخیره M3U"
+                                    "ru" -> "Сохранить M3U"
+                                    "ar" -> "حفظ M3U"
+                                    else -> "Save M3U"
+                                }
+                            )
+                        }
                     }
                 }
 
