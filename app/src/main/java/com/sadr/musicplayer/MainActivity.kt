@@ -1420,11 +1420,16 @@ private fun SadrPlayer(
                         delay(500L)
                     }
                 }
+                // DisposableEffect's onDispose keeps the values captured when the
+                // effect was installed. Read the latest state so resources created
+                // later in the Cast session are also released when this screen leaves.
+                val latestCastMediaServer = rememberUpdatedState(castMediaServer)
+                val latestCastExportFile = rememberUpdatedState(castExportFile)
                 DisposableEffect(castDspExporter) {
                     onDispose {
                         castDspExporter.close()
-                        castMediaServer?.close()
-                        castExportFile?.delete()
+                        latestCastMediaServer.value?.close()
+                        latestCastExportFile.value?.delete()
                     }
                 }
                 val onCastSessionStartFailed = rememberUpdatedState {
