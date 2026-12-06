@@ -89,9 +89,15 @@ class ParametricEqAudioProcessor : AudioProcessor {
     private var frameSamples = DoubleArray(0)
     private var dynamicsSampleRate = 0
     private val pcm16Quantizer = Pcm16DitherQuantizer(noiseShapingEnabled = true)
-    // Audio-thread-owned gain state. UI updates only change preampDbValue;
-    // the actual gain follows it smoothly over roughly 15 ms.
+    // ReplayGain and user preamp are independent gain stages. Both target values
+    // are published safely and smoothed on the audio thread over roughly 15 ms.
+    @Volatile private var replayGainTarget = 1.0
+    private var currentReplayGainGain = 1.0
     private var currentPreampGain = 1.0
+
+    fun setReplayGainGain(value: Float) {
+        replayGainTarget = if (value.isFinite()) value.toDouble().coerceIn(0.0, 16.0) else 1.0
+    }
 
     fun updatePreampDb(value: Float) {
         preampDb = value
@@ -306,6 +312,7 @@ class ParametricEqAudioProcessor : AudioProcessor {
         channelCount = inputAudioFormat.channelCount
         pcm16Quantizer.configure(channelCount)
         dynamicsSampleRate = sampleRate
+        currentReplayGainGain = replayGainTarget
         currentPreampGain = 10.0.pow(preampDb.toDouble() / 20.0)
         compressorEnvelope = 0.0
         limiterEnvelope = 0.0
@@ -432,6 +439,8 @@ class ParametricEqAudioProcessor : AudioProcessor {
                 filterSnapshot.activeIndices.isEmpty() &&
                 oldFilterSnapshot == null &&
                 targetPreampDb == 0f &&
+                replayGainTarget == 1.0 &&
+                kotlin.math.abs(currentReplayGainGain - 1.0) <= 1e-6 &&
                 kotlin.math.abs(currentPreampGain - 1.0) <= 1e-6 &&
                 !compressorEnabled &&
                 !limiterEnabled
@@ -458,6 +467,7 @@ class ParametricEqAudioProcessor : AudioProcessor {
             (dynamicsSampleRate.coerceAtLeast(8000) * 0.080))
         val smoothing = exp(-1.0 / (sampleRate.coerceAtLeast(1) * 0.015))
         val gainStep = 1.0 - smoothing
+        val targetReplayGain = replayGainTarget
         while (inputBuffer.remaining() >= bytesPerFrame) {
             for (channel in 0 until channelCount) {
                 val sample = if (inputFormat.encoding == C.ENCODING_PCM_16BIT) {
@@ -467,13 +477,14 @@ class ParametricEqAudioProcessor : AudioProcessor {
                     if (raw.isFinite()) raw else 0.0
                 }
                 if (channel == 0) {
+                    currentReplayGainGain += (targetReplayGain - currentReplayGainGain) * gainStep
                     currentPreampGain += (targetPreampGain - currentPreampGain) * gainStep
                     if (oldFilterSnapshot != null) {
                         transitionMix = (transitionFramePosition.toDouble() /
                             transitionFrameCount).coerceIn(0.0, 1.0)
                     }
                 }
-                val preFiltered = sample * currentPreampGain
+                val preFiltered = sample * currentReplayGainGain * currentPreampGain
                 var value = processFilter(
                     preFiltered, channel, filterSnapshot, x1, x2, y1, y2
                 )
