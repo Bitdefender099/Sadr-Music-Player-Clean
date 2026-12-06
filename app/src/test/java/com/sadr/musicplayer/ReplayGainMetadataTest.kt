@@ -44,6 +44,20 @@ class ReplayGainMetadataTest {
     }
 
     @Test
+    fun selectsTrackOrAlbumGainAndFallsBackWhenSelectedTagIsMissing() {
+        val metadata = ReplayGainMetadata(
+            trackGainDb = -3f,
+            trackPeak = 0.9f,
+            albumGainDb = -8f,
+            albumPeak = 0.8f
+        )
+        assertEquals(-3f, metadata.gainDb(useAlbumGain = false)!!)
+        assertEquals(-8f, metadata.gainDb(useAlbumGain = true)!!)
+        val trackOnly = ReplayGainMetadata(trackGainDb = -3f)
+        assertEquals(-3f, trackOnly.gainDb(useAlbumGain = true)!!)
+    }
+
+    @Test
     fun peakPreventionLimitsPositiveGain() {
         val result = ReplayGainMetadata.fromComments(
             listOf(
