@@ -511,6 +511,7 @@ private fun SadrPlayer(
     var searchQuery by remember { mutableStateOf("") }
     var selectedArtist by remember { mutableStateOf<String?>(null) }
     var showEqualizer by remember { mutableStateOf(false) }
+    var selectedMainTab by remember { mutableStateOf("library") }
     var showAmbientVisualizer by remember { mutableStateOf(false) }
     var showBenchmarkDialog by remember { mutableStateOf(false) }
     var benchmarkRoutes by remember { mutableStateOf(AudioDeviceBenchmark.inspect(context)) }
@@ -1388,16 +1389,33 @@ private fun SadrPlayer(
                         )
                     )
                 )
-                .padding(horizontal = 20.dp, vertical = 24.dp)
+                
         ) {
             Column(
                 Modifier
-                    .fillMaxWidth()
-                    .align(Alignment.TopCenter),
+                    .fillMaxSize()
+                    .align(Alignment.TopCenter)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 18.dp, vertical = 18.dp)
+                    .padding(bottom = 154.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
+                Text(
+                    when (selectedMainTab) {
+                        "library" -> tx("کتابخانه موسیقی")
+                        "player" -> tx("در حال پخش")
+                        "equalizer" -> tx("اکولایزر و پردازش صدا")
+                        "outputs" -> tx("خروجی صدا")
+                        else -> tx("تنظیمات")
+                    },
+                    color = Color.White,
+                    fontSize = 23.sp,
+                    fontWeight = FontWeight.Bold
+                )
 
+
+                if (selectedMainTab == "settings") {
                 Text(
                     "Nova AI",
                     color = Violet,
@@ -1518,6 +1536,18 @@ private fun SadrPlayer(
                     })
                 }
 
+                OutlinedButton(
+                    onClick = {
+                        showSpecialProfiles = true
+                        assistantMessage = ""
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (uiLanguage == "fa") "✦ بخش ویژه: دستیار و یادگیری سلیقه" else "✦ Special: Assistant & Taste Learning")
+                }
+
+                }
+
                 // Google Cast SDK owns receiver discovery and the route picker lifecycle.
                 // The button establishes/selects a Cast session; media handoff is a separate stage.
                 val castContext = remember(context) {
@@ -1610,7 +1640,7 @@ private fun SadrPlayer(
                         }
                     }
                 }
-                if (castContext != null) {
+                if (castContext != null && selectedMainTab == "outputs") {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1932,8 +1962,9 @@ private fun SadrPlayer(
                     }
                 }
 
-                WifiDirectDiscoveryPanel(uiLanguage)
+                if (selectedMainTab == "outputs") WifiDirectDiscoveryPanel(uiLanguage)
 
+                if (selectedMainTab == "player") {
                 Box(
                     Modifier
                         .fillMaxWidth()
@@ -2236,6 +2267,9 @@ private fun SadrPlayer(
                     }
                 }
 
+                }
+
+                if (selectedMainTab == "library") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.Center,
@@ -2383,7 +2417,7 @@ private fun SadrPlayer(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f, fill = false)
-                            .heightIn(max = 190.dp),
+                            .heightIn(max = 420.dp),
                         verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         itemsIndexed(visibleSongs) { _, indexedSong ->
@@ -2450,6 +2484,9 @@ private fun SadrPlayer(
                     }
                 }
 
+                }
+
+                if (selectedMainTab == "outputs") {
                 OutlinedButton(
                     onClick = {
                         if (!dlnaSearching) {
@@ -2734,6 +2771,9 @@ private fun SadrPlayer(
                     }
                 }
 
+                }
+
+                if (selectedMainTab == "equalizer") {
                 OutlinedButton(
                     onClick = { showEqualizer = !showEqualizer },
                     modifier = Modifier.fillMaxWidth()
@@ -2780,15 +2820,7 @@ private fun SadrPlayer(
                     )
                 }
 
-                OutlinedButton(
-                    onClick = {
-                        showSpecialProfiles = true
-                        assistantMessage = ""
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(if (uiLanguage == "fa") "✦ بخش ویژه: دستیار و یادگیری سلیقه" else "✦ Special: Assistant & Taste Learning")
-                }
+
 
                 if (showEqualizer) {
                     Card(
@@ -3104,6 +3136,8 @@ private fun SadrPlayer(
                     }
                 }
 
+                }
+
                 if (showSaveCustomPresetDialog) {
                     AlertDialog(
                         onDismissRequest = { showSaveCustomPresetDialog = false },
@@ -3414,11 +3448,45 @@ private fun SadrPlayer(
                         }
                     )
                 }
-                Text(
+                if (selectedMainTab == "settings") Text(
                     tx("پخش فایل محلی • خروجی اندروید و بلوتوث"),
                     color = Color(0xFF8993AA),
                     fontSize = 10.sp
                 )
+            }
+
+            Column(
+                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Night)
+            ) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                    color = Panel,
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(selectedName, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
+                            Text(if (isPlaying) tx("در حال پخش") else tx("آماده پخش"), color = Color(0xFF9BA4BA), fontSize = 10.sp)
+                        }
+                        FilledIconButton(
+                            onClick = { if (isPlaying) player.pause() else if (isReady) player.play() },
+                            enabled = isReady,
+                            modifier = Modifier.size(42.dp)
+                        ) {
+                            Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, contentDescription = if (isPlaying) tx("مکث") else tx("پخش"))
+                        }
+                    }
+                }
+                NavigationBar(containerColor = Night, tonalElevation = 0.dp) {
+                    NavigationBarItem(selected = selectedMainTab == "library", onClick = { selectedMainTab = "library" }, icon = { Text("▦") }, label = { Text(tx("موزیک")) })
+                    NavigationBarItem(selected = selectedMainTab == "player", onClick = { selectedMainTab = "player" }, icon = { Text("♫") }, label = { Text(tx("پخش")) })
+                    NavigationBarItem(selected = selectedMainTab == "equalizer", onClick = { selectedMainTab = "equalizer"; showEqualizer = true }, icon = { Icon(Icons.Default.GraphicEq, contentDescription = null) }, label = { Text("DSP") })
+                    NavigationBarItem(selected = selectedMainTab == "outputs", onClick = { selectedMainTab = "outputs" }, icon = { Text("⇄") }, label = { Text(tx("خروجی")) })
+                    NavigationBarItem(selected = selectedMainTab == "settings", onClick = { selectedMainTab = "settings" }, icon = { Text("⚙") }, label = { Text(tx("تنظیمات")) })
+                }
             }
         }
     }
