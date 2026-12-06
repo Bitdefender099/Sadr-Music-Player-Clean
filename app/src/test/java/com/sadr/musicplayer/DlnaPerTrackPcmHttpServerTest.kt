@@ -184,6 +184,42 @@ class DlnaPerTrackPcmHttpServerTest {
         }
     }
 
+    @Test
+    fun getStreamsRawLpcmAsBigEndianWithoutWavHeader() {
+        val littleEndianPacket = byteArrayOf(0x34, 0x12, 0x00, 0x80.toByte())
+        val tap = FakeTap(17L, listOf(littleEndianPacket))
+        val server = DlnaPerTrackPcmHttpServer(tap = tap, bindAddress = InetAddress.getLoopbackAddress())
+        try {
+            server.start()
+            val resource = server.reserveTrack(
+                generation = 17L,
+                metadata = "LPCM track",
+                mimeType = "audio/L16;rate=48000;channels=2"
+            )
+            assertTrue(server.activateTrack(resource.path))
+            val uri = URI(server.mediaUrl(resource))
+            Socket(uri.host, uri.port).use { socket ->
+                socket.soTimeout = 8_000
+                socket.getOutputStream().write(
+                    "GET ${uri.rawPath} HTTP/1.1\r\nHost: ${uri.host}\r\nConnection: close\r\n\r\n"
+                        .toByteArray(Charsets.US_ASCII)
+                )
+                val response = socket.getInputStream().readBytes()
+                val responseText = String(response, Charsets.ISO_8859_1)
+                assertTrue(responseText.startsWith("HTTP/1.1 200 OK"))
+                assertTrue(responseText.contains("Content-Type: audio/L16;rate=48000;channels=2"))
+                assertFalse(responseText.contains("RIFF"))
+                assertTrue(
+                    response.takeLast(4).toByteArray().contentEquals(
+                        byteArrayOf(0x12, 0x34, 0x80.toByte(), 0x00)
+                    )
+                )
+            }
+        } finally {
+            server.close()
+        }
+    }
+
     private fun readHttpHeaders(input: BufferedInputStream): ByteArray {
         val output = ByteArrayOutputStream()
         var matched = 0

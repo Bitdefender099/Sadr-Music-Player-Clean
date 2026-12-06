@@ -872,7 +872,8 @@ private fun SadrPlayer(
                                 val resource = withContext(Dispatchers.IO) {
                                     server.reserveTrack(
                                         generation = dlnaPcmTap.currentPacketGeneration(),
-                                        metadata = ""
+                                        metadata = "",
+                                        mimeType = dlnaCurrentTrackResource?.mimeType ?: "audio/wav"
                                     )
                                 }
                                 if (transitionId != dlnaTrackTransitionGeneration ||
@@ -884,7 +885,7 @@ private fun SadrPlayer(
                                 val mediaUrl = server.mediaUrl(resource)
                                 val metadata = buildDlnaDidlMetadata(
                                     mediaUrl = mediaUrl,
-                                    mimeType = "audio/wav",
+                                    mimeType = resource.mimeType,
                                     title = nextTrack.title?.takeIf(String::isNotBlank) ?: nextTrack.name,
                                     artist = nextTrack.artist,
                                     album = nextTrack.album
@@ -1975,7 +1976,7 @@ private fun SadrPlayer(
                                     val mediaUrl = server.mediaUrl(resource)
                                     val metadata = buildDlnaDidlMetadata(
                                         mediaUrl = mediaUrl,
-                                        mimeType = "audio/wav",
+                                        mimeType = resource.mimeType,
                                         title = track.title?.takeIf(String::isNotBlank) ?: track.name,
                                         artist = track.artist,
                                         album = track.album
@@ -2443,7 +2444,7 @@ private fun SadrPlayer(
                         }
                     )
                     Text(
-                        tx("در این مسیر، سیگنال پس از عبور از اکولایزر، Preamp، کمپرسور و لیمیتر گرفته می‌شود و به‌صورت WAV زنده روی شبکه فرستاده می‌شود. برای جلوگیری از شنیدن صدای دوگانه، صدای محلی گوشی هنگام ارسال بی‌صدا می‌شود."),
+                        tx("در این مسیر، سیگنال پس از DSP به فرمت اعلام‌شده توسط گیرنده (WAV یا LPCM) تبدیل و روی شبکه فرستاده می‌شود. برای جلوگیری از صدای دوگانه، صدای محلی گوشی هنگام ارسال بی‌صدا می‌شود."),
                         color = Color(0xFF9BE3CE),
                         fontSize = 11.sp,
                         modifier = Modifier.fillMaxWidth()
@@ -2457,16 +2458,11 @@ private fun SadrPlayer(
                                 dlnaStreaming = true
                                 val sessionId = advanceDlnaSession()
                                 coroutineScope.launch {
+                                    val streamFormat = selectDlnaStreamFormat(renderer.sinkProtocols)
+                                    val streamMimeType = streamFormat?.mimeType.orEmpty()
                                     runCatching {
-                                        val wavMime = "audio/wav"
-                                        val supported = renderer.sinkProtocols.any {
-                                            it.protocol.equals("http-get", true) &&
-                                                (it.contentFormat == "*" ||
-                                                    it.contentFormat.equals(wavMime, true) ||
-                                                    it.contentFormat.equals("audio/x-wav", true))
-                                        }
-                                        check(supported) {
-                                            tx("گیرنده در GetProtocolInfo پشتیبانی از audio/wav را اعلام نکرده است؛ پخش پردازش‌شده آغاز نشد.")
+                                        check(streamFormat != null) {
+                                            tx("گیرنده فرمت WAV یا LPCM شانزده‌بیتی ۴۸ کیلوهرتز استریو را اعلام نکرده است.")
                                         }
                                         dlnaHttpServer?.close()
                                         val isCurrentTrack = player.currentMediaItemIndex == selectedIndex
@@ -2530,7 +2526,8 @@ private fun SadrPlayer(
                                                 server.start()
                                                 val resource = server.reserveTrack(
                                                     generation = dlnaPcmTap.currentPacketGeneration(),
-                                                    metadata = ""
+                                                    metadata = "",
+                                                    mimeType = streamMimeType
                                                 )
                                                 check(server.activateTrack(resource.path)) {
                                                     "Could not activate initial DLNA track"
@@ -2555,7 +2552,7 @@ private fun SadrPlayer(
                                         check(dlnaSessionGeneration == sessionId) { "DLNA session cancelled" }
                                         val metadata = buildDlnaDidlMetadata(
                                             mediaUrl = mediaUrl,
-                                            mimeType = wavMime,
+                                            mimeType = streamMimeType,
                                             title = track.title?.takeIf(String::isNotBlank) ?: track.name,
                                             artist = track.artist,
                                             album = track.album
@@ -2583,7 +2580,7 @@ private fun SadrPlayer(
                                         if (dlnaSessionGeneration == sessionId) {
                                             dlnaPlaybackActive = true
                                             dlnaPausedByZeroVolume = false
-                                            dlnaStatus = tx("صدای پردازش‌شده برای ${renderer.friendlyName} ارسال شد. سازگاری WAV زنده باید روی گیرنده بررسی شود.")
+                                            dlnaStatus = tx("صدای پردازش‌شده با فرمت ${streamMimeType} برای ${renderer.friendlyName} ارسال شد؛ سازگاری واقعی باید روی گیرنده بررسی شود.")
                                         }
                                     }.onFailure { error ->
                                         if (dlnaSessionGeneration == sessionId) {
