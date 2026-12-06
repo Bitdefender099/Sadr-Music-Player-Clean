@@ -16,8 +16,16 @@ class ReplayGainTagReaderTest {
     @Test fun readsFlacVorbisCommentBlock() {
         val comments = listOf("REPLAYGAIN_ALBUM_GAIN=-5.0 dB", "REPLAYGAIN_ALBUM_PEAK=0.8")
         val vendor = "test"
-        val payload = littleEndian(vendor.length) + vendor.toByteArray().toList() +
-            littleEndian(comments.size) + comments.flatMap { littleEndian(it.toByteArray().size) + it.toByteArray().toList() }.toByteArray()
+        val payloadBytes = mutableListOf<Byte>()
+        payloadBytes.addAll(littleEndian(vendor.length))
+        payloadBytes.addAll(vendor.toByteArray().toList())
+        payloadBytes.addAll(littleEndian(comments.size))
+        comments.forEach { comment ->
+            val bytes = comment.toByteArray()
+            payloadBytes.addAll(littleEndian(bytes.size))
+            payloadBytes.addAll(bytes.toList())
+        }
+        val payload = payloadBytes.toByteArray()
         val blockHeader = byteArrayOf(0x84.toByte(), ((payload.size shr 16) and 0xff).toByte(),
             ((payload.size shr 8) and 0xff).toByte(), (payload.size and 0xff).toByte())
         val flac = "fLaC".toByteArray() + blockHeader + payload
