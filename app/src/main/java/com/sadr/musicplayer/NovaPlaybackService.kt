@@ -6,6 +6,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
@@ -53,6 +55,13 @@ class NovaPlaybackService : MediaSessionService() {
             }
         }
         player = ExoPlayer.Builder(this, renderersFactory).build().apply {
+            addListener(object : Player.Listener {
+                override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                    // ReplayGain is carried in mediaId so it survives MediaSession IPC.
+                    // The DSP remains before the DLNA tap, so both local and DLNA audio receive it.
+                    dsp.setReplayGainGain(ReplayGainMetadata.fromMediaId(mediaItem?.mediaId).linearGain())
+                }
+            })
             setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(C.USAGE_MEDIA)
