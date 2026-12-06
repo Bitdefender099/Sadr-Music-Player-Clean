@@ -103,7 +103,7 @@ private data class AudioTrack(
 private fun mediaItemsFor(tracks: List<AudioTrack>): List<MediaItem> =
     tracks.map { track ->
         MediaItem.Builder()
-            .setMediaId(track.replayGain.toMediaId())
+            .setMediaId(track.replayGain.toMediaId(track.uri.toString()))
             .setUri(track.uri)
             .setMediaMetadata(
                 MediaMetadata.Builder()
