@@ -2459,11 +2459,11 @@ private fun SadrPlayer(
                                 val sessionId = advanceDlnaSession()
                                 coroutineScope.launch {
                                     val streamFormat = selectDlnaStreamFormat(renderer.sinkProtocols)
-                                    check(streamFormat != null) {
-                                        tx("گیرنده فرمت WAV یا LPCM شانزده‌بیتی ۴۸ کیلوهرتز استریو را اعلام نکرده است.")
-                                    }
-                                    val streamMimeType = requireNotNull(streamFormat).mimeType
+                                    val streamMimeType = streamFormat?.mimeType.orEmpty()
                                     runCatching {
+                                        check(streamFormat != null) {
+                                            tx("گیرنده فرمت WAV یا LPCM شانزده‌بیتی ۴۸ کیلوهرتز استریو را اعلام نکرده است.")
+                                        }
                                         dlnaHttpServer?.close()
                                         val isCurrentTrack = player.currentMediaItemIndex == selectedIndex
                                         val currentPosition = if (isCurrentTrack) {
