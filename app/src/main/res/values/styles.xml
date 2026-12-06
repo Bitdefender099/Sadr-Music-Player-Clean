@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- MediaRouter reads AppCompat colorPrimary when choosing controller contrast. -->
-    <style name="NovaMediaRouterTheme" parent="@android:style/Theme.Material.NoActionBar">
+    <!-- AppCompat theme is required by the MediaRouter chooser/controller dialogs.
+         Explicit opaque colors prevent Compose's transparent host background leaking in. -->
+    <style name="NovaMediaRouterTheme" parent="Theme.AppCompat.NoActionBar">
         <item name="colorPrimary">#FF12121F</item>
         <item name="colorPrimaryDark">#FF0B0B14</item>
         <item name="colorAccent">#FF35D6E8</item>
