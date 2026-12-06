@@ -6,8 +6,8 @@ import java.nio.charset.Charset
 /**
  * Reads standard ReplayGain tags from metadata blocks without decoding audio.
  *
- * Supported containers in this first reader: ID3v2 TXXX in MP3 and the
- * Vorbis-comment metadata block in FLAC. Unknown or malformed data is ignored.
+ * Supported containers: ID3v2 TXXX in MP3, Vorbis comments in FLAC/Ogg,
+ * and OpusTags in Ogg Opus. Unknown or malformed data is ignored.
  * The reader only consumes bounded metadata and never buffers the audio stream.
  */
 internal object ReplayGainTagReader {
