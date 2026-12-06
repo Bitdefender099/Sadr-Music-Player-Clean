@@ -2,7 +2,7 @@ package com.sadr.musicplayer
 
 /**
  * Small, dependency-free M3U/M3U8 codec adapted from Resonate's MIT-licensed
- * M3U codec. Sadr stores SAF content URIs as references so playlists remain
+ * M3U codec. Nova AI stores SAF content URIs as references so playlists remain
  * compatible with Android's persisted folder permissions.
  *
  * Upstream: https://github.com/kimhabkhun/resonate
