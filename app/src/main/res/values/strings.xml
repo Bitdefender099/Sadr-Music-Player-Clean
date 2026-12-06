@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Nova AI</string>
-    <string name="app_tagline">Smart Music &amp; DLNA Player</string>
+    <string name="app_name">Sadr Music Player</string>
+    <string name="app_tagline">Music Player with DSP &amp; DLNA</string>
     <string name="cast_receiver_app_id">CC1AD845</string>
 </resources>
