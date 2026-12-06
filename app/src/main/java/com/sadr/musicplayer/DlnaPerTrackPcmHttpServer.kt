@@ -75,9 +75,17 @@ internal class DlnaPerTrackPcmHttpServer(
         }
     }
 
-    fun reserveTrack(generation: Long, metadata: String): DlnaTrackResourceRegistry.Resource {
+    fun reserveTrack(
+        generation: Long,
+        metadata: String,
+        mimeType: String = "audio/wav"
+    ): DlnaTrackResourceRegistry.Resource {
         check(running.get()) { "Per-track DLNA server is not running" }
-        return coordinator.reserve(generation, "audio/wav", metadata)
+        require(mimeType.equals("audio/wav", true) ||
+            mimeType.equals("audio/x-wav", true) ||
+            mimeType.equals("audio/L16;rate=48000;channels=2", true)
+        ) { "Unsupported DLNA stream MIME type" }
+        return coordinator.reserve(generation, mimeType, metadata)
     }
 
     fun activateTrack(path: String): Boolean =
@@ -217,8 +225,11 @@ internal class DlnaPerTrackPcmHttpServer(
                     "transferMode.dlna.org: Streaming\r\n" +
                     "contentFeatures.dlna.org: DLNA.ORG_OP=00;DLNA.ORG_CI=1;DLNA.ORG_FLAGS=01700000000000000000000000000000\r\n\r\n"
                 ).toByteArray(Charsets.US_ASCII))
-            output.write(buildDlnaWavHeader(format.sampleRate, format.channelCount, -1L))
-            output.write(packet)
+            val rawLpcm = resource.mimeType.startsWith("audio/L16", ignoreCase = true)
+            if (!rawLpcm) {
+                output.write(buildDlnaWavHeader(format.sampleRate, format.channelCount, -1L))
+            }
+            output.write(if (rawLpcm) pcm16LittleEndianToBigEndian(packet) else packet)
             output.flush()
 
             var endDeadline = 0L
@@ -230,7 +241,9 @@ internal class DlnaPerTrackPcmHttpServer(
                 when (val result = tap.takePacketForGeneration(lease.resource.generation, PACKET_POLL_MILLIS)) {
                     is DlnaTrackPcmReadResult.Packet -> {
                         endDeadline = 0L
-                        output.write(result.bytes)
+                        output.write(
+                            if (rawLpcm) pcm16LittleEndianToBigEndian(result.bytes) else result.bytes
+                        )
                     }
                     DlnaTrackPcmReadResult.GenerationChanged -> return
                     DlnaTrackPcmReadResult.TimedOut -> {
