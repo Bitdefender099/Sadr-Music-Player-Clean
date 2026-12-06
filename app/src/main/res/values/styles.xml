@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- MediaRouter requires an opaque background to calculate controller contrast. -->
+    <!-- MediaRouter reads AppCompat colorPrimary when choosing controller contrast. -->
     <style name="NovaMediaRouterTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="colorPrimary">#FF12121F</item>
+        <item name="colorPrimaryDark">#FF0B0B14</item>
+        <item name="colorAccent">#FF35D6E8</item>
         <item name="android:colorBackground">#FF12121F</item>
         <item name="android:windowBackground">#FF12121F</item>
     </style>
