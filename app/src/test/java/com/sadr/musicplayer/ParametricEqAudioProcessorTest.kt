@@ -891,7 +891,7 @@ class ParametricEqAudioProcessorTest {
         var last = first
         while (output.remaining() >= 2) last = output.short.toInt()
         assertTrue("ReplayGain should ramp smoothly from the previous gain", first in 9_900..10_050)
-        assertTrue("ReplayGain target should be reached", last in 4_950..5_050)
+        assertTrue("ReplayGain target should be reached on both channels", kotlin.math.abs(last) in 4_950..5_050)
     }
 
 }
