@@ -70,4 +70,16 @@ class ReplayGainMetadataTest {
         assertNull(result.trackPeak)
         assertNull(result.albumPeak)
     }
+    @Test
+    fun mediaIdRoundTripPreservesReplayGainTags() {
+        val original = ReplayGainMetadata(-7.25f, 0.987f, 1.5f, 1.02f)
+        assertEquals(original, ReplayGainMetadata.fromMediaId(original.toMediaId()))
+    }
+
+    @Test
+    fun invalidMediaIdFallsBackToUnityGain() {
+        assertEquals(1f, ReplayGainMetadata.fromMediaId("not-replaygain").linearGain())
+        assertEquals(1f, ReplayGainMetadata.fromMediaId("sadr-replaygain:NaN,0,100,Infinity").linearGain())
+    }
+
 }

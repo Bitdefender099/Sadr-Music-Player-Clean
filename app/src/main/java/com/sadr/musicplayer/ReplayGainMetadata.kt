@@ -35,7 +35,25 @@ data class ReplayGainMetadata(
         return multiplier.takeIf { it.isFinite() && it >= 0f } ?: 1f
     }
 
+    fun toMediaId(identity: String = ""): String = listOf(
+        trackGainDb, trackPeak, albumGainDb, albumPeak
+    ).joinToString(",") { it?.takeIf(Float::isFinite)?.toString().orEmpty() }
+        .let { "${identity}|sadr-replaygain:$it" }
+
     companion object {
+        fun fromMediaId(mediaId: String?): ReplayGainMetadata {
+            val payload = mediaId?.substringAfterLast("sadr-replaygain:", "")
+                ?.takeIf { it.isNotEmpty() } ?: return ReplayGainMetadata()
+            val values = payload.split(',')
+            if (values.size != 4) return ReplayGainMetadata()
+            fun number(index: Int): Float? = values[index].toFloatOrNull()?.takeIf(Float::isFinite)
+            return ReplayGainMetadata(
+                trackGainDb = number(0)?.takeIf { it in -60f..24f },
+                trackPeak = number(1)?.takeIf { it > 0f && it <= 16f },
+                albumGainDb = number(2)?.takeIf { it in -60f..24f },
+                albumPeak = number(3)?.takeIf { it > 0f && it <= 16f }
+            )
+        }
         /**
          * Parses standard ReplayGain key/value comments from Vorbis comments or
          * ID3 TXXX descriptions. Keys are case-insensitive.
