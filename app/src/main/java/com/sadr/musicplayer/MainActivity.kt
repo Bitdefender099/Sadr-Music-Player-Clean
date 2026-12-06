@@ -3570,7 +3570,7 @@ private fun scanAudioFolder(
                     if (!AudioFileDiscovery.isAudioCandidate(name, mime)) continue
 
                     val fileUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, id)
-                    val tags = readAudioTags(context, fileUri)
+                    val tags = readAudioTags(context, fileUri, name)
                     result.add(
                         AudioTrack(
                             name = name,
@@ -3605,26 +3605,24 @@ private data class AudioTags(
     val replayGain: ReplayGainMetadata = ReplayGainMetadata()
 )
 
-private fun readAudioTags(context: Context, uri: Uri): AudioTags {
-    val retriever = MediaMetadataRetriever()
-    return try {
-        retriever.setDataSource(context, uri)
-        AudioTags(
-            title = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE),
-            artist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)
-                ?: retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST),
-            album = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM),
-            replayGain = runCatching {
-                context.contentResolver.openInputStream(uri)?.use { stream ->
-                    ReplayGainTagReader.read(stream, queryDisplayName(context.contentResolver, uri).orEmpty())
-                } ?: ReplayGainMetadata()
-            }.getOrDefault(ReplayGainMetadata())
-        )
-    } catch (_: Exception) {
-        AudioTags(null, null, null)
-    } finally {
-        runCatching { retriever.release() }
-    }
+private fun readAudioTags(context: Context, uri: Uri, displayName: String): AudioTags {
+    val mediaTags = runCatching {
+        MediaMetadataRetriever().use { retriever ->
+            retriever.setDataSource(context, uri)
+            AudioTags(
+                title = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE),
+                artist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)
+                    ?: retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST),
+                album = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM)
+            )
+        }
+    }.getOrElse { AudioTags(null, null, null) }
+    val replayGain = runCatching {
+        context.contentResolver.openInputStream(uri)?.use { stream ->
+            ReplayGainTagReader.read(stream, displayName)
+        } ?: ReplayGainMetadata()
+    }.getOrDefault(ReplayGainMetadata())
+    return mediaTags.copy(replayGain = replayGain)
 }
 
 private fun queryDisplayName(
