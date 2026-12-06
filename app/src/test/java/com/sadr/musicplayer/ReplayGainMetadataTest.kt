@@ -1,0 +1,73 @@
+package com.sadr.musicplayer
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class ReplayGainMetadataTest {
+    @Test
+    fun parsesStandardCommentsCaseInsensitively() {
+        val result = ReplayGainMetadata.fromComments(
+            listOf(
+                "replaygain_track_gain" to "-7.25 dB",
+                "REPLAYGAIN_TRACK_PEAK" to "0.987",
+                "ReplayGain_Album_Gain" to "+1.50 dB",
+                "REPLAYGAIN_ALBUM_PEAK" to "1.02"
+            )
+        )
+        assertEquals(-7.25f, result.trackGainDb!!)
+        assertEquals(0.987f, result.trackPeak!!)
+        assertEquals(1.5f, result.albumGainDb!!)
+        assertEquals(1.02f, result.albumPeak!!)
+    }
+
+    @Test
+    fun fallsBackToAlbumValuesWhenTrackValuesAreMissing() {
+        val result = ReplayGainMetadata.fromComments(
+            listOf("REPLAYGAIN_ALBUM_GAIN" to "-4.0 dB")
+        )
+        assertEquals(-4f, result.gainDb()!!)
+        assertEquals(-4f, result.gainDb(useAlbumGain = true)!!)
+    }
+
+    @Test
+    fun missingOrMalformedTagsLeaveAudioAtUnityGain() {
+        val result = ReplayGainMetadata.fromComments(
+            listOf(
+                "REPLAYGAIN_TRACK_GAIN" to "loud",
+                "REPLAYGAIN_TRACK_PEAK" to "0"
+            )
+        )
+        assertNull(result.trackGainDb)
+        assertNull(result.trackPeak)
+        assertEquals(1f, result.linearGain())
+    }
+
+    @Test
+    fun peakPreventionLimitsPositiveGain() {
+        val result = ReplayGainMetadata.fromComments(
+            listOf(
+                "REPLAYGAIN_TRACK_GAIN" to "+6.0 dB",
+                "REPLAYGAIN_TRACK_PEAK" to "0.5"
+            )
+        )
+        assertEquals(1f, result.linearGain(), 0.0001f)
+        assertEquals(1.9952623f, result.linearGain(preventClipping = false), 0.0001f)
+    }
+
+    @Test
+    fun rejectsNonFiniteAndImplausibleValues() {
+        val result = ReplayGainMetadata.fromComments(
+            listOf(
+                "REPLAYGAIN_TRACK_GAIN" to "NaN",
+                "REPLAYGAIN_ALBUM_GAIN" to "100 dB",
+                "REPLAYGAIN_TRACK_PEAK" to "Infinity",
+                "REPLAYGAIN_ALBUM_PEAK" to "-1"
+            )
+        )
+        assertNull(result.trackGainDb)
+        assertNull(result.albumGainDb)
+        assertNull(result.trackPeak)
+        assertNull(result.albumPeak)
+    }
+}
