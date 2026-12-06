@@ -1536,8 +1536,6 @@ private fun SadrPlayer(
                     })
                 }
 
-                }
-
                 OutlinedButton(
                     onClick = {
                         showSpecialProfiles = true
@@ -1546,6 +1544,8 @@ private fun SadrPlayer(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(if (uiLanguage == "fa") "✦ بخش ویژه: دستیار و یادگیری سلیقه" else "✦ Special: Assistant & Taste Learning")
+                }
+
                 }
 
                 // Google Cast SDK owns receiver discovery and the route picker lifecycle.
@@ -2266,13 +2266,13 @@ private fun SadrPlayer(
                             else Icons.Default.Repeat,
                             contentDescription = tx("تکرار"),
                             tint = if (repeatMode == Player.REPEAT_MODE_OFF) Color.White else Mint
-                                if (selectedMainTab == "library") {
-        )
+                        )
                     }
                 }
 
                 }
 
+                if (selectedMainTab == "library") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.Center,
@@ -2483,13 +2483,13 @@ private fun SadrPlayer(
                                     )
                                 }
                             }
-                               if (selectedMainTab == "outputs") {
-         }
+                        }
                     }
                 }
 
                 }
 
+                if (selectedMainTab == "outputs") {
                 OutlinedButton(
                     onClick = {
                         if (!dlnaSearching) {
@@ -2770,13 +2770,13 @@ private fun SadrPlayer(
                                 }
                             },
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text(tx("توقف ارسال به گیرنده و بازگشت صدا به                if (selectedMainTab == "equalizer") {
- گوشی")) }
+                        ) { Text(tx("توقف ارسال به گیرنده و بازگشت صدا به گوشی")) }
                     }
                 }
 
                 }
 
+                if (selectedMainTab == "equalizer") {
                 OutlinedButton(
                     onClick = { showEqualizer = !showEqualizer },
                     modifier = Modifier.fillMaxWidth()
@@ -3451,7 +3451,7 @@ private fun SadrPlayer(
                         }
                     )
                 }
-                Text(
+                if (selectedMainTab == "settings") Text(
                     tx("پخش فایل محلی • خروجی اندروید و بلوتوث"),
                     color = Color(0xFF8993AA),
                     fontSize = 10.sp
@@ -3459,10 +3459,7 @@ private fun SadrPlayer(
             }
 
             Column(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .background(Night)
+                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Night)
             ) {
                 Surface(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
@@ -3487,36 +3484,11 @@ private fun SadrPlayer(
                     }
                 }
                 NavigationBar(containerColor = Night, tonalElevation = 0.dp) {
-                    NavigationBarItem(
-                        selected = selectedMainTab == "library",
-                        onClick = { selectedMainTab = "library" },
-                        icon = { Text("▦") },
-                        label = { Text(tx("موزیک")) }
-                    )
-                    NavigationBarItem(
-                        selected = selectedMainTab == "player",
-                        onClick = { selectedMainTab = "player" },
-                        icon = { Text("♫") },
-                        label = { Text(tx("پخش")) }
-                    )
-                    NavigationBarItem(
-                        selected = selectedMainTab == "equalizer",
-                        onClick = { selectedMainTab = "equalizer"; showEqualizer = true },
-                        icon = { Icon(Icons.Default.GraphicEq, contentDescription = null) },
-                        label = { Text(tx("اکولایزر")) }
-                    )
-                    NavigationBarItem(
-                        selected = selectedMainTab == "outputs",
-                        onClick = { selectedMainTab = "outputs" },
-                        icon = { Text("⇄") },
-                        label = { Text(tx("خروجی")) }
-                    )
-                    NavigationBarItem(
-                        selected = selectedMainTab == "settings",
-                        onClick = { selectedMainTab = "settings" },
-                        icon = { Text("⚙") },
-                        label = { Text(tx("تنظیمات")) }
-                    )
+                    NavigationBarItem(selected = selectedMainTab == "library", onClick = { selectedMainTab = "library" }, icon = { Text("▦") }, label = { Text(tx("موزیک")) })
+                    NavigationBarItem(selected = selectedMainTab == "player", onClick = { selectedMainTab = "player" }, icon = { Text("♫") }, label = { Text(tx("پخش")) })
+                    NavigationBarItem(selected = selectedMainTab == "equalizer", onClick = { selectedMainTab = "equalizer"; showEqualizer = true }, icon = { Icon(Icons.Default.GraphicEq, contentDescription = null) }, label = { Text("DSP") })
+                    NavigationBarItem(selected = selectedMainTab == "outputs", onClick = { selectedMainTab = "outputs" }, icon = { Text("⇄") }, label = { Text(tx("خروجی")) })
+                    NavigationBarItem(selected = selectedMainTab == "settings", onClick = { selectedMainTab = "settings" }, icon = { Text("⚙") }, label = { Text(tx("تنظیمات")) })
                 }
             }
         }
