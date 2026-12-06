@@ -59,7 +59,11 @@ class NovaPlaybackService : MediaSessionService() {
                 override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                     // ReplayGain is carried in mediaId so it survives MediaSession IPC.
                     // The DSP remains before the DLNA tap, so both local and DLNA audio receive it.
-                    dsp.setReplayGainGain(ReplayGainMetadata.fromMediaId(mediaItem?.mediaId).linearGain())
+                    val useAlbumGain = getSharedPreferences("nova_ai_dsp_settings", Context.MODE_PRIVATE)
+                        .getBoolean("replaygain_use_album", false)
+                    dsp.setReplayGainGain(
+                        ReplayGainMetadata.fromMediaId(mediaItem?.mediaId).linearGain(useAlbumGain = useAlbumGain)
+                    )
                 }
             })
             setAudioAttributes(
