@@ -214,14 +214,14 @@ private fun NavaYarEntry(
                 }
                 Spacer(Modifier.height(28.dp))
                 Text(
-                    "Nova AI",
+                    "Sadr Music Player",
                     color = Color.White.copy(alpha = glow.value),
                     fontSize = 30.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "Smart Music & DLNA Player",
+                    "Music Player with DSP & DLNA",
                     color = Color(0xFFB7A5E8),
                     fontSize = 13.sp,
                     letterSpacing = 1.sp
@@ -288,7 +288,7 @@ private fun SadrPlayer(
         return when (deviceLanguage) {
             "fa" -> when (key) {
                 "title" -> "زبان برنامه را انتخاب کن"
-                "message" -> "زبان گوشی شما فارسی است. کدام زبان را برای Nova AI می‌خواهید؟"
+                "message" -> "زبان گوشی شما فارسی است. کدام زبان را برای Sadr Music Player می‌خواهید؟"
                 "device" -> "استفاده از زبان گوشی (فارسی)"
                 "english" -> "English"
                 "custom" -> "انتخاب زبان دلخواه"
@@ -297,7 +297,7 @@ private fun SadrPlayer(
             }
             "ru" -> when (key) {
                 "title" -> "Выберите язык приложения"
-                "message" -> "Выберите язык, который хотите использовать в Nova AI."
+                "message" -> "Выберите язык, который хотите использовать в Sadr Music Player."
                 "device" -> "Язык телефона: Русский"
                 "english" -> "English"
                 "custom" -> "Выбрать другой язык"
@@ -306,7 +306,7 @@ private fun SadrPlayer(
             }
             "ar" -> when (key) {
                 "title" -> "اختر لغة التطبيق"
-                "message" -> "اختر اللغة التي تريد استخدامها في Nova AI."
+                "message" -> "اختر اللغة التي تريد استخدامها في Sadr Music Player."
                 "device" -> "لغة الهاتف: العربية"
                 "english" -> "English"
                 "custom" -> "اختيار لغة أخرى"
@@ -315,7 +315,7 @@ private fun SadrPlayer(
             }
             else -> when (key) {
                 "title" -> "Choose app language"
-                "message" -> "Choose the language you want to use in Nova AI."
+                "message" -> "Choose the language you want to use in Sadr Music Player."
                 "device" -> "Use device language (English)"
                 "english" -> "English"
                 "custom" -> "Choose another language"
@@ -1336,7 +1336,7 @@ private fun SadrPlayer(
             ) {
 
                 Text(
-                    "Nova AI",
+                    "Sadr Music Player",
                     color = Violet,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
@@ -1344,7 +1344,7 @@ private fun SadrPlayer(
                 )
 
                 Text(
-                    "Smart Music & DLNA Player",
+                    "Music Player with DSP & DLNA",
                     color = Color.White,
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold
