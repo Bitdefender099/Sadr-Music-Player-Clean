@@ -1,9 +1,9 @@
 name: Build Android APK
 
 on:
-  # Build only when explicitly requested. Commits during development do not
-  # consume Actions minutes or generate intermediate APK artifacts.
   workflow_dispatch:
+  push:
+    branches: [main]
 
 jobs:
   build:
