@@ -392,6 +392,9 @@ private fun SadrPlayer(
     val dspPreferences = remember(context) {
         context.getSharedPreferences("nova_ai_dsp_settings", Context.MODE_PRIVATE)
     }
+    var replayGainUseAlbum by remember {
+        mutableStateOf(dspPreferences.getBoolean("replaygain_use_album", false))
+    }
     val audioManager = remember(context) {
         context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     }
@@ -2743,6 +2746,23 @@ private fun SadrPlayer(
                                     onCheckedChange = { enabled ->
                                         dsp.enabled = enabled
                                         eqEnabled = enabled
+                                    }
+                                )
+                            }
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(if (uiLanguage == "fa") "ReplayGain آلبوم" else "Album ReplayGain", fontWeight = FontWeight.SemiBold)
+                                    Text(if (uiLanguage == "fa") "برای یکدست‌شدن بلندی آهنگ‌های هر آلبوم؛ در حالت خاموش، ReplayGain هر آهنگ استفاده می‌شود." else "Use album-wide loudness; when off, use each track’s ReplayGain.", color = Color(0xFF9BA4BA), fontSize = 10.sp)
+                                }
+                                Switch(
+                                    checked = replayGainUseAlbum,
+                                    onCheckedChange = { enabled ->
+                                        replayGainUseAlbum = enabled
+                                        dspPreferences.edit().putBoolean("replaygain_use_album", enabled).apply()
+                                        val currentItem = player.currentMediaItem
+                                        service.dsp.setReplayGainGain(
+                                            ReplayGainMetadata.fromMediaId(currentItem?.mediaId).linearGain(useAlbumGain = enabled)
+                                        )
                                     }
                                 )
                             }
