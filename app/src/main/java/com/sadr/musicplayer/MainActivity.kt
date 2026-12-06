@@ -65,7 +65,6 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.KeyboardType
@@ -1655,28 +1654,43 @@ private fun SadrPlayer(
                             },
                             color = Color.White
                         )
-                        AndroidView(
-                            factory = { viewContext ->
-                                // MediaRouter calculates contrast from the theme's colorBackground.
-                                // Compose can supply a transparent host context (#00000000), which
-                                // crashes MediaRouteButton during construction on Android 13.
-                                val routerContext = android.view.ContextThemeWrapper(
-                                    viewContext,
-                                    R.style.NovaMediaRouterTheme
-                                )
-                                androidx.mediarouter.app.MediaRouteButton(routerContext).apply {
-                                    contentDescription = when (uiLanguage) {
-                                        "fa" -> "انتخاب گیرنده Chromecast"
-                                        "ru" -> "Выбрать устройство Chromecast"
-                                        "ar" -> "اختيار جهاز Chromecast"
-                                        else -> "Choose Chromecast receiver"
+                        OutlinedButton(
+                            onClick = {
+                                runCatching {
+                                    val activeCastContext = castContext
+                                        ?: error("Google Cast is unavailable")
+                                    val routeContext = android.view.ContextThemeWrapper(
+                                        context,
+                                        R.style.NovaMediaRouterTheme
+                                    )
+                                    if (activeCastContext.sessionManager.currentCastSession != null) {
+                                        androidx.mediarouter.app.MediaRouteControllerDialog(
+                                            routeContext,
+                                            R.style.NovaMediaRouterTheme
+                                        ).show()
+                                    } else {
+                                        androidx.mediarouter.app.MediaRouteChooserDialog(
+                                            routeContext,
+                                            R.style.NovaMediaRouterTheme
+                                        ).apply {
+                                            setRouteSelector(activeCastContext.mergedSelector)
+                                        }.show()
                                     }
-                                    com.google.android.gms.cast.framework.CastButtonFactory
-                                        .setUpMediaRouteButton(routerContext, this)
+                                }.onFailure { failure ->
+                                    castStatus = tx("اتصال Chromecast ناموفق بود") + ": ${failure.message.orEmpty()}"
                                 }
                             },
-                            modifier = Modifier.size(48.dp)
-                        )
+                            modifier = Modifier.height(48.dp)
+                        ) {
+                            Text(
+                                when (uiLanguage) {
+                                    "fa" -> "انتخاب دستگاه"
+                                    "ru" -> "Выбрать устройство"
+                                    "ar" -> "اختيار الجهاز"
+                                    else -> "Choose device"
+                                }
+                            )
+                        }
                     }
                     OutlinedButton(
                         enabled = songs.getOrNull(selectedIndex) != null && !castExporting,
