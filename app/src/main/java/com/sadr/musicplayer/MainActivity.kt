@@ -96,12 +96,14 @@ private data class AudioTrack(
     val uri: Uri,
     val artist: String? = null,
     val album: String? = null,
-    val title: String? = null
+    val title: String? = null,
+    val replayGain: ReplayGainMetadata = ReplayGainMetadata()
 )
 
 private fun mediaItemsFor(tracks: List<AudioTrack>): List<MediaItem> =
     tracks.map { track ->
         MediaItem.Builder()
+            .setMediaId(track.replayGain.toMediaId())
             .setUri(track.uri)
             .setMediaMetadata(
                 MediaMetadata.Builder()
@@ -3575,7 +3577,8 @@ private fun scanAudioFolder(
                             uri = fileUri,
                             artist = tags.artist,
                             album = tags.album,
-                            title = tags.title
+                            title = tags.title,
+                            replayGain = tags.replayGain
                         )
                     )
                 }
@@ -3598,7 +3601,8 @@ private fun scanAudioFolder(
 private data class AudioTags(
     val title: String?,
     val artist: String?,
-    val album: String?
+    val album: String?,
+    val replayGain: ReplayGainMetadata = ReplayGainMetadata()
 )
 
 private fun readAudioTags(context: Context, uri: Uri): AudioTags {
@@ -3609,7 +3613,12 @@ private fun readAudioTags(context: Context, uri: Uri): AudioTags {
             title = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE),
             artist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)
                 ?: retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST),
-            album = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM)
+            album = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM),
+            replayGain = runCatching {
+                context.contentResolver.openInputStream(uri)?.use { stream ->
+                    ReplayGainTagReader.read(stream, queryDisplayName(context.contentResolver, uri).orEmpty())
+                } ?: ReplayGainMetadata()
+            }.getOrDefault(ReplayGainMetadata())
         )
     } catch (_: Exception) {
         AudioTags(null, null, null)
