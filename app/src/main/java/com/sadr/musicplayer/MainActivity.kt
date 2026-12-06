@@ -1626,7 +1626,14 @@ private fun SadrPlayer(
                         )
                         AndroidView(
                             factory = { viewContext ->
-                                androidx.mediarouter.app.MediaRouteButton(viewContext).apply {
+                                // MediaRouter calculates contrast from the theme's colorBackground.
+                                // Compose can supply a transparent host context (#00000000), which
+                                // crashes MediaRouteButton during construction on Android 13.
+                                val routerContext = android.view.ContextThemeWrapper(
+                                    viewContext,
+                                    R.style.NovaMediaRouterTheme
+                                )
+                                androidx.mediarouter.app.MediaRouteButton(routerContext).apply {
                                     contentDescription = when (uiLanguage) {
                                         "fa" -> "انتخاب گیرنده Chromecast"
                                         "ru" -> "Выбрать устройство Chromecast"
@@ -1634,7 +1641,7 @@ private fun SadrPlayer(
                                         else -> "Choose Chromecast receiver"
                                     }
                                     com.google.android.gms.cast.framework.CastButtonFactory
-                                        .setUpMediaRouteButton(viewContext, this)
+                                        .setUpMediaRouteButton(routerContext, this)
                                 }
                             },
                             modifier = Modifier.size(48.dp)
