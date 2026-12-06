@@ -3607,7 +3607,8 @@ private data class AudioTags(
 
 private fun readAudioTags(context: Context, uri: Uri, displayName: String): AudioTags {
     val mediaTags = runCatching {
-        MediaMetadataRetriever().use { retriever ->
+        val retriever = MediaMetadataRetriever()
+        try {
             retriever.setDataSource(context, uri)
             AudioTags(
                 title = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE),
@@ -3615,6 +3616,8 @@ private fun readAudioTags(context: Context, uri: Uri, displayName: String): Audi
                     ?: retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST),
                 album = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM)
             )
+        } finally {
+            retriever.release()
         }
     }.getOrElse { AudioTags(null, null, null) }
     val replayGain = runCatching {
