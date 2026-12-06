@@ -1,7 +1,5 @@
 package com.sadr.musicplayer
 
-import java.io.ByteArrayInputStream
-import java.io.DataInputStream
 import java.io.InputStream
 import java.nio.charset.Charset
 
