@@ -48,10 +48,10 @@ class ReplayGainMetadataTest {
         val result = ReplayGainMetadata.fromComments(
             listOf(
                 "REPLAYGAIN_TRACK_GAIN" to "+6.0 dB",
-                "REPLAYGAIN_TRACK_PEAK" to "0.5"
+                "REPLAYGAIN_TRACK_PEAK" to "0.8"
             )
         )
-        assertEquals(1f, result.linearGain(), 0.0001f)
+        assertEquals(1.25f, result.linearGain(), 0.0001f)
         assertEquals(1.9952623f, result.linearGain(preventClipping = false), 0.0001f)
     }
 
