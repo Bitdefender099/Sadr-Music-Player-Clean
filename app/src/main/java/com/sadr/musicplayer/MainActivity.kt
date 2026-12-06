@@ -118,21 +118,64 @@ private fun mediaItemsFor(tracks: List<AudioTrack>): List<MediaItem> =
 class MainActivity : ComponentActivity() {
     private var mediaController by mutableStateOf<androidx.media3.session.MediaController?>(null)
     private var controllerFuture: com.google.common.util.concurrent.ListenableFuture<androidx.media3.session.MediaController>? = null
+    private var startupCrashReport by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val diagnostics = getSharedPreferences("nova_ai_diagnostics", Context.MODE_PRIVATE)
+        startupCrashReport = diagnostics.getString("last_crash_report", null)
+        diagnostics.edit().putString("startup_phase", "activity_onCreate").apply()
         setContent {
-            val controller = mediaController
-            val service by NovaPlaybackService.serviceState.collectAsState()
-            val currentService = service
-            if (controller != null && currentService != null) {
-                NavaYarEntry(controller, currentService)
-            } else {
-                Box(
-                    Modifier.fillMaxSize().background(Color(0xFF090B12)),
-                    contentAlignment = Alignment.Center
+            val crashReport = startupCrashReport
+            if (crashReport != null) {
+                val context = androidx.compose.ui.platform.LocalContext.current
+                Column(
+                    Modifier.fillMaxSize().background(Color(0xFF090B12)).padding(20.dp),
+                    verticalArrangement = Arrangement.Center
                 ) {
-                    CircularProgressIndicator(color = Color(0xFFB69CFF))
+                    Text("Nova AI encountered an error", color = Color.White, fontSize = 22.sp)
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        "Copy this report and send it in the ChatGPT conversation. It identifies the exact startup failure.",
+                        color = Color(0xFFB7A5E8)
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        crashReport,
+                        color = Color(0xFFD8DCE8),
+                        fontSize = 10.sp,
+                        modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
+                    )
+                    Button(
+                        onClick = {
+                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Nova AI crash report", crashReport))
+                            android.widget.Toast.makeText(context, "Crash report copied", android.widget.Toast.LENGTH_LONG).show()
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Copy crash report") }
+                    OutlinedButton(
+                        onClick = {
+                            diagnostics.edit().remove("last_crash_report").putString("startup_phase", "retry_requested").apply()
+                            startupCrashReport = null
+                            recreate()
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Clear report and retry") }
+                }
+            } else {
+                val controller = mediaController
+                val service by NovaPlaybackService.serviceState.collectAsState()
+                val currentService = service
+                if (controller != null && currentService != null) {
+                    NavaYarEntry(controller, currentService)
+                } else {
+                    Box(
+                        Modifier.fillMaxSize().background(Color(0xFF090B12)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator(color = Color(0xFFB69CFF))
+                    }
                 }
             }
         }
@@ -140,7 +183,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        if (controllerFuture != null) return
+        if (startupCrashReport != null || controllerFuture != null) return
+        getSharedPreferences("nova_ai_diagnostics", Context.MODE_PRIVATE)
+            .edit().putString("startup_phase", "media_controller_start").apply()
         val token = androidx.media3.session.SessionToken(
             this,
             ComponentName(this, NovaPlaybackService::class.java)
@@ -255,6 +300,10 @@ private fun SadrPlayer(
     val dlnaPcmTap = service.dlnaPcmTap
     val context = androidx.compose.ui.platform.LocalContext.current
     val resolver = context.contentResolver
+    remember(context) {
+        context.getSharedPreferences("nova_ai_diagnostics", Context.MODE_PRIVATE)
+            .edit().putString("startup_phase", "main_ui_composition").commit()
+    }
     val languagePreferences = remember(context) {
         context.getSharedPreferences("nova_ai_language", Context.MODE_PRIVATE)
     }
