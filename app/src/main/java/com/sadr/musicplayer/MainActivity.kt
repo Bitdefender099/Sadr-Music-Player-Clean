@@ -180,8 +180,13 @@ private fun NavaYarEntry(
         ),
         label = "logo-glow"
     )
+    var visibleLogoLetters by remember { mutableStateOf(0) }
     LaunchedEffect(Unit) {
-        delay(1750)
+        for (index in 1..7) {
+            visibleLogoLetters = index
+            delay(115)
+        }
+        delay(945)
         splashFinished = true
     }
     if (splashFinished) {
@@ -213,15 +218,24 @@ private fun NavaYarEntry(
                     )
                 }
                 Spacer(Modifier.height(28.dp))
-                Text(
-                    "Sadr Music Player",
-                    color = Color.White.copy(alpha = glow.value),
-                    fontSize = 30.sp,
-                    fontWeight = FontWeight.Bold
-                )
+                Row(horizontalArrangement = Arrangement.Center) {
+                    "Nova AI".forEachIndexed { index, character ->
+                        val letterAlpha by animateFloatAsState(
+                            targetValue = if (index < visibleLogoLetters) glow.value else 0f,
+                            animationSpec = tween(durationMillis = 220),
+                            label = "nova-letter-$index"
+                        )
+                        Text(
+                            character.toString(),
+                            color = Color.White.copy(alpha = letterAlpha),
+                            fontSize = 30.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "Music Player with DSP & DLNA",
+                    "Smart Music & DLNA Player",
                     color = Color(0xFFB7A5E8),
                     fontSize = 13.sp,
                     letterSpacing = 1.sp
@@ -288,7 +302,7 @@ private fun SadrPlayer(
         return when (deviceLanguage) {
             "fa" -> when (key) {
                 "title" -> "زبان برنامه را انتخاب کن"
-                "message" -> "زبان گوشی شما فارسی است. کدام زبان را برای Sadr Music Player می‌خواهید؟"
+                "message" -> "زبان گوشی شما فارسی است. کدام زبان را برای Nova AI می‌خواهید؟"
                 "device" -> "استفاده از زبان گوشی (فارسی)"
                 "english" -> "English"
                 "custom" -> "انتخاب زبان دلخواه"
@@ -297,7 +311,7 @@ private fun SadrPlayer(
             }
             "ru" -> when (key) {
                 "title" -> "Выберите язык приложения"
-                "message" -> "Выберите язык, который хотите использовать в Sadr Music Player."
+                "message" -> "Выберите язык, который хотите использовать в Nova AI."
                 "device" -> "Язык телефона: Русский"
                 "english" -> "English"
                 "custom" -> "Выбрать другой язык"
@@ -306,7 +320,7 @@ private fun SadrPlayer(
             }
             "ar" -> when (key) {
                 "title" -> "اختر لغة التطبيق"
-                "message" -> "اختر اللغة التي تريد استخدامها في Sadr Music Player."
+                "message" -> "اختر اللغة التي تريد استخدامها في Nova AI."
                 "device" -> "لغة الهاتف: العربية"
                 "english" -> "English"
                 "custom" -> "اختيار لغة أخرى"
@@ -315,7 +329,7 @@ private fun SadrPlayer(
             }
             else -> when (key) {
                 "title" -> "Choose app language"
-                "message" -> "Choose the language you want to use in Sadr Music Player."
+                "message" -> "Choose the language you want to use in Nova AI."
                 "device" -> "Use device language (English)"
                 "english" -> "English"
                 "custom" -> "Choose another language"
@@ -1336,7 +1350,7 @@ private fun SadrPlayer(
             ) {
 
                 Text(
-                    "Sadr Music Player",
+                    "Nova AI",
                     color = Violet,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
@@ -1344,7 +1358,7 @@ private fun SadrPlayer(
                 )
 
                 Text(
-                    "Music Player with DSP & DLNA",
+                    "Smart Music & DLNA Player",
                     color = Color.White,
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold
