@@ -2247,7 +2247,7 @@ private fun SadrPlayer(
                         }
                         Spacer(Modifier.width(8.dp))
                         OutlinedButton(
-                            onClick = { exportPlaylistPicker.launch("Sadr-playlist.m3u") }
+                            onClick = { exportPlaylistPicker.launch("Nova-AI-playlist.m3u") }
                         ) {
                             Text(
                                 when (uiLanguage) {
