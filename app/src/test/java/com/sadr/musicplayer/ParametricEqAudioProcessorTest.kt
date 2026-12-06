@@ -874,4 +874,24 @@ class ParametricEqAudioProcessorTest {
         assertTrue("Positive output should reach the full-scale ceiling", samples[samples.lastIndex - 1] in 0.999f..1f)
         assertTrue("Negative output should reach the full-scale floor", samples.last() in -1f..-0.999f)
     }
+    @Test
+    fun replayGainIsAppliedBeforePreampAndSmoothed() {
+        val processor = configuredProcessor().apply {
+            compressorEnabled = false
+            limiterEnabled = false
+            setReplayGainGain(0.5f)
+        }
+        val frames = 12_000
+        val input = ByteBuffer.allocateDirect(frames * 2 * 2).order(ByteOrder.nativeOrder())
+        repeat(frames) { input.putShort(10_000); input.putShort(-10_000) }
+        input.flip()
+        processor.queueInput(input)
+        val output = processor.getOutput().order(ByteOrder.nativeOrder())
+        val first = output.short.toInt()
+        var last = first
+        while (output.remaining() >= 2) last = output.short.toInt()
+        assertTrue("ReplayGain should ramp smoothly from the previous gain", first in 9_900..10_050)
+        assertTrue("ReplayGain target should be reached", last in 4_950..5_050)
+    }
+
 }
