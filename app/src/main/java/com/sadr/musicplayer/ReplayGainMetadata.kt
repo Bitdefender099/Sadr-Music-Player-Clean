@@ -35,15 +35,15 @@ data class ReplayGainMetadata(
         return multiplier.takeIf { it.isFinite() && it >= 0f } ?: 1f
     }
 
-    fun toMediaId(): String = listOf(
+    fun toMediaId(identity: String = ""): String = listOf(
         trackGainDb, trackPeak, albumGainDb, albumPeak
     ).joinToString(",") { it?.takeIf(Float::isFinite)?.toString().orEmpty() }
-        .let { "sadr-replaygain:$it" }
+        .let { "${identity}|sadr-replaygain:$it" }
 
     companion object {
         fun fromMediaId(mediaId: String?): ReplayGainMetadata {
-            val payload = mediaId?.takeIf { it.startsWith("sadr-replaygain:") }
-                ?.removePrefix("sadr-replaygain:") ?: return ReplayGainMetadata()
+            val payload = mediaId?.substringAfterLast("sadr-replaygain:", "")
+                ?.takeIf { it.isNotEmpty() } ?: return ReplayGainMetadata()
             val values = payload.split(',')
             if (values.size != 4) return ReplayGainMetadata()
             fun number(index: Int): Float? = values[index].toFloatOrNull()?.takeIf(Float::isFinite)
