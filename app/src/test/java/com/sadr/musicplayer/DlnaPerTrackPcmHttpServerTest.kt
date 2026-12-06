@@ -201,7 +201,7 @@ class DlnaPerTrackPcmHttpServerTest {
             Socket(uri.host, uri.port).use { socket ->
                 socket.soTimeout = 8_000
                 socket.getOutputStream().write(
-                    "GET ${uri.rawPath} HTTP/1.1\\r\\nHost: ${uri.host}\\r\\nConnection: close\\r\\n\\r\\n"
+                    "GET ${uri.rawPath} HTTP/1.1\r\nHost: ${uri.host}\r\nConnection: close\r\n\r\n"
                         .toByteArray(Charsets.US_ASCII)
                 )
                 val response = socket.getInputStream().readBytes()
