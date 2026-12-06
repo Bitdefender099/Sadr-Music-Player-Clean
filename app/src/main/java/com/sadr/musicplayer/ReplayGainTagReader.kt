@@ -6,8 +6,8 @@ import java.nio.charset.Charset
 /**
  * Reads standard ReplayGain tags from metadata blocks without decoding audio.
  *
- * Supported containers in this first reader: ID3v2 TXXX in MP3 and the
- * Vorbis-comment metadata block in FLAC. Unknown or malformed data is ignored.
+ * Supported containers: ID3v2 TXXX in MP3, Vorbis comments in FLAC/Ogg,
+ * and OpusTags in Ogg Opus. Unknown or malformed data is ignored.
  * The reader only consumes bounded metadata and never buffers the audio stream.
  */
 internal object ReplayGainTagReader {
@@ -18,6 +18,7 @@ internal object ReplayGainTagReader {
         return when (extension) {
             "mp3" -> readId3(input)
             "flac" -> readFlac(input)
+            "ogg", "oga", "opus" -> readOgg(input)
             else -> ReplayGainMetadata()
         }
     }
@@ -81,6 +82,67 @@ internal object ReplayGainTagReader {
         val valueStart = split + terminatorWidth
         val value = decode(frame, valueStart, frame.size - valueStart, charset).trim()
         return if (description.isNotBlank() && value.isNotBlank()) description to value else null
+    }
+
+
+    /**
+     * Reads the second Ogg packet, which carries Vorbis comments or OpusTags.
+     * Pages and packets are bounded so malformed streams cannot cause unbounded allocation.
+     */
+    private fun readOgg(input: InputStream): ReplayGainMetadata {
+        var totalBytes = 0
+        var packetIndex = 0
+        val packet = java.io.ByteArrayOutputStream()
+
+        while (totalBytes < MAX_METADATA_BYTES) {
+            val pageHeader = ByteArray(27)
+            if (!readFullyOrFalse(input, pageHeader)) return ReplayGainMetadata()
+            totalBytes += pageHeader.size
+            if (pageHeader.copyOfRange(0, 4).decodeToString() != "OggS" ||
+                pageHeader[4].toInt() != 0
+            ) return ReplayGainMetadata()
+
+            val segmentCount = pageHeader[26].toInt() and 0xff
+            val lacing = ByteArray(segmentCount)
+            if (!readFullyOrFalse(input, lacing)) return ReplayGainMetadata()
+            totalBytes += lacing.size
+            val bodySize = lacing.sumOf { it.toInt() and 0xff }
+            if (bodySize > MAX_METADATA_BYTES - totalBytes) return ReplayGainMetadata()
+            val body = ByteArray(bodySize)
+            if (!readFullyOrFalse(input, body)) return ReplayGainMetadata()
+            totalBytes += bodySize
+
+            var bodyOffset = 0
+            for (lace in lacing) {
+                val length = lace.toInt() and 0xff
+                if (packet.size() > MAX_METADATA_BYTES - length) return ReplayGainMetadata()
+                packet.write(body, bodyOffset, length)
+                bodyOffset += length
+                if (length < 255) {
+                    val completed = packet.toByteArray()
+                    packet.reset()
+                    if (packetIndex == 0) {
+                        val isVorbis = completed.size >= 7 &&
+                            completed[0] == 1.toByte() &&
+                            completed.copyOfRange(1, 7).decodeToString() == "vorbis"
+                        val isOpus = completed.size >= 8 &&
+                            completed.copyOfRange(0, 8).decodeToString() == "OpusHead"
+                        if (!isVorbis && !isOpus) return ReplayGainMetadata()
+                    } else if (packetIndex == 1) {
+                        val prefixLength = when {
+                            completed.size >= 7 && completed[0] == 3.toByte() &&
+                                completed.copyOfRange(1, 7).decodeToString() == "vorbis" -> 7
+                            completed.size >= 8 &&
+                                completed.copyOfRange(0, 8).decodeToString() == "OpusTags" -> 8
+                            else -> return ReplayGainMetadata()
+                        }
+                        return parseVorbisCommentBlock(completed.copyOfRange(prefixLength, completed.size))
+                    }
+                    packetIndex++
+                }
+            }
+        }
+        return ReplayGainMetadata()
     }
 
     private fun readFlac(input: InputStream): ReplayGainMetadata {
