@@ -35,10 +35,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.mediarouter.media.MediaControlIntent
 import androidx.mediarouter.media.MediaRouteSelector
 import androidx.mediarouter.media.MediaRouter
+import chromahub.rhythm.app.R
 import chromahub.rhythm.app.infrastructure.service.MediaPlaybackService
 import chromahub.rhythm.app.shared.presentation.components.icons.Icon
 import chromahub.rhythm.app.shared.presentation.components.icons.RhythmIcons
@@ -59,7 +61,7 @@ fun NovaOutputButton(modifier: Modifier = Modifier) {
     ) {
         Icon(
             imageVector = RhythmIcons.Devices.Speaker,
-            contentDescription = "Audio output",
+            contentDescription = stringResource(R.string.nova_output_button_desc),
             tint = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.size(21.dp)
         )
@@ -130,15 +132,15 @@ private fun NovaOutputDialog(onDismiss: () -> Unit) {
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Audio output") },
+        title = { Text(stringResource(R.string.nova_output_title)) },
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth().heightIn(max = 440.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text("Chromecast", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                Text(stringResource(R.string.nova_output_cast), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                 if (castRoutes.isEmpty()) {
-                    Text("No Chromecast audio devices found", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.nova_output_no_cast), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else {
                     castRoutes.forEach { route ->
                         Card(
@@ -158,14 +160,14 @@ private fun NovaOutputDialog(onDismiss: () -> Unit) {
                     }
                 }
 
-                Text("DLNA / UPnP", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                Text(stringResource(R.string.nova_output_dlna), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                 when {
                     scanning -> Row(verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                         Spacer(Modifier.width(10.dp))
-                        Text("Searching local network…", style = MaterialTheme.typography.bodySmall)
+                        Text(stringResource(R.string.nova_output_searching), style = MaterialTheme.typography.bodySmall)
                     }
-                    dlnaDevices.isEmpty() -> Text("No DLNA renderers found", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    dlnaDevices.isEmpty() -> Text(stringResource(R.string.nova_output_no_dlna), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     else -> dlnaDevices.forEach { device ->
                         Card(
                             onClick = {
@@ -192,7 +194,7 @@ private fun NovaOutputDialog(onDismiss: () -> Unit) {
                                 Spacer(Modifier.width(12.dp))
                                 Column(Modifier.weight(1f)) {
                                     Text(device.friendlyName, style = MaterialTheme.typography.bodyMedium)
-                                    Text("PCM audio over local network", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(stringResource(R.string.nova_output_pcm_desc), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 if (connecting == device.location) CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                             }
@@ -211,11 +213,11 @@ private fun NovaOutputDialog(onDismiss: () -> Unit) {
                                 }
                             }
                         }
-                    ) { Text("Disconnect DLNA") }
+                    ) { Text(stringResource(R.string.nova_output_disconnect)) }
                 }
                 errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } }
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.nova_output_close)) } }
     )
 }
