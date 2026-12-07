@@ -1191,6 +1191,7 @@ private fun SadrPlayer(
                     }
                     matched
                 }.onSuccess { matched ->
+                    songs = matched
                     selectedArtist = null
                     selectedIndex = 0
                     selectedName = matched.first().title?.takeIf(String::isNotBlank) ?: matched.first().name
@@ -2785,6 +2786,7 @@ private fun SadrPlayer(
                                         Text("${availableTracks.size} / ${playlist.trackUris.size}  •  ${tx("آهنگ")}", color = Color(0xFF9BA4BA), fontSize = 11.sp)
                                     }
                                     TextButton(enabled = availableTracks.isNotEmpty(), onClick = {
+                                        songs = availableTracks
                                         selectedIndex = 0
                                         selectedName = availableTracks.first().title?.takeIf(String::isNotBlank) ?: availableTracks.first().name
                                         player.setMediaItems(mediaItemsFor(availableTracks)); player.prepare(); player.play()
