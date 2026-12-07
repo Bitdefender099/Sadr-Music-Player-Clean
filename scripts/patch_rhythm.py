@@ -551,8 +551,12 @@ if "suspend fun connectDlnaRenderer(" not in service_data:
             "این دستگاه سرویس پخش DLNA سازگار ندارد"
         }
         check(::player.isInitialized && player.isPlaying) { "برای خروجی DLNA ابتدا یک آهنگ را پخش کنید" }
-        releaseDlnaSession()
+        check(!::transitionController.isInitialized || (!transitionController.isInDestructiveState() && !rhythmPlayerEngine.isTransitionRunning())) {
+            "برای اتصال خروجی، صبر کنید جابه‌جایی آهنگ تمام شود"
+        }
+        releaseDlnaSession(rescheduleTransitions = false)
         rhythmPlayerEngine.setDlnaStreamingEnabled(true)
+        if (::transitionController.isInitialized) transitionController.onDlnaOutputChanged(true)
         rhythmPlayerEngine.setDlnaMuted(true)
         val streamSource = DlnaActivePcmStreamSource { rhythmPlayerEngine.getActiveDlnaTap() }
         val streamFormat = when {
@@ -612,13 +616,16 @@ if "suspend fun connectDlnaRenderer(" not in service_data:
         serviceScope.launch { disconnectDlnaRenderer() }
     }
 
-    private fun releaseDlnaSession() {
+    private fun releaseDlnaSession(rescheduleTransitions: Boolean = true) {
         dlnaPcmServer?.close()
         dlnaPcmServer = null
         activeDlnaRenderer = null
         if (::rhythmPlayerEngine.isInitialized) {
             rhythmPlayerEngine.setDlnaStreamingEnabled(false)
             rhythmPlayerEngine.setDlnaMuted(false)
+            if (rescheduleTransitions && ::transitionController.isInitialized) {
+                transitionController.onDlnaOutputChanged(false)
+            }
         }
     }
 
@@ -646,7 +653,7 @@ if "serviceRef.get()?.takeIf { it.isDlnaOutputActive }?.requestDlnaPlay()" not i
         }
 """, 1)
 if "releaseDlnaSession()\n        serviceScope.cancel()" not in service_data:
-    service_data = service_data.replace("        serviceScope.cancel()", "        releaseDlnaSession()\n        serviceScope.cancel()", 1)
+    service_data = service_data.replace("        serviceScope.cancel()", "        releaseDlnaSession(rescheduleTransitions = false)\n        serviceScope.cancel()", 1)
 service.write_text(service_data)
 
 engine.write_text(engine_data)
