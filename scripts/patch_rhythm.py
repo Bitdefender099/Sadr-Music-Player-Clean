@@ -171,6 +171,61 @@ if old_sync in service_data:
     service_data = service_data.replace(old_sync, new_sync, 1)
 elif "appSettings.presetsPrefs.graphicEqJson.value" not in service_data:
     raise SystemExit("Parametric EQ sync block not found; refusing unsafe graphic EQ integration.")
+
+# Add the single unified output control to the existing player chrome only.
+output_source = root / "NovaOutputButton.kt"
+output_target = root / "app/src/main/java/chromahub/rhythm/app/shared/presentation/components/player/NovaOutputButton.kt"
+if not output_source.exists():
+    raise SystemExit("Unified output button source is missing.")
+output_target.write_text(output_source.read_text())
+
+expressive = root / "app/src/main/java/chromahub/rhythm/app/shared/presentation/screens/player/ExpressivePlayerScreen.kt"
+expressive_data = expressive.read_text()
+output_import = "import chromahub.rhythm.app.shared.presentation.components.player.NovaOutputButton"
+if output_import not in expressive_data:
+    import_anchor = "import chromahub.rhythm.app.shared.presentation.components.icons.RhythmIcons"
+    if import_anchor not in expressive_data:
+        raise SystemExit("Expressive player icon import anchor not found.")
+    expressive_data = expressive_data.replace(import_anchor, import_anchor + "\n" + output_import, 1)
+topbar_start = expressive_data.find("private fun ExpressiveTopBar(")
+if topbar_start < 0:
+    raise SystemExit("Expressive player top bar was not found.")
+topbar = expressive_data[topbar_start:]
+topbar_anchor = "            }\n        }\n    }\n}"
+if "NovaOutputButton(" not in topbar:
+    if topbar_anchor not in topbar:
+        raise SystemExit("Expressive top bar closing anchor not found.")
+    topbar = topbar.rsplit(topbar_anchor, 1)[0] + """            }
+            Spacer(Modifier.weight(1f))
+            NovaOutputButton(modifier = Modifier.padding(end = 12.dp))
+        }
+    }
+}""" + topbar.rsplit(topbar_anchor, 1)[1]
+    expressive_data = expressive_data[:topbar_start] + topbar
+expressive.write_text(expressive_data)
+
+material = root / "app/src/main/java/chromahub/rhythm/app/shared/presentation/screens/player/MaterialPlayerScreen.kt"
+material_data = material.read_text()
+if output_import not in material_data:
+    import_anchor = "import chromahub.rhythm.app.shared.presentation.components.icons.RhythmIcons"
+    if import_anchor not in material_data:
+        raise SystemExit("Material player icon import anchor not found.")
+    material_data = material_data.replace(import_anchor, import_anchor + "\n" + output_import, 1)
+handle_anchor = """        Surface(
+            color = MaterialTheme.colorScheme.primary,
+            shape = CircleShape,
+            modifier = Modifier.size(width = 32.dp, height = 4.dp)
+        ) {}"""
+if "NovaOutputButton(" not in material_data:
+    if handle_anchor not in material_data:
+        raise SystemExit("Material player drag-handle anchor not found.")
+    material_data = material_data.replace(
+        handle_anchor,
+        handle_anchor + "\n        NovaOutputButton(modifier = Modifier.align(Alignment.CenterEnd).padding(end = 16.dp))",
+        1
+    )
+material.write_text(material_data)
+
 service.write_text(service_data)
 
 # Add a dedicated SharedPreferences-backed graphic EQ setting without changing Rhythm UI structure.
