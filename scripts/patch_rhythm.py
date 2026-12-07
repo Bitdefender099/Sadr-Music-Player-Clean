@@ -54,8 +54,8 @@ editor_target.write_text(editor_source.read_text())
 
 equalizer_screen = root / "app/src/main/java/chromahub/rhythm/app/features/local/presentation/screens/EqualizerScreen.kt"
 screen_data = equalizer_screen.read_text()
-editor_call = "                NovaParametricEditor(viewModel)\\n\\n"
-anchor = "                Surface(\\n                    color = MaterialTheme.colorScheme.surfaceContainer,"
+editor_call = "                NovaParametricEditor(viewModel)\n\n"
+anchor = "                Surface(\n                    color = MaterialTheme.colorScheme.surfaceContainer,"
 if "NovaParametricEditor(viewModel)" not in screen_data:
     if anchor not in screen_data:
         raise SystemExit("Equalizer screen insertion point not found.")
