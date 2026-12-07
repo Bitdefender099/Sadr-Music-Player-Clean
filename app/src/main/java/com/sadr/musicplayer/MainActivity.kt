@@ -1998,11 +1998,20 @@ private fun SadrPlayer(
                             modifier = Modifier.padding(vertical = 28.dp)
                         )
                     } else {
+                        val queueDisplayOrder = remember(
+                            player.currentMediaItemIndex,
+                            player.mediaItemCount,
+                            player.shuffleModeEnabled,
+                            player.repeatMode,
+                            player.currentTimeline
+                        ) {
+                            buildQueueDisplayOrder(player)
+                        }
                         LazyColumn(
                             modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp),
                             verticalArrangement = Arrangement.spacedBy(7.dp)
                         ) {
-                            itemsIndexed((0 until player.mediaItemCount).toList()) { queueIndex, mediaIndex ->
+                            itemsIndexed(queueDisplayOrder) { queueIndex, mediaIndex ->
                                 val mediaItem = player.getMediaItemAt(mediaIndex)
                                 val mediaUri = mediaItem.localConfiguration?.uri?.toString()
                                 val track = songs.firstOrNull { it.uri.toString() == mediaUri }
@@ -4036,6 +4045,39 @@ private fun queryDisplayName(
     } finally {
         cursor?.close()
     }
+}
+
+private fun buildQueueDisplayOrder(player: Player): List<Int> {
+    val count = player.mediaItemCount
+    if (count <= 0) return emptyList()
+
+    val current = player.currentMediaItemIndex
+    if (current !in 0 until count) return (0 until count).toList()
+
+    // In normal and shuffle playback, follow Media3's actual timeline order,
+    // starting with the currently playing item. This avoids presenting the
+    // library's natural order as if it were the active shuffled queue.
+    if (player.repeatMode != Player.REPEAT_MODE_ONE && !player.currentTimeline.isEmpty) {
+        val timeline = player.currentTimeline
+        val ordered = mutableListOf<Int>()
+        val visited = mutableSetOf<Int>()
+        var index = current
+        while (index in 0 until count && visited.add(index)) {
+            ordered.add(index)
+            index = timeline.getNextWindowIndex(
+                index,
+                player.repeatMode,
+                player.shuffleModeEnabled
+            )
+        }
+        if (ordered.size == count) return ordered
+        // A defensive fallback for unusual or partially populated timelines.
+        return ordered + (0 until count).filterNot { it in visited }
+    }
+
+    // Repeat-one has no distinct next item; retain a useful full-queue view,
+    // placing the current track first without implying a different play order.
+    return listOf(current) + (0 until count).filter { it != current }
 }
 
 private fun formatTime(milliseconds: Long): String {
