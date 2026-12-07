@@ -501,6 +501,8 @@ if "fun setDlnaStreamingEnabled(" not in engine_data:
         }
     }
 
+    fun isDlnaStreamingActive(): Boolean = dlnaStreamingActive
+
 """ + volume_getter, 1)
 swap_anchor = "        playerBDlnaTap = outgoingDlnaTap"
 if "if (dlnaStreamingActive)" not in engine_data:
@@ -648,6 +650,36 @@ if "releaseDlnaSession()\n        serviceScope.cancel()" not in service_data:
 service.write_text(service_data)
 
 engine.write_text(engine_data)
+
+# Prevent dual-deck overlap while the live HTTP stream can only consume one deck.
+transition_controller = root / "app/src/main/java/chromahub/rhythm/app/infrastructure/service/player/TransitionController.kt"
+transition_data = transition_controller.read_text()
+transition_anchor = "    private fun canSchedule(player: Player = engine.masterPlayer): Boolean {"
+if "fun onDlnaOutputChanged(active: Boolean)" not in transition_data:
+    if transition_anchor not in transition_data:
+        raise SystemExit("TransitionController DLNA insertion point not found.")
+    transition_methods = """    fun onDlnaOutputChanged(active: Boolean) {
+        if (active) {
+            if (isInDestructiveState()) return
+            cancelPendingTransition()
+            engine.setPauseAtEndOfMediaItems(false)
+        } else {
+            val current = engine.masterPlayer.currentMediaItem
+            if (current != null && canSchedule(engine.masterPlayer)) {
+                scheduleTransitionFor(current)
+            }
+        }
+    }
+
+"""
+    transition_data = transition_data.replace(transition_anchor, transition_methods + transition_anchor, 1)
+transition_data = transition_data.replace(
+    "crossfadeEnabled = appSettings.crossfade.value",
+    "crossfadeEnabled = appSettings.crossfade.value && !engine.isDlnaStreamingActive()",
+    1
+)
+transition_controller.write_text(transition_data)
+
 
 # DLNA discovery needs Wi-Fi state access in addition to the existing multicast permission.
 manifest = root / "app/src/main/AndroidManifest.xml"
