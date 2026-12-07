@@ -46,8 +46,8 @@ if "import kotlin.math.pow" not in test_data:
     test_data = test_data.replace("import kotlin.math.sin", "import kotlin.math.sin\nimport kotlin.math.pow")
 test_anchor = "    @Test\n    fun deviceAutoEqMapRoundTripPersistsBindings() {"
 test_case = '''    @Test
-    fun parametricEqEngineProcessesAll64FiltersWithoutNonFiniteSamples() {
-        val filters = List(64) { index ->
+    fun parametricEqEngineProcessesAll128CombinedFiltersWithoutNonFiniteSamples() {
+        val filters = List(128) { index ->
             PeqFilter(
                 type = PeqFilterType.PEAKING,
                 frequencyHz = 20.0 * (20_000.0 / 20.0).pow(index / 63.0),
@@ -56,7 +56,7 @@ test_case = '''    @Test
             )
         }
         val settings = PeqSettings(filters = filters).sanitized()
-        assertEquals("All 64 filters must survive sanitization", 64, settings.filters.size)
+        assertEquals("Both 64-filter banks must survive sanitization", 128, settings.filters.size)
 
         val processor = ParametricEqProcessor().apply {
             configure(48_000, 2)
@@ -73,7 +73,7 @@ test_case = '''    @Test
     }
 
 '''
-if "parametricEqEngineProcessesAll64FiltersWithoutNonFiniteSamples" not in test_data:
+if "parametricEqEngineProcessesAll128CombinedFiltersWithoutNonFiniteSamples" not in test_data:
     if test_anchor not in test_data:
         raise SystemExit("PEQ regression-test insertion point not found; refusing unsafe patch.")
     test_data = test_data.replace(test_anchor, test_case + test_anchor, 1)
