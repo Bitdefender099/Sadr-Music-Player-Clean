@@ -2178,11 +2178,19 @@ private fun SadrPlayer(
                         Text("☷  " + tx("صف پخش") + "  •  " + player.mediaItemCount)
                     }
                 }
+                val currentTrack = songs.getOrNull(selectedIndex)
+                val currentTrackUri = currentTrack?.uri?.toString()
+                val currentArtist = currentTrack?.artist?.takeIf { it.isNotBlank() }
+                    ?: tx("هنرمند نامشخص")
+                val currentAlbum = currentTrack?.album?.takeIf { it.isNotBlank() }
+
+                // Album-art-first layout: square artwork, then a clearly grouped
+                // title/artist block. Playback and DLNA callbacks remain untouched.
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .aspectRatio(1.35f)
-                        .clip(RoundedCornerShape(28.dp))
+                        .aspectRatio(1f)
+                        .clip(RoundedCornerShape(26.dp))
                         .background(
                             Brush.linearGradient(
                                 listOf(
@@ -2204,52 +2212,92 @@ private fun SadrPlayer(
                     } else {
                         Box(
                             Modifier
-                                .size(145.dp)
+                                .size(156.dp)
                                 .clip(CircleShape)
-                                .background(Color.White.copy(alpha = .07f)),
+                                .background(Color.White.copy(alpha = .08f)),
                             contentAlignment = Alignment.Center
                         ) {
+                            Text("♫", color = Color.White, fontSize = 94.sp)
+                        }
+                    }
+                    Box(
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .height(76.dp)
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(Color.Transparent, Color(0xB8000000))
+                                )
+                            )
+                    )
+                    Text(
+                        "NOVA AI  •  NOW PLAYING",
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(start = 16.dp, bottom = 14.dp),
+                        color = Color.White.copy(alpha = .88f),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 1.5.sp
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text(
+                            selectedName,
+                            color = Color.White,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            currentArtist,
+                            color = Mint,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (currentAlbum != null) {
                             Text(
-                                "♫",
-                                color = Color.White,
-                                fontSize = 90.sp
+                                currentAlbum,
+                                color = Color(0xFF9BA4BA),
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
+                    HeartLikeButton(
+                        liked = currentTrackUri != null && currentTrackUri in likedSongs,
+                        enabled = currentTrackUri != null,
+                        language = uiLanguage,
+                        onToggle = {
+                            val uri = currentTrackUri
+                            if (uri != null) {
+                                val wasLiked = uri in likedSongs
+                                val updated = if (wasLiked) likedSongs - uri else likedSongs + uri
+                                likedSongs = updated
+                                likesPreferences.edit().putStringSet("liked_uris", updated).apply()
+                                if (!wasLiked) recordArtistEvent(currentTrack, ListeningEvent.LIKED)
+                            }
+                        }
+                    )
                 }
 
                 Text(
-                    selectedName,
-                    color = Color.White,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-
-                val currentTrackUri = songs.getOrNull(selectedIndex)?.uri?.toString()
-                HeartLikeButton(
-                    liked = currentTrackUri != null && currentTrackUri in likedSongs,
-                    enabled = currentTrackUri != null,
-                    language = uiLanguage,
-                    onToggle = {
-                        val uri = currentTrackUri
-                        if (uri != null) {
-                            val wasLiked = uri in likedSongs
-                            val updated = if (wasLiked) likedSongs - uri else likedSongs + uri
-                            likedSongs = updated
-                            likesPreferences.edit().putStringSet("liked_uris", updated).apply()
-                            if (!wasLiked) recordArtistEvent(songs.getOrNull(selectedIndex), ListeningEvent.LIKED)
-                        }
-                    }
-                )
-
-                Text(
                     if (songs.isEmpty()) "NOVA AI • DLNA"
-                    else tx("${songs.size} آهنگ در کتابخانه"),
-                    color = Color(0xFF9BA4BA),
-                    fontSize = 11.sp,
-                    letterSpacing = 2.sp
+                    else tx("${songs.size} آهنگ در صف فعلی"),
+                    color = Color(0xFF858EA4),
+                    fontSize = 10.sp,
+                    letterSpacing = 1.1.sp
                 )
 
                 val sliderMax = durationMs.coerceAtLeast(1L).toFloat()
