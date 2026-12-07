@@ -34,7 +34,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.mediarouter.media.MediaControlIntent
@@ -81,7 +80,7 @@ private fun NovaOutputDialog(onDismiss: () -> Unit) {
             .build()
     }
     val castRoutes = remember { mutableStateListOf<MediaRouter.RouteInfo>() }
-    val refreshRoutes = remember(router, selector) {
+    val refreshRoutes: () -> Unit = remember(router, selector) {
         {
             castRoutes.clear()
             castRoutes.addAll(
@@ -89,6 +88,7 @@ private fun NovaOutputDialog(onDismiss: () -> Unit) {
                     route.isEnabled && !route.isDefault && route.matchesSelector(selector)
                 }
             )
+            Unit
         }
     }
     val callback = remember(refreshRoutes) {
@@ -119,7 +119,7 @@ private fun NovaOutputDialog(onDismiss: () -> Unit) {
         if (currentService != null) {
             scanning = true
             try {
-                dlnaDevices = currentService.discoverDlnaRenderers()
+                dlnaDevices = currentService.discoverDlnaRenderers().filter { it.avTransportType != null && it.avTransportControlUrl != null }
             } catch (failure: Exception) {
                 errorMessage = failure.message ?: "Device discovery failed"
             } finally {
@@ -152,7 +152,7 @@ private fun NovaOutputDialog(onDismiss: () -> Unit) {
                             Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Icon(RhythmIcons.Devices.Speaker, null, Modifier.size(20.dp))
                                 Spacer(Modifier.width(12.dp))
-                                Text(route.name, style = MaterialTheme.typography.bodyMedium)
+                                Text(route.name.toString(), style = MaterialTheme.typography.bodyMedium)
                             }
                         }
                     }
