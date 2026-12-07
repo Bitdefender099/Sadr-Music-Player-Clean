@@ -41,6 +41,9 @@ jobs:
           python3 patch_rhythm.py
           python3 -c 'from pathlib import Path; p=Path("app/src/main/java/chromahub/rhythm/app/infrastructure/audio/peq/PeqModel.kt").read_text(); l=Path("app/src/main/java/chromahub/rhythm/app/features/local/presentation/components/settings/LanguageSwitcher.kt").read_text(); assert "const val MAX_FILTERS = 64" in p; assert "LanguageOption(\"fa\", \"Persian\", \"فارسی\", 0)" in l; print("Nova patch assertions passed")'
           chmod +x gradlew
+      - name: Run upstream Rhythm unit tests
+        working-directory: upstream
+        run: ./gradlew testGithubDebugUnitTest --stacktrace
       - name: Build original Rhythm-based Nova APK
         working-directory: upstream
         run: ./gradlew assembleGithubDebug --stacktrace
