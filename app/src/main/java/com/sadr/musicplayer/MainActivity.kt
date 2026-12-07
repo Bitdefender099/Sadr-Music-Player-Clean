@@ -498,6 +498,15 @@ private fun SadrPlayer(
         mutableStateOf(likesPreferences.getStringSet("liked_uris", emptySet())?.toSet() ?: emptySet())
     }
     var songs by remember { mutableStateOf<List<AudioTrack>>(emptyList()) }
+    val savedPlaylistPreferences = remember(context) { context.getSharedPreferences("nova_ai_saved_playlists", Context.MODE_PRIVATE) }
+    var savedPlaylists by remember { mutableStateOf(SavedPlaylistCodec.decode(savedPlaylistPreferences.getString("playlists_v1", null))) }
+    var showCreatePlaylistDialog by remember { mutableStateOf(false) }
+    var playlistNameInput by remember { mutableStateOf("") }
+    var playlistError by remember { mutableStateOf<String?>(null) }
+    fun persistSavedPlaylists(updated: List<SavedMusicPlaylist>) {
+        savedPlaylists = updated
+        savedPlaylistPreferences.edit().putString("playlists_v1", SavedPlaylistCodec.encode(updated)).apply()
+    }
     var selectedIndex by remember { mutableIntStateOf(-1) }
     var libraryRestoreGeneration by remember { mutableIntStateOf(0) }
     var selectedName by remember { mutableStateOf(tx("هنوز آهنگی انتخاب نشده")) }
@@ -1178,7 +1187,6 @@ private fun SadrPlayer(
                     }
                     matched
                 }.onSuccess { matched ->
-                    songs = matched
                     selectedArtist = null
                     selectedIndex = 0
                     selectedName = matched.first().title?.takeIf(String::isNotBlank) ?: matched.first().name
@@ -1235,6 +1243,34 @@ private fun SadrPlayer(
             onSurface = Color.White
         )
     ) {
+        if (showCreatePlaylistDialog) {
+            AlertDialog(
+                onDismissRequest = { showCreatePlaylistDialog = false; playlistError = null },
+                title = { Text(tx("ساخت فهرست پخش")) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(tx("یک نام برای فهرست انتخاب کن. آهنگ‌های کتابخانهٔ فعلی ذخیره می‌شوند."), color = Color(0xFFABB3C7))
+                        OutlinedTextField(value = playlistNameInput, onValueChange = { playlistNameInput = it; playlistError = null }, singleLine = true, label = { Text(tx("نام فهرست")) }, modifier = Modifier.fillMaxWidth())
+                        playlistError?.let { Text(it, color = Color(0xFFFF8B8B), fontSize = 12.sp) }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val name = playlistNameInput.trim()
+                        when {
+                            name.isBlank() -> playlistError = tx("نام فهرست را وارد کن")
+                            songs.isEmpty() -> playlistError = tx("ابتدا یک کتابخانهٔ موسیقی انتخاب کن")
+                            savedPlaylists.any { it.name.equals(name, ignoreCase = true) } -> playlistError = tx("این نام قبلاً استفاده شده است")
+                            else -> {
+                                persistSavedPlaylists(savedPlaylists + SavedMusicPlaylist(name, songs.map { it.uri.toString() }))
+                                playlistNameInput = ""; playlistError = null; showCreatePlaylistDialog = false
+                            }
+                        }
+                    }) { Text(tx("ذخیره")) }
+                },
+                dismissButton = { TextButton(onClick = { showCreatePlaylistDialog = false; playlistError = null }) { Text(tx("انصراف")) } }
+            )
+        }
         if (showBenchmarkDialog) {
             val benchmarkTitle = when (uiLanguage) {
                 "fa" -> "بنچمارک دستگاه صوتی"
@@ -2499,7 +2535,8 @@ private fun SadrPlayer(
                     listOf(
                         Triple("folders", libraryFolderCount.toString(), tx("پوشه‌ها")),
                         Triple("genres", libraryGenreCount.toString(), tx("سبک‌های موسیقی")),
-                        Triple("queue", player.mediaItemCount.toString(), tx("صف پخش"))
+                        Triple("queue", player.mediaItemCount.toString(), tx("صف پخش")),
+                        Triple("playlists", savedPlaylists.size.toString(), tx("فهرست‌های پخش"))
                     ).forEach { (key, count, label) ->
                         Surface(
                             onClick = {
@@ -2640,6 +2677,14 @@ private fun SadrPlayer(
                     val folderGroups = songs.groupBy { it.folderPath.ifBlank { tx("پوشه اصلی") } }.toSortedMap()
                     val genreGroups = songs.filter { !it.genre.isNullOrBlank() }.groupBy { it.genre!!.trim() }.toSortedMap()
 
+                    if (selectedLibraryCollection == "playlists") {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Button(onClick = { playlistNameInput = ""; playlistError = null; showCreatePlaylistDialog = true }) { Text(tx("ساخت فهرست جدید")) }
+                            OutlinedButton(onClick = { exportPlaylistPicker.launch("Nova-AI.m3u") }, enabled = songs.isNotEmpty()) { Text(tx("خروجی M3U")) }
+                            OutlinedButton(onClick = { importPlaylistPicker.launch(arrayOf("audio/x-mpegurl", "audio/mpegurl", "application/octet-stream", "text/plain")) }) { Text(tx("واردکردن M3U")) }
+                        }
+                    }
+
                     if (selectedLibraryCollection == "folders") {
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                             FilterChip(selected = selectedFolder == null, onClick = { selectedFolder = null }, label = { Text(tx("همه پوشه‌ها")) })
@@ -2706,7 +2751,7 @@ private fun SadrPlayer(
                         label = { Text(tx("جست‌وجو در کتابخانه")) }
                     )
 
-                    val visibleSongs = songs.withIndex().filter { indexedTrack ->
+                    val visibleSongs = if (selectedLibraryCollection == "playlists") emptyList() else songs.withIndex().filter { indexedTrack ->
                         val track = indexedTrack.value
                         val resolvedArtist = artistOverrides[track.uri.toString()]
                             ?: ArtistNameResolver.resolve(track.artist, track.name, tx("هنرمند نامشخص"), uiLanguage)
@@ -2727,6 +2772,27 @@ private fun SadrPlayer(
                             .heightIn(max = 420.dp),
                         verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
+                        if (selectedLibraryCollection == "playlists") {
+                            items(savedPlaylists.size) { playlistIndex ->
+                                val playlist = savedPlaylists[playlistIndex]
+                                val availableTracks = playlist.trackUris.mapNotNull { uri -> songs.firstOrNull { it.uri.toString() == uri } }
+                                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(playlist.name, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text("${availableTracks.size} / ${playlist.trackUris.size}  •  ${tx("آهنگ")}", color = Color(0xFF9BA4BA), fontSize = 11.sp)
+                                    }
+                                    TextButton(enabled = availableTracks.isNotEmpty(), onClick = {
+                                        selectedIndex = 0
+                                        selectedName = availableTracks.first().title?.takeIf(String::isNotBlank) ?: availableTracks.first().name
+                                        player.setMediaItems(mediaItemsFor(availableTracks)); player.prepare(); player.play()
+                                    }) { Text(tx("پخش")) }
+                                    TextButton(onClick = { persistSavedPlaylists(savedPlaylists.filterIndexed { index, _ -> index != playlistIndex }) }) { Text(tx("حذف"), color = Color(0xFFFF8B8B)) }
+                                }
+                            }
+                            if (savedPlaylists.isEmpty()) item {
+                                Text(tx("هنوز فهرست پخشی نساخته‌ای. از «ساخت فهرست جدید» شروع کن."), color = Color(0xFF9BA4BA), fontSize = 12.sp, modifier = Modifier.fillMaxWidth().padding(16.dp))
+                            }
+                        } else {
                         itemsIndexed(visibleSongs) { _, indexedSong ->
                             val index = indexedSong.index
                             val song = indexedSong.value
@@ -2787,6 +2853,7 @@ private fun SadrPlayer(
                                     )
                                 }
                             }
+                        }
                         }
                     }
                 }
@@ -4312,5 +4379,38 @@ private fun WifiDirectDiscoveryPanel(uiLanguage: String) {
             color = Color(0xFF8F9AAF),
             fontSize = 10.sp
         )
+    }
+}
+
+
+private data class SavedMusicPlaylist(val name: String, val trackUris: List<String>)
+
+private object SavedPlaylistCodec {
+    fun encode(playlists: List<SavedMusicPlaylist>): String {
+        val root = org.json.JSONArray()
+        playlists.forEach { playlist ->
+            val tracks = org.json.JSONArray()
+            playlist.trackUris.forEach(tracks::put)
+            root.put(org.json.JSONObject().put("name", playlist.name).put("tracks", tracks))
+        }
+        return root.toString()
+    }
+
+    fun decode(encoded: String?): List<SavedMusicPlaylist> {
+        if (encoded.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val root = org.json.JSONArray(encoded)
+            buildList {
+                for (index in 0 until root.length()) {
+                    val item = root.optJSONObject(index) ?: continue
+                    val name = item.optString("name").trim()
+                    val tracksJson = item.optJSONArray("tracks") ?: continue
+                    val tracks = buildList {
+                        for (trackIndex in 0 until tracksJson.length()) tracksJson.optString(trackIndex).takeIf { it.isNotBlank() }?.let(::add)
+                    }
+                    if (name.isNotBlank() && tracks.isNotEmpty()) add(SavedMusicPlaylist(name, tracks.distinct()))
+                }
+            }
+        }.getOrDefault(emptyList())
     }
 }
