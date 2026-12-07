@@ -1496,35 +1496,70 @@ private fun SadrPlayer(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Text(
-                    when (selectedMainTab) {
-                        "library" -> tx("کتابخانه موسیقی")
-                        "player" -> tx("در حال پخش")
-                        "equalizer" -> tx("اکولایزر و پردازش صدا")
-                        "outputs" -> tx("خروجی صدا")
-                        else -> tx("تنظیمات")
-                    },
-                    color = Color.White,
-                    fontSize = 23.sp,
-                    fontWeight = FontWeight.Bold
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(
+                            "NOVA AI",
+                            color = Mint,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = 2.4.sp
+                        )
+                        Text(
+                            when (selectedMainTab) {
+                                "library" -> tx("کتابخانه موسیقی")
+                                "player" -> tx("در حال پخش")
+                                "equalizer" -> tx("اکولایزر و پردازش صدا")
+                                "outputs" -> tx("خروجی صدا")
+                                else -> tx("تنظیمات")
+                            },
+                            color = Color.White,
+                            fontSize = 23.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            "Smart Music & DLNA Player",
+                            color = Color(0xFF8993AA),
+                            fontSize = 10.sp,
+                            letterSpacing = .5.sp
+                        )
+                    }
+                    Surface(
+                        shape = CircleShape,
+                        color = Violet.copy(alpha = .18f),
+                        modifier = Modifier.size(46.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text("♫", color = Mint, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
 
 
                 if (selectedMainTab == "settings") {
-                Text(
-                    "Nova AI",
-                    color = Violet,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 4.sp
-                )
-
-                Text(
-                    "Smart Music & DLNA Player",
-                    color = Color.White,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold
-                )
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF1C2435)),
+                    shape = RoundedCornerShape(22.dp)
+                ) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text(
+                            if (uiLanguage == "fa") "تنظیمات برنامه" else "App preferences",
+                            color = Color.White,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            if (uiLanguage == "fa") "زبان، ظاهر و قابلیت‌های اختیاری Nova AI را مدیریت کن." else "Manage language, appearance and optional Nova AI features.",
+                            color = Color(0xFF9BA4BA),
+                            fontSize = 11.sp
+                        )
+                    }
+                }
 
                 OutlinedButton(
                     onClick = { showAmbientVisualizer = true },
@@ -1581,44 +1616,52 @@ private fun SadrPlayer(
                                 saveLanguageChoice("ar")
                             }
                         )
-                        DropdownMenuItem(
-                            text = {
-                                Column {
-                                    Text(tx("دریافت آنلاین تصویر جلد آلبوم") + ": " + tx(if (onlineAlbumArtEnabled) "روشن" else "خاموش"))
-                                    Text(
-                                        tx("برای جست‌وجوی جلد، نام آلبوم و هنرمند به MusicBrainz فرستاده می‌شود؛ جست‌وجوی آنلاین اختیاری است."),
-                                        color = Color(0xFF9BA4BA),
-                                        fontSize = 10.sp
-                                    )
-                                }
-                            },
-                            onClick = {
-                                onlineAlbumArtEnabled = !onlineAlbumArtEnabled
-                                onlineFeaturePreferences.edit()
-                                    .putBoolean("online_album_art", onlineAlbumArtEnabled)
-                                    .apply()
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = {
-                                Column {
-                                    Text(tx("شناسایی آنلاین هنرمند") + ": " + tx(if (onlineArtistMatchingEnabled) "روشن" else "خاموش"))
-                                    Text(
-                                        tx("عنوان آهنگ یا نام فایل فقط برای تطبیق به MusicBrainz ارسال می‌شود."),
-                                        color = Color(0xFF9BA4BA),
-                                        fontSize = 10.sp
-                                    )
-                                }
-                            },
-                            onClick = {
-                                onlineArtistMatchingEnabled = !onlineArtistMatchingEnabled
-                                onlineFeaturePreferences.edit()
-                                    .putBoolean("online_artist_matching", onlineArtistMatchingEnabled)
-                                    .apply()
-                            }
-                        )
                     }
                 }
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = Panel),
+                    shape = RoundedCornerShape(18.dp)
+                ) {
+                    Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(tx("دریافت آنلاین تصویر جلد آلبوم"), color = Color.White, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    if (uiLanguage == "fa") "نام آلبوم و هنرمند برای یافتن جلد به MusicBrainz فرستاده می‌شود." else "Album and artist names are sent to MusicBrainz to find artwork.",
+                                    color = Color(0xFF9BA4BA),
+                                    fontSize = 10.sp
+                                )
+                            }
+                            Switch(
+                                checked = onlineAlbumArtEnabled,
+                                onCheckedChange = {
+                                    onlineAlbumArtEnabled = it
+                                    onlineFeaturePreferences.edit().putBoolean("online_album_art", it).apply()
+                                }
+                            )
+                        }
+                        Divider(color = Color(0xFF343241))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(tx("تطبیق آنلاین هنرمند"), color = Color.White, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    if (uiLanguage == "fa") "فقط عنوان آهنگ یا نام فایل برای تطبیق ارسال می‌شود، نه فایل صوتی." else "Only the track title or filename is sent for matching, never the audio file.",
+                                    color = Color(0xFF9BA4BA),
+                                    fontSize = 10.sp
+                                )
+                            }
+                            Switch(
+                                checked = onlineArtistMatchingEnabled,
+                                onCheckedChange = {
+                                    onlineArtistMatchingEnabled = it
+                                    onlineFeaturePreferences.edit().putBoolean("online_artist_matching", it).apply()
+                                }
+                            )
+                        }
+                    }
+                }
+
                 OutlinedButton(onClick = {
                     benchmarkRoutes = AudioDeviceBenchmark.inspect(context)
                     showBenchmarkDialog = true
@@ -2190,6 +2233,7 @@ private fun SadrPlayer(
                     Modifier
                         .fillMaxWidth()
                         .aspectRatio(1f)
+                        .heightIn(max = 360.dp)
                         .clip(RoundedCornerShape(26.dp))
                         .background(
                             Brush.linearGradient(
@@ -2525,6 +2569,57 @@ private fun SadrPlayer(
                             contentDescription = tx("تکرار"),
                             tint = if (repeatMode == Player.REPEAT_MODE_OFF) Color.White else Mint
                         )
+                    }
+                }
+
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = Color(0xFF171D2C),
+                    shape = RoundedCornerShape(18.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(
+                            Triple("equalizer", "Graphic", tx("اکولایزر")),
+                            Triple("outputs", "Network", tx("شبکه")),
+                            Triple("settings", "Settings", tx("تنظیمات"))
+                        ).forEach { (destination, symbol, label) ->
+                            Surface(
+                                onClick = {
+                                    selectedMainTab = destination
+                                    if (destination == "equalizer") showEqualizer = true
+                                },
+                                modifier = Modifier.weight(1f),
+                                color = Color(0xFF242B3E),
+                                shape = RoundedCornerShape(13.dp)
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(vertical = 12.dp, horizontal = 4.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Text(
+                                        when (symbol) {
+                                            "Graphic" -> "♫"
+                                            "Network" -> "⇄"
+                                            else -> "⚙"
+                                        },
+                                        color = Mint,
+                                        fontSize = 19.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        label,
+                                        color = Color.White,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
                 }
@@ -3022,6 +3117,42 @@ private fun SadrPlayer(
                 }
 
                 if (selectedMainTab == "outputs") {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF1C2435)),
+                    shape = RoundedCornerShape(22.dp)
+                ) {
+                    Column(
+                        Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            if (uiLanguage == "fa") "مدیریت خروجی صدا" else "Audio output routing",
+                            color = Color.White,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            if (uiLanguage == "fa") "گیرنده‌های شبکه و ارسال صدای پردازش‌شده را از این بخش کنترل کن." else "Discover network receivers and route processed audio from here.",
+                            color = Color(0xFF9BA4BA),
+                            fontSize = 11.sp
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Surface(
+                                color = Color(0xFF263D3A),
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Text("DLNA", color = Mint, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
+                            }
+                            Surface(
+                                color = Color(0xFF292542),
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Text("Chromecast", color = Color(0xFFD4C8FF), fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
+                            }
+                        }
+                    }
+                }
                 OutlinedButton(
                     onClick = {
                         if (!dlnaSearching) {
@@ -3309,6 +3440,25 @@ private fun SadrPlayer(
                 }
 
                 if (selectedMainTab == "equalizer") {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF1C2435)),
+                    shape = RoundedCornerShape(22.dp)
+                ) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            if (uiLanguage == "fa") "استودیوی تنظیم صدا" else "Sound shaping studio",
+                            color = Color.White,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            if (uiLanguage == "fa") "۶۴ باند پارامتریک، پیش‌تنظیم‌ها و پردازش‌های پویا در یک فضای اختصاصی." else "64-band parametric EQ, presets and dynamics in one dedicated workspace.",
+                            color = Color(0xFF9BA4BA),
+                            fontSize = 11.sp
+                        )
+                    }
+                }
                 OutlinedButton(
                     onClick = { showEqualizer = !showEqualizer },
                     modifier = Modifier.fillMaxWidth()
@@ -3363,8 +3513,8 @@ private fun SadrPlayer(
                         colors = CardDefaults.cardColors(containerColor = Panel)
                     ) {
                         Column(
-                            Modifier.padding(14.dp).heightIn(max = 380.dp).verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            Modifier.padding(16.dp).heightIn(max = 680.dp).verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Row(
                                 Modifier.fillMaxWidth(),
@@ -4016,10 +4166,10 @@ private fun SadrPlayer(
                     }
                 }
                 NavigationBar(containerColor = Night, tonalElevation = 0.dp) {
-                    NavigationBarItem(selected = selectedMainTab == "library", onClick = { selectedMainTab = "library" }, icon = { Text("▦") }, label = { Text(tx("موزیک")) })
+                    NavigationBarItem(selected = selectedMainTab == "library", onClick = { selectedMainTab = "library" }, icon = { Text("▦") }, label = { Text(tx("کتابخانه")) })
                     NavigationBarItem(selected = selectedMainTab == "player", onClick = { selectedMainTab = "player" }, icon = { Text("♫") }, label = { Text(tx("پخش")) })
                     NavigationBarItem(selected = selectedMainTab == "equalizer", onClick = { selectedMainTab = "equalizer"; showEqualizer = true }, icon = { Icon(Icons.Default.GraphicEq, contentDescription = null) }, label = { Text("DSP") })
-                    NavigationBarItem(selected = selectedMainTab == "outputs", onClick = { selectedMainTab = "outputs" }, icon = { Text("⇄") }, label = { Text(tx("خروجی")) })
+                    NavigationBarItem(selected = selectedMainTab == "outputs", onClick = { selectedMainTab = "outputs" }, icon = { Text("⇄") }, label = { Text(tx("شبکه")) })
                     NavigationBarItem(selected = selectedMainTab == "settings", onClick = { selectedMainTab = "settings" }, icon = { Text("⚙") }, label = { Text(tx("تنظیمات")) })
                 }
             }
