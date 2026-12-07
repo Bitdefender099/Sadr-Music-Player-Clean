@@ -1492,7 +1492,7 @@ private fun SadrPlayer(
                     .align(Alignment.TopCenter)
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 18.dp, vertical = 18.dp)
-                    .padding(bottom = 154.dp),
+                    .padding(bottom = if (selectedMainTab == "player") 88.dp else 154.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
@@ -4143,25 +4143,27 @@ private fun SadrPlayer(
             Column(
                 modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Night)
             ) {
-                Surface(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-                    color = Panel,
-                    shape = RoundedCornerShape(16.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                if (selectedMainTab != "player") {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                        color = Panel,
+                        shape = RoundedCornerShape(16.dp)
                     ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(selectedName, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
-                            Text(if (isPlaying) tx("در حال پخش") else tx("آماده پخش"), color = Color(0xFF9BA4BA), fontSize = 10.sp)
-                        }
-                        FilledIconButton(
-                            onClick = { if (isPlaying) player.pause() else if (isReady) player.play() },
-                            enabled = isReady,
-                            modifier = Modifier.size(42.dp)
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, contentDescription = if (isPlaying) tx("مکث") else tx("پخش"))
+                            Column(Modifier.weight(1f)) {
+                                Text(selectedName, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
+                                Text(if (isPlaying) tx("در حال پخش") else tx("آماده پخش"), color = Color(0xFF9BA4BA), fontSize = 10.sp)
+                            }
+                            FilledIconButton(
+                                onClick = { if (isPlaying) player.pause() else if (isReady) player.play() },
+                                enabled = isReady,
+                                modifier = Modifier.size(42.dp)
+                            ) {
+                                Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, contentDescription = if (isPlaying) tx("مکث") else tx("پخش"))
+                            }
                         }
                     }
                 }
