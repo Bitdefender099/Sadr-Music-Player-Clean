@@ -19,11 +19,11 @@ for path in (root / "app/src/main/res").glob("values*/strings.xml"):
     if count:
         path.write_text(data)
 
-# Expand existing 64-bit PEQ engine capacity to 64 filters.
+# Expand the shared processor to 128 filters: 64 graphic + 64 parametric.
 peq_model = root / "app/src/main/java/chromahub/rhythm/app/infrastructure/audio/peq/PeqModel.kt"
 peq_data = peq_model.read_text()
 old_limit = "const val MAX_FILTERS = 20"
-new_limits = "const val MAX_FILTERS = 128\\n        const val MAX_PARAMETRIC_FILTERS = 64"
+new_limits = "const val MAX_FILTERS = 128\n        const val MAX_PARAMETRIC_FILTERS = 64"
 if old_limit in peq_data:
     peq_data = peq_data.replace(old_limit, new_limits, 1)
 elif "const val MAX_FILTERS = 128" not in peq_data or "const val MAX_PARAMETRIC_FILTERS = 64" not in peq_data:
@@ -33,7 +33,7 @@ peq_model.write_text(peq_data)
 # Keep engine documentation aligned with the expanded, dynamically-sized filter bank.
 peq_processor = root / "app/src/main/java/chromahub/rhythm/app/infrastructure/audio/peq/ParametricEqProcessor.kt"
 processor_data = peq_processor.read_text()
-processor_data = processor_data.replace("supporting up to 20 cascaded", "supporting up to 64 cascaded")
+processor_data = processor_data.replace("supporting up to 20 cascaded", "supporting up to 128 cascaded")
 peq_audio_processor = root / "app/src/main/java/chromahub/rhythm/app/infrastructure/audio/peq/RhythmParametricEqAudioProcessor.kt"
 audio_processor_data = peq_audio_processor.read_text().replace("Rhythm's 20-band 64-bit", "Rhythm's 64-band 64-bit")
 peq_processor.write_text(processor_data)
