@@ -45,6 +45,23 @@ if '<locale android:name="fa"/>' not in data:
     data = data.replace('<locale android:name="en"/>', '<locale android:name="en"/>\n    <locale android:name="fa"/>')
 locale.write_text(data)
 
+# Install the native 64-filter editor into the existing Rhythm equalizer screen.
+editor_source = root / "NovaParametricEditor.kt"
+editor_target = root / "app/src/main/java/chromahub/rhythm/app/features/local/presentation/screens/NovaParametricEditor.kt"
+if not editor_source.exists():
+    raise SystemExit("Nova parametric editor source is missing.")
+editor_target.write_text(editor_source.read_text())
+
+equalizer_screen = root / "app/src/main/java/chromahub/rhythm/app/features/local/presentation/screens/EqualizerScreen.kt"
+screen_data = equalizer_screen.read_text()
+editor_call = "                NovaParametricEditor(viewModel)\\n\\n"
+anchor = "                Surface(\\n                    color = MaterialTheme.colorScheme.surfaceContainer,"
+if "NovaParametricEditor(viewModel)" not in screen_data:
+    if anchor not in screen_data:
+        raise SystemExit("Equalizer screen insertion point not found.")
+    screen_data = screen_data.replace(anchor, editor_call + anchor, 1)
+equalizer_screen.write_text(screen_data)
+
 # Do not introduce any startup language chooser. Rhythm's existing settings switcher remains the only control.
 assert "const val MAX_FILTERS = 64" in peq_model.read_text()
 print("Nova identity, Persian language option, and 64-filter parametric EQ capacity applied; original Rhythm UI/audio code preserved.")
