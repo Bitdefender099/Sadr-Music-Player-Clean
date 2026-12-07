@@ -364,7 +364,7 @@ if "private var playerADlnaTap:" not in engine_data:
         raise SystemExit("Rhythm engine player processor property anchor not found.")
     engine_data = engine_data.replace(
         prop_anchor,
-        prop_anchor + "\n    private var playerADlnaTap: DlnaPcmTapAudioProcessor? = null\n    private var playerBDlnaTap: DlnaPcmTapAudioProcessor? = null",
+        prop_anchor + "\n    @Volatile private var playerADlnaTap: DlnaPcmTapAudioProcessor? = null\n    @Volatile private var playerBDlnaTap: DlnaPcmTapAudioProcessor? = null",
         1
     )
 
