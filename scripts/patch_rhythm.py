@@ -77,6 +77,33 @@ if "parametricEqEngineProcessesAll128CombinedFiltersWithoutNonFiniteSamples" not
     if test_anchor not in test_data:
         raise SystemExit("PEQ regression-test insertion point not found; refusing unsafe patch.")
     test_data = test_data.replace(test_anchor, test_case + test_anchor, 1)
+
+test_case = '''    @Test
+    fun combinedGraphicAndParametricBoostsReceiveSharedAutomaticHeadroom() {
+        val graphic = List(64) { index ->
+            PeqFilter(
+                type = PeqFilterType.PEAKING,
+                frequencyHz = 20.0 * (20_000.0 / 20.0).pow(index / 63.0),
+                gainDb = if (index in 20..24) 4.0 else 0.0,
+                q = 8.65
+            )
+        }
+        val parametric = listOf(
+            PeqFilter(PeqFilterType.PEAKING, frequencyHz = 1000.0, gainDb = 5.0, q = 1.0)
+        )
+        val combined = graphic + parametric
+        val headroom = PeqMath.autoPreampDb(combined)
+        assertTrue("Combined positive EQ boosts must request negative headroom", headroom < 0.0)
+        val peakAfterHeadroom = PeqMath.LOG_GRID.maxOf { PeqMath.filtersDb(combined, it) + headroom }
+        assertTrue("Automatic headroom must keep the sampled combined response at or below 0 dB", peakAfterHeadroom <= 0.05)
+        assertEquals("Flat EQ must not attenuate", 0.0, PeqMath.autoPreampDb(emptyList()), 0.0)
+    }
+
+'''
+if "combinedGraphicAndParametricBoostsReceiveSharedAutomaticHeadroom" not in test_data:
+    if test_anchor not in test_data:
+        raise SystemExit("PEQ regression-test insertion point not found; refusing unsafe headroom test.")
+    test_data = test_data.replace(test_anchor, test_case + test_anchor, 1)
 peq_test.write_text(test_data)
 
 lang = root / "app/src/main/java/chromahub/rhythm/app/features/local/presentation/components/settings/LanguageSwitcher.kt"
@@ -126,9 +153,13 @@ new_sync = """        val storedPeq = chromahub.rhythm.app.infrastructure.audio.
         val graphic = chromahub.rhythm.app.infrastructure.audio.peq.PeqSettings.fromJson(
             appSettings.presetsPrefs.graphicEqJson.value
         )
+        val combinedFilters = (graphic?.filters.orEmpty() + storedPeq.filters)
+            .take(chromahub.rhythm.app.infrastructure.audio.peq.PeqSettings.MAX_FILTERS)
+        // Recalculate headroom across BOTH banks. Keep any stronger user-selected attenuation.
+        val automaticHeadroom = chromahub.rhythm.app.infrastructure.audio.peq.PeqMath.autoPreampDb(combinedFilters)
         val combined = storedPeq.copy(
-            filters = (graphic?.filters.orEmpty() + storedPeq.filters)
-                .take(chromahub.rhythm.app.infrastructure.audio.peq.PeqSettings.MAX_FILTERS)
+            preampDb = minOf(storedPeq.preampDb, automaticHeadroom),
+            filters = combinedFilters
         ).sanitized()
         peq.updateSettings(combined)
         peq.setEnabled(eqEnabled && !combined.isFlat)"""
