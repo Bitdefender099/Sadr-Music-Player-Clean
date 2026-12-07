@@ -1693,6 +1693,68 @@ private fun SadrPlayer(
                         com.google.android.gms.cast.framework.CastContext.getSharedInstance(context)
                     }.getOrNull()
                 }
+                // Use the Cast SDK's route provider directly. The stock MediaRouteButton
+                // constructs an AppCompat controller using the host Activity theme, which
+                // can resolve a transparent background in Compose-hosted activities.
+                val castMediaRouter = remember(context) {
+                    androidx.mediarouter.media.MediaRouter.getInstance(context)
+                }
+                val castRouteSelector = remember(context) {
+                    androidx.mediarouter.media.MediaRouteSelector.Builder()
+                        .addControlCategory(
+                            com.google.android.gms.cast.CastMediaControlIntent.categoryForCast(
+                                context.getString(R.string.cast_receiver_app_id)
+                            )
+                        )
+                        .build()
+                }
+                var availableCastRoutes by remember {
+                    mutableStateOf(emptyList<androidx.mediarouter.media.MediaRouter.RouteInfo>())
+                }
+                val refreshCastRoutes = remember(castMediaRouter, castRouteSelector) {
+                    {
+                        availableCastRoutes = castMediaRouter.routes.filter { route ->
+                            route.isEnabled && route.matchesSelector(castRouteSelector)
+                        }
+                    }
+                }
+                DisposableEffect(castMediaRouter, castRouteSelector) {
+                    val callback = object : androidx.mediarouter.media.MediaRouter.Callback() {
+                        override fun onRouteAdded(
+                            router: androidx.mediarouter.media.MediaRouter,
+                            route: androidx.mediarouter.media.MediaRouter.RouteInfo
+                        ) = refreshCastRoutes()
+
+                        override fun onRouteRemoved(
+                            router: androidx.mediarouter.media.MediaRouter,
+                            route: androidx.mediarouter.media.MediaRouter.RouteInfo
+                        ) = refreshCastRoutes()
+
+                        override fun onRouteChanged(
+                            router: androidx.mediarouter.media.MediaRouter,
+                            route: androidx.mediarouter.media.MediaRouter.RouteInfo
+                        ) = refreshCastRoutes()
+
+                        override fun onRouteSelected(
+                            router: androidx.mediarouter.media.MediaRouter,
+                            route: androidx.mediarouter.media.MediaRouter.RouteInfo,
+                            reason: Int
+                        ) = refreshCastRoutes()
+
+                        override fun onRouteUnselected(
+                            router: androidx.mediarouter.media.MediaRouter,
+                            route: androidx.mediarouter.media.MediaRouter.RouteInfo,
+                            reason: Int
+                        ) = refreshCastRoutes()
+                    }
+                    castMediaRouter.addCallback(
+                        castRouteSelector,
+                        callback,
+                        androidx.mediarouter.media.MediaRouter.CALLBACK_FLAG_PERFORM_ACTIVE_SCAN
+                    )
+                    refreshCastRoutes()
+                    onDispose { castMediaRouter.removeCallback(callback) }
+                }
                 LaunchedEffect(castContext, castMediaServer) {
                     if (castMediaServer == null || castContext == null) {
                         castPositionMs = 0L
@@ -1779,41 +1841,55 @@ private fun SadrPlayer(
                     }
                 }
                 if (castContext != null && selectedMainTab == "outputs") {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
                             when (uiLanguage) {
-                                "fa" -> "اتصال Chromecast"
-                                "ru" -> "Подключить Chromecast"
-                                "ar" -> "الاتصال بـ Chromecast"
-                                else -> "Connect Chromecast"
+                                "fa" -> "دستگاه‌های Chromecast"
+                                "ru" -> "Устройства Chromecast"
+                                "ar" -> "أجهزة Chromecast"
+                                else -> "Chromecast devices"
                             },
-                            color = Color.White
+                            color = Color.White,
+                            fontWeight = FontWeight.SemiBold
                         )
-                        AndroidView(
-                            factory = { viewContext ->
-                                // MediaRouter calculates contrast from the theme's colorBackground.
-                                // Compose can supply a transparent host context (#00000000), which
-                                // crashes MediaRouteButton during construction on Android 13.
-                                val routerContext = android.view.ContextThemeWrapper(
-                                    viewContext,
-                                    R.style.NovaMediaRouterTheme
-                                )
-                                androidx.mediarouter.app.MediaRouteButton(routerContext).apply {
-                                    contentDescription = when (uiLanguage) {
-                                        "fa" -> "انتخاب گیرنده Chromecast"
-                                        "ru" -> "Выбрать устройство Chromecast"
-                                        "ar" -> "اختيار جهاز Chromecast"
-                                        else -> "Choose Chromecast receiver"
-                                    }
-                                    com.google.android.gms.cast.framework.CastButtonFactory
-                                        .setUpMediaRouteButton(routerContext, this)
+                        OutlinedButton(
+                            onClick = refreshCastRoutes,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                when (uiLanguage) {
+                                    "fa" -> "جست‌وجوی دوبارهٔ دستگاه‌ها"
+                                    "ru" -> "Повторить поиск устройств"
+                                    "ar" -> "إعادة البحث عن الأجهزة"
+                                    else -> "Refresh device search"
                                 }
-                            },
-                            modifier = Modifier.size(48.dp)
-                        )
+                            )
+                        }
+                        if (availableCastRoutes.isEmpty()) {
+                            Text(
+                                when (uiLanguage) {
+                                    "fa" -> "در حال جست‌وجوی گیرنده‌های سازگار در شبکهٔ Wi-Fi..."
+                                    "ru" -> "Поиск совместимых устройств в сети Wi-Fi..."
+                                    "ar" -> "جارٍ البحث عن الأجهزة المتوافقة عبر Wi-Fi..."
+                                    else -> "Searching for compatible receivers on Wi-Fi..."
+                                },
+                                color = Color(0xFF9BA4BA),
+                                fontSize = 12.sp
+                            )
+                        } else {
+                            availableCastRoutes.forEach { route ->
+                                OutlinedButton(
+                                    onClick = { route.select() },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        (if (route.isSelected) "✓ " else "") + route.name,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
                     }
                     OutlinedButton(
                         enabled = songs.getOrNull(selectedIndex) != null && !castExporting,
