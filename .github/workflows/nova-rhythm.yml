@@ -1,0 +1,42 @@
+name: Nova AI from Rhythm
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "nova/rhythm-foundation" ]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Nova customization
+        uses: actions/checkout@v4
+      - name: Checkout upstream Rhythm
+        uses: actions/checkout@v4
+        with:
+          repository: cromaguy/Rhythm
+          ref: main
+          path: upstream
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: '17'
+          cache: gradle
+          cache-dependency-path: upstream/gradle/libs.versions.toml
+      - name: Apply Nova identity and language patch
+        run: |
+          cp scripts/patch_rhythm.py upstream/patch_rhythm.py
+          cd upstream
+          python3 patch_rhythm.py
+          chmod +x gradlew
+      - name: Build original Rhythm-based Nova APK
+        working-directory: upstream
+        run: ./gradlew assembleGithubDebug --stacktrace
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: nova-ai-rhythm-debug
+          path: upstream/app/build/outputs/apk/github/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
