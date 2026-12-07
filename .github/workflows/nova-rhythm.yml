@@ -36,7 +36,7 @@ jobs:
           fi
       - name: Apply Nova identity and language patch
         run: |
-          cp scripts/patch_rhythm.py scripts/NovaParametricEditor.kt scripts/PreferenceStoreDelegates.graphic.patch upstream/
+          cp scripts/patch_rhythm.py scripts/NovaParametricEditor.kt scripts/PreferenceStoreDelegates.graphic.patch scripts/ViperDialRow.kt upstream/
           cd upstream
           python3 patch_rhythm.py
           python3 -c 'from pathlib import Path; p=Path("app/src/main/java/chromahub/rhythm/app/infrastructure/audio/peq/PeqModel.kt").read_text(); l=Path("app/src/main/java/chromahub/rhythm/app/features/local/presentation/components/settings/LanguageSwitcher.kt").read_text(); assert "const val MAX_FILTERS = 128" in p and "const val MAX_PARAMETRIC_FILTERS = 64" in p; assert "LanguageOption(\"fa\", \"Persian\", \"فارسی\", 0)" in l; print("Nova patch assertions passed")'
