@@ -551,7 +551,7 @@ if "suspend fun connectDlnaRenderer(" not in service_data:
             "این دستگاه سرویس پخش DLNA سازگار ندارد"
         }
         check(::player.isInitialized && player.isPlaying) { "برای خروجی DLNA ابتدا یک آهنگ را پخش کنید" }
-        check(!::transitionController.isInitialized || (!transitionController.isInDestructiveState() && !rhythmPlayerEngine.isTransitionRunning())) {
+        check(!rhythmPlayerEngine.isTransitionRunning() && (!::transitionController.isInitialized || !transitionController.isInDestructiveState())) {
             "برای اتصال خروجی، صبر کنید جابه‌جایی آهنگ تمام شود"
         }
         val streamFormat = when {
