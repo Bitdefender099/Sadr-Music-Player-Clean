@@ -146,12 +146,21 @@ private fun NovaOutputDialog(onDismiss: () -> Unit) {
                         Card(
                             onClick = {
                                 if (connecting != null) return@Card
+                                connecting = "chromecast"
                                 scope.launch {
-                                    if (service?.isDlnaOutputActive == true) {
-                                        service?.disconnectDlnaRenderer()
+                                    errorMessage = null
+                                    try {
+                                        if (service?.isDlnaOutputActive == true) {
+                                            service?.disconnectDlnaRenderer()
+                                            activeDlna = false
+                                        }
+                                        router.selectRoute(route)
+                                        onDismiss()
+                                    } catch (failure: Exception) {
+                                        errorMessage = failure.message ?: "Could not select audio output"
+                                    } finally {
+                                        connecting = null
                                     }
-                                    router.selectRoute(route)
-                                    onDismiss()
                                 }
                             },
                             modifier = Modifier.fillMaxWidth(),
