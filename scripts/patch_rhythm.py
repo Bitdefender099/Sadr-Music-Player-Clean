@@ -487,6 +487,7 @@ if "import com.sadr.musicplayer.DlnaActivePcmStreamSource" not in service_data:
 import com.sadr.musicplayer.DlnaActivePcmStreamSource
 import com.sadr.musicplayer.DlnaDiscovery
 import com.sadr.musicplayer.DlnaPcmHttpServer
+import com.sadr.musicplayer.DlnaPcmHttpFormat
 import com.sadr.musicplayer.DlnaRenderer""", 1)
 field_anchor = "    private var playerSwapListener: ((Player) -> Unit)? = null"
 if "private var dlnaPcmServer:" not in service_data:
@@ -513,8 +514,19 @@ if "suspend fun connectDlnaRenderer(" not in service_data:
         rhythmPlayerEngine.setDlnaStreamingEnabled(true)
         rhythmPlayerEngine.setDlnaMuted(true)
         val streamSource = DlnaActivePcmStreamSource { rhythmPlayerEngine.getActiveDlnaTap() }
+        val streamFormat = when {
+            renderer.sinkProtocols.any { it.contentFormat.substringBefore(';').equals("audio/L16", true) } ->
+                DlnaPcmHttpFormat.L16
+            renderer.sinkProtocols.any {
+                val mime = it.contentFormat.substringBefore(';')
+                mime.equals("audio/wav", true) || mime.equals("audio/x-wav", true)
+            } -> DlnaPcmHttpFormat.WAV
+            renderer.sinkProtocols.isEmpty() -> DlnaPcmHttpFormat.WAV
+            else -> error("این گیرنده فرمت PCM16/L16 یا WAV را اعلام نکرده است")
+        }
         val server = DlnaPcmHttpServer(
             tap = streamSource,
+            streamFormat = streamFormat,
             onStreamCompleted = { serviceScope.launch(Dispatchers.Main.immediate) { releaseDlnaSession() } },
             onStreamFailed = { serviceScope.launch(Dispatchers.Main.immediate) { releaseDlnaSession() } }
         )
