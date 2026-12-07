@@ -350,7 +350,7 @@ if "fun getActiveDlnaTap()" not in engine_data:
         raise SystemExit("Rhythm active processor getter anchor not found.")
     engine_data = engine_data.replace(
         getter_anchor,
-        "    fun getActiveDlnaTap(): DlnaPcmTapAudioProcessor = playerADlnaTap ?: error(\\"DLNA PCM tap is not initialized\\")\n\n" + getter_anchor,
+        '    fun getActiveDlnaTap(): DlnaPcmTapAudioProcessor = playerADlnaTap ?: error("DLNA PCM tap is not initialized")\n\n' + getter_anchor,
         1
     )
 
