@@ -510,6 +510,7 @@ if "suspend fun connectDlnaRenderer(" not in service_data:
         require(renderer.avTransportControlUrl != null && renderer.avTransportType != null) {
             "این دستگاه سرویس پخش DLNA سازگار ندارد"
         }
+        check(::player.isInitialized && player.isPlaying) { "برای خروجی DLNA ابتدا یک آهنگ را پخش کنید" }
         releaseDlnaSession()
         rhythmPlayerEngine.setDlnaStreamingEnabled(true)
         rhythmPlayerEngine.setDlnaMuted(true)
