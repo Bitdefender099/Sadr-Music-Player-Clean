@@ -1278,7 +1278,10 @@ private fun SadrPlayer(
                             savedPlaylists.any { it.name.equals(name, ignoreCase = true) } -> playlistError = tx("این نام قبلاً استفاده شده است")
                             else -> {
                                 val chosenUris = if (isPlaylistSelectionMode) {
-                                    libraryTracks.map { it.uri.toString() }.filter { it in selectedPlaylistTrackUris }
+                                    PlaylistTrackSelection.resolve(
+                                        libraryTracks.map { it.uri.toString() },
+                                        selectedPlaylistTrackUris
+                                    )
                                 } else libraryTracks.map { it.uri.toString() }
                                 persistSavedPlaylists(savedPlaylists + SavedMusicPlaylist(name, chosenUris))
                                 playlistNameInput = ""; playlistError = null; showCreatePlaylistDialog = false
