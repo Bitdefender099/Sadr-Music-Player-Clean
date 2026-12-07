@@ -221,7 +221,7 @@ if "NovaOutputButton(" not in material_data:
         raise SystemExit("Material player drag-handle anchor not found.")
     material_data = material_data.replace(
         handle_anchor,
-        handle_anchor + "\n        NovaOutputButton(modifier = Modifier.align(Alignment.CenterEnd).padding(end = 16.dp))",
+        handle_anchor + "\n        Box(modifier = Modifier.matchParentSize()) {\n            NovaOutputButton(modifier = Modifier.align(Alignment.CenterEnd).padding(end = 16.dp))\n        }",
         1
     )
 material.write_text(material_data)
