@@ -15,13 +15,26 @@ import androidx.compose.ui.unit.dp
 import chromahub.rhythm.app.features.local.presentation.viewmodel.MusicViewModel
 import chromahub.rhythm.app.infrastructure.audio.peq.PeqFilter
 import chromahub.rhythm.app.infrastructure.audio.peq.PeqSettings
+import chromahub.rhythm.app.util.GsonUtils
+import com.google.gson.reflect.TypeToken
 import kotlin.math.pow
+
+private data class NovaEqPreset(val name: String, val graphicJson: String, val parametricJson: String)
+
+private fun parseNovaEqPresets(json: String): List<NovaEqPreset> = try {
+    val type = object : TypeToken<List<NovaEqPreset>>() {}.type
+    GsonUtils.gson.fromJson<List<NovaEqPreset>>(json, type) ?: emptyList()
+} catch (_: Exception) {
+    emptyList()
+}
 
 @Composable
 internal fun NovaParametricEditor(viewModel: MusicViewModel) {
     val json by viewModel.appSettings.presetsPrefs.parametricEqJson.collectAsState()
     val peqEnabled by viewModel.appSettings.presetsPrefs.doublePrecisionPeqEnabled.collectAsState()
     val graphicJson by viewModel.appSettings.presetsPrefs.graphicEqJson.collectAsState()
+    val presetsJson by viewModel.appSettings.presetsPrefs.novaEqPresetsJson.collectAsState()
+    val presets = remember(presetsJson) { parseNovaEqPresets(presetsJson) }
     val saved = remember(json) { PeqSettings.fromJson(json) }
     val savedGraphic = remember(graphicJson) { PeqSettings.fromJson(graphicJson) }
     val filters = remember(saved) {
@@ -44,6 +57,9 @@ internal fun NovaParametricEditor(viewModel: MusicViewModel) {
     }
     var selected by rememberSaveable { mutableIntStateOf(0) }
     var mode by rememberSaveable { mutableStateOf("Parametric") }
+    var showSavePreset by rememberSaveable { mutableStateOf(false) }
+    var showLoadPreset by rememberSaveable { mutableStateOf(false) }
+    var presetName by rememberSaveable { mutableStateOf("") }
     var frequency by remember { mutableStateOf("") }
     var gain by remember { mutableStateOf("") }
     var qValue by remember { mutableStateOf("") }
@@ -88,6 +104,58 @@ internal fun NovaParametricEditor(viewModel: MusicViewModel) {
                     if (peqEnabled) "64-bit PEQ active" else "64-bit PEQ is off in Rhythm settings",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedButton(onClick = { presetName = ""; showSavePreset = true }) { Text("Save preset") }
+                TextButton(onClick = { showLoadPreset = true }, enabled = presets.isNotEmpty()) { Text("Load saved (" + presets.size + ")") }
+            }
+            if (showSavePreset) {
+                AlertDialog(
+                    onDismissRequest = { showSavePreset = false },
+                    title = { Text("Save EQ preset") },
+                    text = {
+                        OutlinedTextField(
+                            value = presetName,
+                            onValueChange = { presetName = it.take(48) },
+                            label = { Text("Preset name") },
+                            singleLine = true
+                        )
+                    },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            val name = presetName.trim()
+                            if (name.isNotEmpty()) {
+                                val item = NovaEqPreset(name, graphicJson, json)
+                                val updated = presets.filterNot { it.name.equals(name, ignoreCase = true) } + item
+                                viewModel.appSettings.presetsPrefs.setNovaEqPresetsJson(GsonUtils.gson.toJson(updated))
+                                showSavePreset = false
+                            }
+                        }, enabled = presetName.isNotBlank()) { Text("Save") }
+                    },
+                    dismissButton = { TextButton(onClick = { showSavePreset = false }) { Text("Cancel") } }
+                )
+            }
+            if (showLoadPreset) {
+                AlertDialog(
+                    onDismissRequest = { showLoadPreset = false },
+                    title = { Text("Load EQ preset") },
+                    text = {
+                        LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
+                            itemsIndexed(presets) { _, item ->
+                                TextButton(
+                                    onClick = {
+                                        viewModel.appSettings.presetsPrefs.setGraphicEqJson(item.graphicJson)
+                                        viewModel.appSettings.presetsPrefs.setParametricEqJson(item.parametricJson)
+                                        viewModel.appSettings.presetsPrefs.setDoublePrecisionPeqEnabled(true)
+                                        showLoadPreset = false
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text(item.name) }
+                            }
+                        }
+                    },
+                    confirmButton = { TextButton(onClick = { showLoadPreset = false }) { Text("Close") } }
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
