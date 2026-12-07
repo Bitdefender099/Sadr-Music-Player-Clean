@@ -249,17 +249,24 @@ if output_import not in material_data:
     if import_anchor not in material_data:
         raise SystemExit("Material player icon import anchor not found.")
     material_data = material_data.replace(import_anchor, import_anchor + "\n" + output_import, 1)
-handle_anchor = """        Surface(
-            color = MaterialTheme.colorScheme.primary,
-            shape = CircleShape,
-            modifier = Modifier.size(width = 32.dp, height = 4.dp)
-        ) {}"""
+root_overlay_anchor = "        }\n    }\n}\n\nprivate fun openMaterialArtistForSong("
 if "NovaOutputButton(" not in material_data:
-    if handle_anchor not in material_data:
-        raise SystemExit("Material player drag-handle anchor not found.")
+    if root_overlay_anchor not in material_data:
+        raise SystemExit("Material player root overlay anchor not found.")
     material_data = material_data.replace(
-        handle_anchor,
-        handle_anchor + "\n        Box(modifier = Modifier.matchParentSize()) {\n            NovaOutputButton(modifier = Modifier.align(Alignment.CenterEnd).padding(end = 16.dp))\n        }",
+        root_overlay_anchor,
+        """        }
+        MaterialTheme(colorScheme = effectiveColorScheme) {
+            NovaOutputButton(
+                modifier = Modifier.align(Alignment.TopEnd)
+                    .statusBarsPadding()
+                    .padding(top = 8.dp, end = 16.dp)
+            )
+        }
+    }
+}
+
+private fun openMaterialArtistForSong(""",
         1
     )
 material.write_text(material_data)
