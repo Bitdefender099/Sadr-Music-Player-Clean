@@ -498,6 +498,7 @@ private fun SadrPlayer(
         mutableStateOf(likesPreferences.getStringSet("liked_uris", emptySet())?.toSet() ?: emptySet())
     }
     var songs by remember { mutableStateOf<List<AudioTrack>>(emptyList()) }
+    var libraryTracks by remember { mutableStateOf<List<AudioTrack>>(emptyList()) }
     val savedPlaylistPreferences = remember(context) { context.getSharedPreferences("nova_ai_saved_playlists", Context.MODE_PRIVATE) }
     var savedPlaylists by remember { mutableStateOf(SavedPlaylistCodec.decode(savedPlaylistPreferences.getString("playlists_v1", null))) }
     var showCreatePlaylistDialog by remember { mutableStateOf(false) }
@@ -664,6 +665,7 @@ private fun SadrPlayer(
             }
             if (restoreToken != libraryRestoreGeneration) return@LaunchedEffect
             if (restoredTracks.isNotEmpty()) {
+                libraryTracks = restoredTracks
                 songs = restoredTracks
                 val restoredUris = restoredTracks.map { it.uri.toString() }
                 val currentUris = (0 until player.mediaItemCount).mapNotNull { index ->
@@ -704,6 +706,7 @@ private fun SadrPlayer(
                 )
             }
             if (activeQueue.isNotEmpty()) {
+                libraryTracks = activeQueue
                 songs = activeQueue
                 selectedIndex = player.currentMediaItemIndex.coerceIn(0, activeQueue.lastIndex)
                 selectedName = activeQueue[selectedIndex].title
@@ -1152,6 +1155,7 @@ private fun SadrPlayer(
                         errorMessage = null
                         libraryPreferences.edit().putString("tree_uri", folderUri.toString()).apply()
                         pausedByZeroVolume = false
+                        libraryTracks = foundSongs
                         songs = foundSongs
                         selectedArtist = null
                         selectedIndex = 0
@@ -1178,7 +1182,7 @@ private fun SadrPlayer(
                         resolver.openInputStream(playlistUri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
                             ?: error("Unable to read playlist")
                     }
-                    val available = songs.associateBy { it.uri.toString() }
+                    val available = libraryTracks.associateBy { it.uri.toString() }
                     val references = M3uPlaylistCodec.parse(playlistText)
                     val matched = M3uPlaylistCodec.matchToLibrary(references, available.keys)
                         .mapNotNull(available::get)
@@ -1262,7 +1266,7 @@ private fun SadrPlayer(
                             songs.isEmpty() -> playlistError = tx("ابتدا یک کتابخانهٔ موسیقی انتخاب کن")
                             savedPlaylists.any { it.name.equals(name, ignoreCase = true) } -> playlistError = tx("این نام قبلاً استفاده شده است")
                             else -> {
-                                persistSavedPlaylists(savedPlaylists + SavedMusicPlaylist(name, songs.map { it.uri.toString() }))
+                                persistSavedPlaylists(savedPlaylists + SavedMusicPlaylist(name, libraryTracks.map { it.uri.toString() }))
                                 playlistNameInput = ""; playlistError = null; showCreatePlaylistDialog = false
                             }
                         }
@@ -2432,14 +2436,14 @@ private fun SadrPlayer(
                 }
 
                 if (selectedMainTab == "library") {
-                val libraryArtistCount = songs.map { track ->
+                val libraryArtistCount = libraryTracks.map { track ->
                     artistOverrides[track.uri.toString()]
                         ?: ArtistNameResolver.resolve(track.artist, track.name, tx("هنرمند نامشخص"), uiLanguage)
                 }.distinct().size
-                val libraryAlbumCount = songs.mapNotNull { it.album?.takeIf(String::isNotBlank) }.distinct().size
-                val libraryLikedCount = songs.count { it.uri.toString() in likedSongs }
-                val libraryFolderCount = songs.map { it.folderPath }.distinct().size
-                val libraryGenreCount = songs.mapNotNull { it.genre?.takeIf(String::isNotBlank) }.distinct().size
+                val libraryAlbumCount = libraryTracks.mapNotNull { it.album?.takeIf(String::isNotBlank) }.distinct().size
+                val libraryLikedCount = libraryTracks.count { it.uri.toString() in likedSongs }
+                val libraryFolderCount = libraryTracks.map { it.folderPath }.distinct().size
+                val libraryGenreCount = libraryTracks.mapNotNull { it.genre?.takeIf(String::isNotBlank) }.distinct().size
 
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
@@ -2492,7 +2496,7 @@ private fun SadrPlayer(
                     horizontalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
                     listOf(
-                        Triple(songs.size.toString(), when (uiLanguage) { "fa" -> "آهنگ" "ru" -> "Треки" "ar" -> "مقاطع" else -> "Tracks" }, "♫"),
+                        Triple(libraryTracks.size.toString(), when (uiLanguage) { "fa" -> "آهنگ" "ru" -> "Треки" "ar" -> "مقاطع" else -> "Tracks" }, "♫"),
                         Triple(libraryArtistCount.toString(), when (uiLanguage) { "fa" -> "هنرمند" "ru" -> "Артисты" "ar" -> "فنانون" else -> "Artists" }, "♬"),
                         Triple(libraryAlbumCount.toString(), when (uiLanguage) { "fa" -> "آلبوم" "ru" -> "Альбомы" "ar" -> "ألبومات" else -> "Albums" }, "▤"),
                         Triple(libraryLikedCount.toString(), when (uiLanguage) { "fa" -> "پسندیده" "ru" -> "Избранное" "ar" -> "المفضلة" else -> "Liked" }, "♥")
@@ -2669,13 +2673,13 @@ private fun SadrPlayer(
                         modifier = Modifier.fillMaxWidth().padding(top = 5.dp)
                     )
 
-                    val artistGroups = songs.groupBy { track ->
+                    val artistGroups = libraryTracks.groupBy { track ->
                         artistOverrides[track.uri.toString()]
                             ?: ArtistNameResolver.resolve(track.artist, track.name, tx("هنرمند نامشخص"), uiLanguage)
                     }.toSortedMap()
-                    val albumGroups = songs.filter { !it.album.isNullOrBlank() }.groupBy { it.album!!.trim() }.toSortedMap()
-                    val folderGroups = songs.groupBy { it.folderPath.ifBlank { tx("پوشه اصلی") } }.toSortedMap()
-                    val genreGroups = songs.filter { !it.genre.isNullOrBlank() }.groupBy { it.genre!!.trim() }.toSortedMap()
+                    val albumGroups = libraryTracks.filter { !it.album.isNullOrBlank() }.groupBy { it.album!!.trim() }.toSortedMap()
+                    val folderGroups = libraryTracks.groupBy { it.folderPath.ifBlank { tx("پوشه اصلی") } }.toSortedMap()
+                    val genreGroups = libraryTracks.filter { !it.genre.isNullOrBlank() }.groupBy { it.genre!!.trim() }.toSortedMap()
 
                     if (selectedLibraryCollection == "playlists") {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -2751,7 +2755,7 @@ private fun SadrPlayer(
                         label = { Text(tx("جست‌وجو در کتابخانه")) }
                     )
 
-                    val visibleSongs = if (selectedLibraryCollection == "playlists") emptyList() else songs.withIndex().filter { indexedTrack ->
+                    val visibleSongs = if (selectedLibraryCollection == "playlists") emptyList() else libraryTracks.withIndex().filter { indexedTrack ->
                         val track = indexedTrack.value
                         val resolvedArtist = artistOverrides[track.uri.toString()]
                             ?: ArtistNameResolver.resolve(track.artist, track.name, tx("هنرمند نامشخص"), uiLanguage)
@@ -2774,7 +2778,7 @@ private fun SadrPlayer(
                     ) {
                         if (selectedLibraryCollection == "playlists") {
                             itemsIndexed(savedPlaylists) { playlistIndex, playlist ->
-                                val availableTracks = playlist.trackUris.mapNotNull { uri -> songs.firstOrNull { it.uri.toString() == uri } }
+                                val availableTracks = playlist.trackUris.mapNotNull { uri -> libraryTracks.firstOrNull { it.uri.toString() == uri } }
                                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Column(Modifier.weight(1f)) {
                                         Text(playlist.name, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -2805,9 +2809,11 @@ private fun SadrPlayer(
                                         else Panel
                                     )
                                     .clickable {
+                                        songs = libraryTracks
                                         selectedIndex = index
                                         selectedName = song.title?.takeIf(String::isNotBlank) ?: song.name
-                                        player.seekTo(index, 0L)
+                                        player.setMediaItems(mediaItemsFor(libraryTracks), index, 0L)
+                                        player.prepare()
                                         player.play()
                                     }
                                     .padding(12.dp),
