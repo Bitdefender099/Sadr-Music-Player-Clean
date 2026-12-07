@@ -97,6 +97,8 @@ private data class AudioTrack(
     val artist: String? = null,
     val album: String? = null,
     val title: String? = null,
+    val genre: String? = null,
+    val folderPath: String = "",
     val replayGain: ReplayGainMetadata = ReplayGainMetadata()
 )
 
@@ -496,6 +498,20 @@ private fun SadrPlayer(
         mutableStateOf(likesPreferences.getStringSet("liked_uris", emptySet())?.toSet() ?: emptySet())
     }
     var songs by remember { mutableStateOf<List<AudioTrack>>(emptyList()) }
+    var libraryTracks by remember { mutableStateOf<List<AudioTrack>>(emptyList()) }
+    val savedPlaylistPreferences = remember(context) { context.getSharedPreferences("nova_ai_saved_playlists", Context.MODE_PRIVATE) }
+    var savedPlaylists by remember { mutableStateOf(SavedPlaylistCodec.decode(savedPlaylistPreferences.getString("playlists_v1", null))) }
+    var showCreatePlaylistDialog by remember { mutableStateOf(false) }
+    var showRenamePlaylistDialog by remember { mutableStateOf(false) }
+    var renamePlaylistIndex by remember { mutableIntStateOf(-1) }
+    var playlistNameInput by remember { mutableStateOf("") }
+    var playlistError by remember { mutableStateOf<String?>(null) }
+    var isPlaylistSelectionMode by remember { mutableStateOf(false) }
+    var selectedPlaylistTrackUris by remember { mutableStateOf<Set<String>>(emptySet()) }
+    fun persistSavedPlaylists(updated: List<SavedMusicPlaylist>) {
+        savedPlaylists = updated
+        savedPlaylistPreferences.edit().putString("playlists_v1", SavedPlaylistCodec.encode(updated)).apply()
+    }
     var selectedIndex by remember { mutableIntStateOf(-1) }
     var libraryRestoreGeneration by remember { mutableIntStateOf(0) }
     var selectedName by remember { mutableStateOf(tx("هنوز آهنگی انتخاب نشده")) }
@@ -510,7 +526,13 @@ private fun SadrPlayer(
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var searchQuery by remember { mutableStateOf("") }
     var selectedArtist by remember { mutableStateOf<String?>(null) }
+    var selectedLibraryCollection by remember { mutableStateOf("tracks") }
+    var selectedAlbum by remember { mutableStateOf<String?>(null) }
+    var selectedFolder by remember { mutableStateOf<String?>(null) }
+    var selectedGenre by remember { mutableStateOf<String?>(null) }
     var showEqualizer by remember { mutableStateOf(false) }
+    var selectedMainTab by remember { mutableStateOf("player") }
+    var showQueueScreen by remember { mutableStateOf(false) }
     var showAmbientVisualizer by remember { mutableStateOf(false) }
     var showBenchmarkDialog by remember { mutableStateOf(false) }
     var benchmarkRoutes by remember { mutableStateOf(AudioDeviceBenchmark.inspect(context)) }
@@ -647,6 +669,7 @@ private fun SadrPlayer(
             }
             if (restoreToken != libraryRestoreGeneration) return@LaunchedEffect
             if (restoredTracks.isNotEmpty()) {
+                libraryTracks = restoredTracks
                 songs = restoredTracks
                 val restoredUris = restoredTracks.map { it.uri.toString() }
                 val currentUris = (0 until player.mediaItemCount).mapNotNull { index ->
@@ -687,6 +710,7 @@ private fun SadrPlayer(
                 )
             }
             if (activeQueue.isNotEmpty()) {
+                libraryTracks = activeQueue
                 songs = activeQueue
                 selectedIndex = player.currentMediaItemIndex.coerceIn(0, activeQueue.lastIndex)
                 selectedName = activeQueue[selectedIndex].title
@@ -1135,6 +1159,7 @@ private fun SadrPlayer(
                         errorMessage = null
                         libraryPreferences.edit().putString("tree_uri", folderUri.toString()).apply()
                         pausedByZeroVolume = false
+                        libraryTracks = foundSongs
                         songs = foundSongs
                         selectedArtist = null
                         selectedIndex = 0
@@ -1161,7 +1186,7 @@ private fun SadrPlayer(
                         resolver.openInputStream(playlistUri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
                             ?: error("Unable to read playlist")
                     }
-                    val available = songs.associateBy { it.uri.toString() }
+                    val available = libraryTracks.associateBy { it.uri.toString() }
                     val references = M3uPlaylistCodec.parse(playlistText)
                     val matched = M3uPlaylistCodec.matchToLibrary(references, available.keys)
                         .mapNotNull(available::get)
@@ -1227,6 +1252,77 @@ private fun SadrPlayer(
             onSurface = Color.White
         )
     ) {
+        if (showCreatePlaylistDialog) {
+            AlertDialog(
+                onDismissRequest = { showCreatePlaylistDialog = false; playlistError = null },
+                title = { Text(tx("ساخت فهرست پخش")) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            if (isPlaylistSelectionMode) {
+                                if (uiLanguage == "fa") "فقط آهنگ‌هایی که انتخاب کرده‌ای در این فهرست ذخیره می‌شوند." else "Only the tracks you selected will be saved in this playlist."
+                            } else tx("یک نام برای فهرست انتخاب کن. آهنگ‌های کتابخانهٔ فعلی ذخیره می‌شوند."),
+                            color = Color(0xFFABB3C7)
+                        )
+                        OutlinedTextField(value = playlistNameInput, onValueChange = { playlistNameInput = it; playlistError = null }, singleLine = true, label = { Text(tx("نام فهرست")) }, modifier = Modifier.fillMaxWidth())
+                        playlistError?.let { Text(it, color = Color(0xFFFF8B8B), fontSize = 12.sp) }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val name = playlistNameInput.trim()
+                        when {
+                            name.isBlank() -> playlistError = tx("نام فهرست را وارد کن")
+                            libraryTracks.isEmpty() -> playlistError = tx("ابتدا یک کتابخانهٔ موسیقی انتخاب کن")
+                            isPlaylistSelectionMode && selectedPlaylistTrackUris.isEmpty() -> playlistError = if (uiLanguage == "fa") "حداقل یک آهنگ انتخاب کن" else "Select at least one track"
+                            savedPlaylists.any { it.name.equals(name, ignoreCase = true) } -> playlistError = tx("این نام قبلاً استفاده شده است")
+                            else -> {
+                                val chosenUris = if (isPlaylistSelectionMode) {
+                                    PlaylistTrackSelection.resolve(
+                                        libraryTracks.map { it.uri.toString() },
+                                        selectedPlaylistTrackUris
+                                    )
+                                } else libraryTracks.map { it.uri.toString() }
+                                persistSavedPlaylists(savedPlaylists + SavedMusicPlaylist(name, chosenUris))
+                                playlistNameInput = ""; playlistError = null; showCreatePlaylistDialog = false
+                                isPlaylistSelectionMode = false
+                                selectedPlaylistTrackUris = emptySet()
+                                selectedLibraryCollection = "playlists"
+                            }
+                        }
+                    }) { Text(tx("ذخیره")) }
+                },
+                dismissButton = { TextButton(onClick = { showCreatePlaylistDialog = false; playlistError = null }) { Text(tx("انصراف")) } }
+            )
+        }
+        if (showRenamePlaylistDialog) {
+            AlertDialog(
+                onDismissRequest = { showRenamePlaylistDialog = false; renamePlaylistIndex = -1; playlistError = null },
+                title = { Text(tx("تغییر نام فهرست")) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(value = playlistNameInput, onValueChange = { playlistNameInput = it; playlistError = null }, singleLine = true, label = { Text(tx("نام جدید")) }, modifier = Modifier.fillMaxWidth())
+                        playlistError?.let { Text(it, color = Color(0xFFFF8B8B), fontSize = 12.sp) }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val name = playlistNameInput.trim()
+                        val index = renamePlaylistIndex
+                        when {
+                            index !in savedPlaylists.indices -> { showRenamePlaylistDialog = false; renamePlaylistIndex = -1 }
+                            name.isBlank() -> playlistError = tx("نام فهرست را وارد کن")
+                            savedPlaylists.withIndex().any { it.index != index && it.value.name.equals(name, ignoreCase = true) } -> playlistError = tx("این نام قبلاً استفاده شده است")
+                            else -> {
+                                persistSavedPlaylists(savedPlaylists.mapIndexed { itemIndex, item -> if (itemIndex == index) item.copy(name = name) else item })
+                                showRenamePlaylistDialog = false; renamePlaylistIndex = -1; playlistError = null
+                            }
+                        }
+                    }) { Text(tx("ذخیره")) }
+                },
+                dismissButton = { TextButton(onClick = { showRenamePlaylistDialog = false; renamePlaylistIndex = -1; playlistError = null }) { Text(tx("انصراف")) } }
+            )
+        }
         if (showBenchmarkDialog) {
             val benchmarkTitle = when (uiLanguage) {
                 "fa" -> "بنچمارک دستگاه صوتی"
@@ -1388,30 +1484,82 @@ private fun SadrPlayer(
                         )
                     )
                 )
-                .padding(horizontal = 20.dp, vertical = 24.dp)
+                
         ) {
             Column(
                 Modifier
-                    .fillMaxWidth()
-                    .align(Alignment.TopCenter),
+                    .fillMaxSize()
+                    .align(Alignment.TopCenter)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 18.dp, vertical = 18.dp)
+                    .padding(bottom = if (selectedMainTab == "player") 88.dp else 154.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(
+                            "NOVA AI",
+                            color = Mint,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = 2.4.sp
+                        )
+                        Text(
+                            when (selectedMainTab) {
+                                "library" -> tx("کتابخانه موسیقی")
+                                "player" -> tx("در حال پخش")
+                                "equalizer" -> tx("اکولایزر و پردازش صدا")
+                                "outputs" -> tx("خروجی صدا")
+                                else -> tx("تنظیمات")
+                            },
+                            color = Color.White,
+                            fontSize = 23.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            "Smart Music & DLNA Player",
+                            color = Color(0xFF8993AA),
+                            fontSize = 10.sp,
+                            letterSpacing = .5.sp
+                        )
+                    }
+                    Surface(
+                        shape = CircleShape,
+                        color = Violet.copy(alpha = .18f),
+                        modifier = Modifier.size(46.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text("♫", color = Mint, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
 
-                Text(
-                    "Nova AI",
-                    color = Violet,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 4.sp
-                )
 
-                Text(
-                    "Smart Music & DLNA Player",
-                    color = Color.White,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold
-                )
+                if (selectedMainTab == "settings") {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF1C2435)),
+                    shape = RoundedCornerShape(22.dp)
+                ) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text(
+                            if (uiLanguage == "fa") "تنظیمات برنامه" else "App preferences",
+                            color = Color.White,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            if (uiLanguage == "fa") "زبان، ظاهر و قابلیت‌های اختیاری Nova AI را مدیریت کن." else "Manage language, appearance and optional Nova AI features.",
+                            color = Color(0xFF9BA4BA),
+                            fontSize = 11.sp
+                        )
+                    }
+                }
 
                 OutlinedButton(
                     onClick = { showAmbientVisualizer = true },
@@ -1468,44 +1616,52 @@ private fun SadrPlayer(
                                 saveLanguageChoice("ar")
                             }
                         )
-                        DropdownMenuItem(
-                            text = {
-                                Column {
-                                    Text(tx("دریافت آنلاین تصویر جلد آلبوم") + ": " + tx(if (onlineAlbumArtEnabled) "روشن" else "خاموش"))
-                                    Text(
-                                        tx("برای جست‌وجوی جلد، نام آلبوم و هنرمند به MusicBrainz فرستاده می‌شود؛ جست‌وجوی آنلاین اختیاری است."),
-                                        color = Color(0xFF9BA4BA),
-                                        fontSize = 10.sp
-                                    )
-                                }
-                            },
-                            onClick = {
-                                onlineAlbumArtEnabled = !onlineAlbumArtEnabled
-                                onlineFeaturePreferences.edit()
-                                    .putBoolean("online_album_art", onlineAlbumArtEnabled)
-                                    .apply()
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = {
-                                Column {
-                                    Text(tx("شناسایی آنلاین هنرمند") + ": " + tx(if (onlineArtistMatchingEnabled) "روشن" else "خاموش"))
-                                    Text(
-                                        tx("عنوان آهنگ یا نام فایل فقط برای تطبیق به MusicBrainz ارسال می‌شود."),
-                                        color = Color(0xFF9BA4BA),
-                                        fontSize = 10.sp
-                                    )
-                                }
-                            },
-                            onClick = {
-                                onlineArtistMatchingEnabled = !onlineArtistMatchingEnabled
-                                onlineFeaturePreferences.edit()
-                                    .putBoolean("online_artist_matching", onlineArtistMatchingEnabled)
-                                    .apply()
-                            }
-                        )
                     }
                 }
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = Panel),
+                    shape = RoundedCornerShape(18.dp)
+                ) {
+                    Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(tx("دریافت آنلاین تصویر جلد آلبوم"), color = Color.White, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    if (uiLanguage == "fa") "نام آلبوم و هنرمند برای یافتن جلد به MusicBrainz فرستاده می‌شود." else "Album and artist names are sent to MusicBrainz to find artwork.",
+                                    color = Color(0xFF9BA4BA),
+                                    fontSize = 10.sp
+                                )
+                            }
+                            Switch(
+                                checked = onlineAlbumArtEnabled,
+                                onCheckedChange = {
+                                    onlineAlbumArtEnabled = it
+                                    onlineFeaturePreferences.edit().putBoolean("online_album_art", it).apply()
+                                }
+                            )
+                        }
+                        Divider(color = Color(0xFF343241))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(tx("تطبیق آنلاین هنرمند"), color = Color.White, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    if (uiLanguage == "fa") "فقط عنوان آهنگ یا نام فایل برای تطبیق ارسال می‌شود، نه فایل صوتی." else "Only the track title or filename is sent for matching, never the audio file.",
+                                    color = Color(0xFF9BA4BA),
+                                    fontSize = 10.sp
+                                )
+                            }
+                            Switch(
+                                checked = onlineArtistMatchingEnabled,
+                                onCheckedChange = {
+                                    onlineArtistMatchingEnabled = it
+                                    onlineFeaturePreferences.edit().putBoolean("online_artist_matching", it).apply()
+                                }
+                            )
+                        }
+                    }
+                }
+
                 OutlinedButton(onClick = {
                     benchmarkRoutes = AudioDeviceBenchmark.inspect(context)
                     showBenchmarkDialog = true
@@ -1518,12 +1674,91 @@ private fun SadrPlayer(
                     })
                 }
 
+                OutlinedButton(
+                    onClick = {
+                        showSpecialProfiles = true
+                        assistantMessage = ""
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (uiLanguage == "fa") "✦ بخش ویژه: دستیار و یادگیری سلیقه" else "✦ Special: Assistant & Taste Learning")
+                }
+
+                }
+
                 // Google Cast SDK owns receiver discovery and the route picker lifecycle.
                 // The button establishes/selects a Cast session; media handoff is a separate stage.
                 val castContext = remember(context) {
                     runCatching {
                         com.google.android.gms.cast.framework.CastContext.getSharedInstance(context)
                     }.getOrNull()
+                }
+                // Use the Cast SDK's route provider directly. The stock MediaRouteButton
+                // constructs an AppCompat controller using the host Activity theme, which
+                // can resolve a transparent background in Compose-hosted activities.
+                val castMediaRouter = remember(context) {
+                    androidx.mediarouter.media.MediaRouter.getInstance(context)
+                }
+                val castRouteSelector = remember(context) {
+                    androidx.mediarouter.media.MediaRouteSelector.Builder()
+                        .addControlCategory(
+                            com.google.android.gms.cast.CastMediaControlIntent.categoryForCast(
+                                context.getString(R.string.cast_receiver_app_id)
+                            )
+                        )
+                        .build()
+                }
+                var availableCastRoutes by remember {
+                    mutableStateOf(emptyList<androidx.mediarouter.media.MediaRouter.RouteInfo>())
+                }
+                val refreshCastRoutes = remember(castMediaRouter, castRouteSelector) {
+                    {
+                        availableCastRoutes = castMediaRouter.routes.filter { route ->
+                            route.isEnabled && route.matchesSelector(castRouteSelector)
+                        }
+                    }
+                }
+                DisposableEffect(castMediaRouter, castRouteSelector, selectedMainTab) {
+                    if (selectedMainTab != "outputs") {
+                        availableCastRoutes = emptyList()
+                        onDispose { }
+                    } else {
+                        val callback = object : androidx.mediarouter.media.MediaRouter.Callback() {
+                            override fun onRouteAdded(
+                                router: androidx.mediarouter.media.MediaRouter,
+                                route: androidx.mediarouter.media.MediaRouter.RouteInfo
+                            ) = refreshCastRoutes()
+
+                            override fun onRouteRemoved(
+                                router: androidx.mediarouter.media.MediaRouter,
+                                route: androidx.mediarouter.media.MediaRouter.RouteInfo
+                            ) = refreshCastRoutes()
+
+                            override fun onRouteChanged(
+                                router: androidx.mediarouter.media.MediaRouter,
+                                route: androidx.mediarouter.media.MediaRouter.RouteInfo
+                            ) = refreshCastRoutes()
+
+                            override fun onRouteSelected(
+                                router: androidx.mediarouter.media.MediaRouter,
+                                route: androidx.mediarouter.media.MediaRouter.RouteInfo,
+                                reason: Int
+                            ) = refreshCastRoutes()
+
+                            override fun onRouteUnselected(
+                                router: androidx.mediarouter.media.MediaRouter,
+                                route: androidx.mediarouter.media.MediaRouter.RouteInfo,
+                                reason: Int
+                            ) = refreshCastRoutes()
+                        }
+                        castMediaRouter.addCallback(
+                            castRouteSelector,
+                            callback,
+                            androidx.mediarouter.media.MediaRouter.CALLBACK_FLAG_PERFORM_ACTIVE_SCAN
+                        )
+                        refreshCastRoutes()
+                        onDispose { castMediaRouter.removeCallback(callback) }
+                    }
                 }
                 LaunchedEffect(castContext, castMediaServer) {
                     if (castMediaServer == null || castContext == null) {
@@ -1610,42 +1845,56 @@ private fun SadrPlayer(
                         }
                     }
                 }
-                if (castContext != null) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
+                if (castContext != null && selectedMainTab == "outputs") {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
                             when (uiLanguage) {
-                                "fa" -> "اتصال Chromecast"
-                                "ru" -> "Подключить Chromecast"
-                                "ar" -> "الاتصال بـ Chromecast"
-                                else -> "Connect Chromecast"
+                                "fa" -> "دستگاه‌های Chromecast"
+                                "ru" -> "Устройства Chromecast"
+                                "ar" -> "أجهزة Chromecast"
+                                else -> "Chromecast devices"
                             },
-                            color = Color.White
+                            color = Color.White,
+                            fontWeight = FontWeight.SemiBold
                         )
-                        AndroidView(
-                            factory = { viewContext ->
-                                // MediaRouter calculates contrast from the theme's colorBackground.
-                                // Compose can supply a transparent host context (#00000000), which
-                                // crashes MediaRouteButton during construction on Android 13.
-                                val routerContext = android.view.ContextThemeWrapper(
-                                    viewContext,
-                                    R.style.NovaMediaRouterTheme
-                                )
-                                androidx.mediarouter.app.MediaRouteButton(routerContext).apply {
-                                    contentDescription = when (uiLanguage) {
-                                        "fa" -> "انتخاب گیرنده Chromecast"
-                                        "ru" -> "Выбрать устройство Chromecast"
-                                        "ar" -> "اختيار جهاز Chromecast"
-                                        else -> "Choose Chromecast receiver"
-                                    }
-                                    com.google.android.gms.cast.framework.CastButtonFactory
-                                        .setUpMediaRouteButton(routerContext, this)
+                        OutlinedButton(
+                            onClick = refreshCastRoutes,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                when (uiLanguage) {
+                                    "fa" -> "جست‌وجوی دوبارهٔ دستگاه‌ها"
+                                    "ru" -> "Повторить поиск устройств"
+                                    "ar" -> "إعادة البحث عن الأجهزة"
+                                    else -> "Refresh device search"
                                 }
-                            },
-                            modifier = Modifier.size(48.dp)
-                        )
+                            )
+                        }
+                        if (availableCastRoutes.isEmpty()) {
+                            Text(
+                                when (uiLanguage) {
+                                    "fa" -> "در حال جست‌وجوی گیرنده‌های سازگار در شبکهٔ Wi-Fi..."
+                                    "ru" -> "Поиск совместимых устройств в сети Wi-Fi..."
+                                    "ar" -> "جارٍ البحث عن الأجهزة المتوافقة عبر Wi-Fi..."
+                                    else -> "Searching for compatible receivers on Wi-Fi..."
+                                },
+                                color = Color(0xFF9BA4BA),
+                                fontSize = 12.sp
+                            )
+                        } else {
+                            availableCastRoutes.forEach { route ->
+                                OutlinedButton(
+                                    onClick = { route.select() },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        (if (route.isSelected) "✓ " else "") + route.name,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
                     }
                     OutlinedButton(
                         enabled = songs.getOrNull(selectedIndex) != null && !castExporting,
@@ -1932,13 +2181,141 @@ private fun SadrPlayer(
                     }
                 }
 
-                WifiDirectDiscoveryPanel(uiLanguage)
+                if (selectedMainTab == "outputs") WifiDirectDiscoveryPanel(uiLanguage)
 
+                if (selectedMainTab == "player") {
+                if (showQueueScreen) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        TextButton(onClick = { showQueueScreen = false }) {
+                            Text("‹  " + tx("بازگشت به پخش"), color = Violet)
+                        }
+                        Text(tx("صف پخش"), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            "${player.mediaItemCount}",
+                            color = Mint,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    Text(
+                        tx("آهنگ‌های بارگذاری‌شده در پخش‌کننده"),
+                        color = Color(0xFF9BA4BA),
+                        fontSize = 12.sp,
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
+                    )
+                    if (player.mediaItemCount == 0) {
+                        Text(
+                            tx("صف پخش خالی است؛ از کتابخانه یک آهنگ انتخاب کن."),
+                            color = Color(0xFFB9C1D3),
+                            modifier = Modifier.padding(vertical = 28.dp)
+                        )
+                    } else {
+                        val queueDisplayOrder = remember(
+                            player.currentMediaItemIndex,
+                            player.mediaItemCount,
+                            player.shuffleModeEnabled,
+                            player.repeatMode,
+                            player.currentTimeline
+                        ) {
+                            buildQueueDisplayOrder(player)
+                        }
+                        LazyColumn(
+                            modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp),
+                            verticalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            itemsIndexed(queueDisplayOrder) { queueIndex, mediaIndex ->
+                                val mediaItem = player.getMediaItemAt(mediaIndex)
+                                val mediaUri = mediaItem.localConfiguration?.uri?.toString()
+                                val track = songs.firstOrNull { it.uri.toString() == mediaUri }
+                                val title = mediaItem.mediaMetadata.title?.toString()
+                                    ?.takeIf(String::isNotBlank)
+                                    ?: track?.title?.takeIf(String::isNotBlank)
+                                    ?: track?.name
+                                    ?: mediaUri?.substringAfterLast('/')?.substringBefore('?')
+                                    ?: tx("آهنگ ناشناس")
+                                val artist = mediaItem.mediaMetadata.artist?.toString()
+                                    ?.takeIf(String::isNotBlank)
+                                    ?: track?.artist.orEmpty()
+                                val isCurrent = mediaIndex == player.currentMediaItemIndex
+                                Surface(
+                                    onClick = {
+                                        player.seekTo(mediaIndex, 0L)
+                                        player.play()
+                                        selectedIndex = songs.indexOfFirst { it.uri.toString() == mediaUri }
+                                            .takeIf { it >= 0 } ?: selectedIndex
+                                        selectedName = title
+                                        showQueueScreen = false
+                                    },
+                                    color = if (isCurrent) Color(0xFF30294A) else Panel,
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 11.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            if (isCurrent) "♫" else (queueIndex + 1).toString(),
+                                            color = if (isCurrent) Mint else Color(0xFF8F91A5),
+                                            fontSize = 14.sp,
+                                            modifier = Modifier.width(30.dp)
+                                        )
+                                        Column(Modifier.weight(1f)) {
+                                            Text(
+                                                title,
+                                                color = if (isCurrent) Color.White else Color(0xFFE0DCEB),
+                                                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            if (artist.isNotBlank()) {
+                                                Text(
+                                                    artist,
+                                                    color = Color(0xFF9BA4BA),
+                                                    fontSize = 11.sp,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                        if (isCurrent) {
+                                            Text(tx("در حال پخش"), color = Mint, fontSize = 10.sp)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    FilledTonalButton(
+                        onClick = { showQueueScreen = true },
+                        enabled = player.mediaItemCount > 0
+                    ) {
+                        Text("☷  " + tx("صف پخش") + "  •  " + player.mediaItemCount)
+                    }
+                }
+                val currentTrack = songs.getOrNull(selectedIndex)
+                val currentTrackUri = currentTrack?.uri?.toString()
+                val currentArtist = currentTrack?.artist?.takeIf { it.isNotBlank() }
+                    ?: tx("هنرمند نامشخص")
+                val currentAlbum = currentTrack?.album?.takeIf { it.isNotBlank() }
+
+                // Album-art-first layout: square artwork, then a clearly grouped
+                // title/artist block. Playback and DLNA callbacks remain untouched.
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .aspectRatio(1.35f)
-                        .clip(RoundedCornerShape(28.dp))
+                        .aspectRatio(1f)
+                        .heightIn(max = 360.dp)
+                        .clip(RoundedCornerShape(26.dp))
                         .background(
                             Brush.linearGradient(
                                 listOf(
@@ -1960,52 +2337,92 @@ private fun SadrPlayer(
                     } else {
                         Box(
                             Modifier
-                                .size(145.dp)
+                                .size(156.dp)
                                 .clip(CircleShape)
-                                .background(Color.White.copy(alpha = .07f)),
+                                .background(Color.White.copy(alpha = .08f)),
                             contentAlignment = Alignment.Center
                         ) {
+                            Text("♫", color = Color.White, fontSize = 94.sp)
+                        }
+                    }
+                    Box(
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .height(76.dp)
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(Color.Transparent, Color(0xB8000000))
+                                )
+                            )
+                    )
+                    Text(
+                        "NOVA AI  •  NOW PLAYING",
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(start = 16.dp, bottom = 14.dp),
+                        color = Color.White.copy(alpha = .88f),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 1.5.sp
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text(
+                            selectedName,
+                            color = Color.White,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            currentArtist,
+                            color = Mint,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (currentAlbum != null) {
                             Text(
-                                "♫",
-                                color = Color.White,
-                                fontSize = 90.sp
+                                currentAlbum,
+                                color = Color(0xFF9BA4BA),
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
+                    HeartLikeButton(
+                        liked = currentTrackUri != null && currentTrackUri in likedSongs,
+                        enabled = currentTrackUri != null,
+                        language = uiLanguage,
+                        onToggle = {
+                            val uri = currentTrackUri
+                            if (uri != null) {
+                                val wasLiked = uri in likedSongs
+                                val updated = if (wasLiked) likedSongs - uri else likedSongs + uri
+                                likedSongs = updated
+                                likesPreferences.edit().putStringSet("liked_uris", updated).apply()
+                                if (!wasLiked) recordArtistEvent(currentTrack, ListeningEvent.LIKED)
+                            }
+                        }
+                    )
                 }
 
                 Text(
-                    selectedName,
-                    color = Color.White,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-
-                val currentTrackUri = songs.getOrNull(selectedIndex)?.uri?.toString()
-                HeartLikeButton(
-                    liked = currentTrackUri != null && currentTrackUri in likedSongs,
-                    enabled = currentTrackUri != null,
-                    language = uiLanguage,
-                    onToggle = {
-                        val uri = currentTrackUri
-                        if (uri != null) {
-                            val wasLiked = uri in likedSongs
-                            val updated = if (wasLiked) likedSongs - uri else likedSongs + uri
-                            likedSongs = updated
-                            likesPreferences.edit().putStringSet("liked_uris", updated).apply()
-                            if (!wasLiked) recordArtistEvent(songs.getOrNull(selectedIndex), ListeningEvent.LIKED)
-                        }
-                    }
-                )
-
-                Text(
                     if (songs.isEmpty()) "NOVA AI • DLNA"
-                    else tx("${songs.size} آهنگ در کتابخانه"),
-                    color = Color(0xFF9BA4BA),
-                    fontSize = 11.sp,
-                    letterSpacing = 2.sp
+                    else tx("${songs.size} آهنگ در صف فعلی"),
+                    color = Color(0xFF858EA4),
+                    fontSize = 10.sp,
+                    letterSpacing = 1.1.sp
                 )
 
                 val sliderMax = durationMs.coerceAtLeast(1L).toFloat()
@@ -2236,6 +2653,193 @@ private fun SadrPlayer(
                     }
                 }
 
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = Color(0xFF171D2C),
+                    shape = RoundedCornerShape(18.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(
+                            Triple("equalizer", "Graphic", tx("اکولایزر")),
+                            Triple("outputs", "Network", tx("شبکه")),
+                            Triple("settings", "Settings", tx("تنظیمات"))
+                        ).forEach { (destination, symbol, label) ->
+                            Surface(
+                                onClick = {
+                                    selectedMainTab = destination
+                                    if (destination == "equalizer") showEqualizer = true
+                                },
+                                modifier = Modifier.weight(1f),
+                                color = Color(0xFF242B3E),
+                                shape = RoundedCornerShape(13.dp)
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(vertical = 12.dp, horizontal = 4.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Text(
+                                        when (symbol) {
+                                            "Graphic" -> "♫"
+                                            "Network" -> "⇄"
+                                            else -> "⚙"
+                                        },
+                                        color = Mint,
+                                        fontSize = 19.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        label,
+                                        color = Color.White,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                }
+
+                }
+
+                if (selectedMainTab == "library") {
+                val libraryArtistCount = libraryTracks.map { track ->
+                    artistOverrides[track.uri.toString()]
+                        ?: ArtistNameResolver.resolve(track.artist, track.name, tx("هنرمند نامشخص"), uiLanguage)
+                }.distinct().size
+                val libraryAlbumCount = libraryTracks.mapNotNull { it.album?.takeIf(String::isNotBlank) }.distinct().size
+                val libraryLikedCount = libraryTracks.count { it.uri.toString() in likedSongs }
+                val libraryFolderCount = libraryTracks.map { it.folderPath }.distinct().size
+                val libraryGenreCount = libraryTracks.mapNotNull { it.genre?.takeIf(String::isNotBlank) }.distinct().size
+
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(24.dp),
+                    color = Color(0xFF1C2032)
+                ) {
+                    Column(
+                        Modifier.padding(horizontal = 18.dp, vertical = 17.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                when (uiLanguage) {
+                                    "fa" -> "کتابخانه شما"
+                                    "ru" -> "Ваша медиатека"
+                                    "ar" -> "مكتبتك الموسيقية"
+                                    else -> "Your music library"
+                                },
+                                color = Color.White,
+                                fontSize = 19.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                "NOVA • LIBRARY",
+                                color = Mint,
+                                fontSize = 9.sp,
+                                letterSpacing = 1.4.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Text(
+                            when (uiLanguage) {
+                                "fa" -> if (songs.isEmpty()) "برای شروع، پوشه موسیقی‌ات را انتخاب کن." else "موسیقی‌هایت مرتب و آماده پخش هستند."
+                                "ru" -> if (songs.isEmpty()) "Выберите папку с музыкой, чтобы начать." else "Ваша музыка готова к воспроизведению."
+                                "ar" -> if (songs.isEmpty()) "اختر مجلد الموسيقى للبدء." else "موسيقاك جاهزة للتشغيل."
+                                else -> if (songs.isEmpty()) "Choose your music folder to get started." else "Your music is organized and ready to play."
+                            },
+                            color = Color(0xFFABB3C7),
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    listOf(
+                        Triple(libraryTracks.size.toString(), when (uiLanguage) { "fa" -> "آهنگ" "ru" -> "Треки" "ar" -> "مقاطع" else -> "Tracks" }, "♫"),
+                        Triple(libraryArtistCount.toString(), when (uiLanguage) { "fa" -> "هنرمند" "ru" -> "Артисты" "ar" -> "فنانون" else -> "Artists" }, "♬"),
+                        Triple(libraryAlbumCount.toString(), when (uiLanguage) { "fa" -> "آلبوم" "ru" -> "Альбомы" "ar" -> "ألبومات" else -> "Albums" }, "▤"),
+                        Triple(libraryLikedCount.toString(), when (uiLanguage) { "fa" -> "پسندیده" "ru" -> "Избранное" "ar" -> "المفضلة" else -> "Liked" }, "♥")
+                    ).forEach { metric ->
+                        Surface(
+                            modifier = Modifier.weight(1f).clickable {
+                                selectedLibraryCollection = when (metric.second) {
+                                    "Tracks", "آهنگ", "Треки", "مقاطع" -> "tracks"
+                                    "Artists", "هنرمند", "Артисты", "فنانون" -> "artists"
+                                    "Albums", "آلبوم", "Альбомы", "ألبومات" -> "albums"
+                                    else -> "liked"
+                                }
+                                selectedArtist = null
+                                selectedAlbum = null
+                                selectedFolder = null
+                                selectedGenre = null
+                            },
+                            shape = RoundedCornerShape(16.dp),
+                            color = if (
+                                (selectedLibraryCollection == "tracks" && metric.third == "♫") ||
+                                (selectedLibraryCollection == "artists" && metric.third == "♬") ||
+                                (selectedLibraryCollection == "albums" && metric.third == "▤") ||
+                                (selectedLibraryCollection == "liked" && metric.third == "♥")
+                            ) Color(0xFF292542) else Color(0xFF151A29)
+                        ) {
+                            Column(
+                                Modifier.padding(vertical = 12.dp, horizontal = 5.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Text(metric.third, color = Violet, fontSize = 17.sp)
+                                Text(metric.first, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                                Text(metric.second, color = Color(0xFF9BA4BA), fontSize = 9.sp, maxLines = 1)
+                            }
+                        }
+                    }
+                }
+
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                    listOf(
+                        Triple("folders", libraryFolderCount.toString(), tx("پوشه‌ها")),
+                        Triple("genres", libraryGenreCount.toString(), tx("سبک‌های موسیقی")),
+                        Triple("queue", player.mediaItemCount.toString(), tx("صف پخش")),
+                        Triple("playlists", savedPlaylists.size.toString(), tx("فهرست‌های پخش"))
+                    ).forEach { (key, count, label) ->
+                        Surface(
+                            onClick = {
+                                if (key == "queue") {
+                                    selectedMainTab = "player"
+                                    showQueueScreen = true
+                                } else {
+                                    selectedLibraryCollection = key
+                                    selectedArtist = null
+                                    selectedAlbum = null
+                                    selectedFolder = null
+                                    selectedGenre = null
+                                }
+                            },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(15.dp),
+                            color = if (selectedLibraryCollection == key) Color(0xFF292542) else Color(0xFF151A29)
+                        ) {
+                            Column(Modifier.padding(vertical = 12.dp, horizontal = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(if (key == "folders") "▰" else if (key == "genres") "♫" else "☷", color = Violet, fontSize = 17.sp)
+                                Text(count, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                                Text(label, color = Color(0xFF9BA4BA), fontSize = 10.sp, maxLines = 1)
+                            }
+                        }
+                    }
+                }
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.Center,
@@ -2327,36 +2931,105 @@ private fun SadrPlayer(
 
                 if (songs.isNotEmpty()) {
                     Text(
-                        tx("فهرست موسیقی"),
+                        when (selectedLibraryCollection) {
+                            "artists" -> if (uiLanguage == "fa") "هنرمندان" else "Artists"
+                            "albums" -> if (uiLanguage == "fa") "آلبوم‌ها" else "Albums"
+                            "liked" -> if (uiLanguage == "fa") "آهنگ‌های پسندیده" else "Liked tracks"
+                            "folders" -> tx("پوشه‌ها")
+                            "genres" -> tx("سبک‌های موسیقی")
+                            else -> if (uiLanguage == "fa") "همه آهنگ‌ها" else "All tracks"
+                        },
                         color = Mint,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 5.dp)
+                        modifier = Modifier.fillMaxWidth().padding(top = 5.dp)
                     )
 
-                    val artistGroups = songs.groupBy { track ->
+                    val artistGroups = libraryTracks.groupBy { track ->
                         artistOverrides[track.uri.toString()]
                             ?: ArtistNameResolver.resolve(track.artist, track.name, tx("هنرمند نامشخص"), uiLanguage)
                     }.toSortedMap()
+                    val albumGroups = libraryTracks.filter { !it.album.isNullOrBlank() }.groupBy { it.album!!.trim() }.toSortedMap()
+                    val folderGroups = libraryTracks.groupBy { it.folderPath.ifBlank { tx("پوشه اصلی") } }.toSortedMap()
+                    val genreGroups = libraryTracks.filter { !it.genre.isNullOrBlank() }.groupBy { it.genre!!.trim() }.toSortedMap()
 
-                    Text(tx("هنرمندان"), color = Mint, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    Row(
-                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(7.dp)
-                    ) {
-                        FilterChip(
-                            selected = selectedArtist == null,
-                            onClick = { selectedArtist = null },
-                            label = { Text(tx("همه")) }
-                        )
-                        artistGroups.forEach { (artist, tracks) ->
-                            FilterChip(
-                                selected = selectedArtist == artist,
-                                onClick = { selectedArtist = if (selectedArtist == artist) null else artist },
-                                label = { Text(artist + " (" + tracks.size + ")") }
+                    if (selectedLibraryCollection == "playlists") {
+                        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(onClick = { playlistNameInput = ""; playlistError = null; showCreatePlaylistDialog = true }, modifier = Modifier.weight(1f)) { Text(tx("ساخت فهرست جدید")) }
+                                OutlinedButton(
+                                    onClick = {
+                                        isPlaylistSelectionMode = true
+                                        selectedPlaylistTrackUris = emptySet()
+                                        selectedLibraryCollection = "tracks"
+                                        selectedArtist = null; selectedAlbum = null; selectedFolder = null; selectedGenre = null
+                                        searchQuery = ""
+                                    },
+                                    enabled = libraryTracks.isNotEmpty(),
+                                    modifier = Modifier.weight(1f)
+                                ) { Text(if (uiLanguage == "fa") "انتخاب آهنگ‌ها" else "Choose tracks") }
+                            }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(onClick = { exportPlaylistPicker.launch("Nova-AI.m3u") }, enabled = songs.isNotEmpty(), modifier = Modifier.weight(1f)) { Text(tx("خروجی M3U")) }
+                                OutlinedButton(onClick = { importPlaylistPicker.launch(arrayOf("audio/x-mpegurl", "audio/mpegurl", "application/octet-stream", "text/plain")) }, modifier = Modifier.weight(1f)) { Text(tx("واردکردن M3U")) }
+                            }
+                        }
+                    }
+
+                    if (selectedLibraryCollection == "folders") {
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                            FilterChip(selected = selectedFolder == null, onClick = { selectedFolder = null }, label = { Text(tx("همه پوشه‌ها")) })
+                            folderGroups.forEach { (folder, tracks) ->
+                                FilterChip(selected = selectedFolder == folder, onClick = { selectedFolder = if (selectedFolder == folder) null else folder }, label = { Text("$folder (" + tracks.size + ")") })
+                            }
+                        }
+                    }
+                    if (selectedLibraryCollection == "genres") {
+                        if (genreGroups.isEmpty()) {
+                            Text(
+                                tx("برای نمایش سبک‌ها، فایل‌ها باید برچسب Genre داشته باشند."),
+                                color = Color(0xFF9BA4BA),
+                                fontSize = 12.sp,
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
                             )
+                        } else {
+                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                FilterChip(selected = selectedGenre == null, onClick = { selectedGenre = null }, label = { Text(tx("همه سبک‌ها")) })
+                                genreGroups.forEach { (genre, tracks) ->
+                                    FilterChip(selected = selectedGenre == genre, onClick = { selectedGenre = if (selectedGenre == genre) null else genre }, label = { Text("$genre (" + tracks.size + ")") })
+                                }
+                            }
+                        }
+                    }
+
+                    if (selectedLibraryCollection == "artists") {
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            FilterChip(selected = selectedArtist == null, onClick = { selectedArtist = null }, label = { Text(tx("همه")) })
+                            artistGroups.forEach { (artist, tracks) ->
+                                FilterChip(
+                                    selected = selectedArtist == artist,
+                                    onClick = { selectedArtist = if (selectedArtist == artist) null else artist },
+                                    label = { Text(artist + " (" + tracks.size + ")") }
+                                )
+                            }
+                        }
+                    }
+                    if (selectedLibraryCollection == "albums") {
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            FilterChip(selected = selectedAlbum == null, onClick = { selectedAlbum = null }, label = { Text(if (uiLanguage == "fa") "همه آلبوم‌ها" else "All albums") })
+                            albumGroups.forEach { (album, tracks) ->
+                                FilterChip(
+                                    selected = selectedAlbum == album,
+                                    onClick = { selectedAlbum = if (selectedAlbum == album) null else album },
+                                    label = { Text(album + " (" + tracks.size + ")") }
+                                )
+                            }
                         }
                     }
 
@@ -2369,23 +3042,76 @@ private fun SadrPlayer(
                         label = { Text(tx("جست‌وجو در کتابخانه")) }
                     )
 
-                    val visibleSongs = songs.withIndex().filter { indexedTrack ->
+                    val visibleSongs = if (selectedLibraryCollection == "playlists") emptyList() else libraryTracks.withIndex().filter { indexedTrack ->
                         val track = indexedTrack.value
                         val resolvedArtist = artistOverrides[track.uri.toString()]
                             ?: ArtistNameResolver.resolve(track.artist, track.name, tx("هنرمند نامشخص"), uiLanguage)
                         (selectedArtist == null || resolvedArtist == selectedArtist) &&
+                            (selectedAlbum == null || track.album?.trim() == selectedAlbum) &&
+                            (selectedFolder == null || track.folderPath.ifBlank { tx("پوشه اصلی") } == selectedFolder) &&
+                            (selectedGenre == null || track.genre?.trim() == selectedGenre) &&
+                            (selectedLibraryCollection != "liked" || track.uri.toString() in likedSongs) &&
                             (track.name.contains(searchQuery, ignoreCase = true) ||
                              resolvedArtist.contains(searchQuery, ignoreCase = true) ||
                              track.album.orEmpty().contains(searchQuery, ignoreCase = true))
+                    }
+
+                    if (isPlaylistSelectionMode && selectedLibraryCollection != "playlists") {
+                        Column(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0xFF20263A)).padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            Text(
+                                if (uiLanguage == "fa") "${selectedPlaylistTrackUris.size} آهنگ انتخاب شده" else "${selectedPlaylistTrackUris.size} tracks selected",
+                                color = Mint, fontWeight = FontWeight.SemiBold, fontSize = 12.sp
+                            )
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                OutlinedButton(
+                                    onClick = { selectedPlaylistTrackUris = selectedPlaylistTrackUris + visibleSongs.map { it.value.uri.toString() } },
+                                    modifier = Modifier.weight(1f)
+                                ) { Text(if (uiLanguage == "fa") "انتخاب همهٔ نتایج" else "Select visible") }
+                                OutlinedButton(
+                                    onClick = { selectedPlaylistTrackUris = emptySet() },
+                                    modifier = Modifier.weight(1f)
+                                ) { Text(if (uiLanguage == "fa") "پاک‌کردن انتخاب" else "Clear") }
+                                Button(
+                                    onClick = { playlistNameInput = ""; playlistError = null; showCreatePlaylistDialog = true },
+                                    enabled = selectedPlaylistTrackUris.isNotEmpty(),
+                                    modifier = Modifier.weight(1f)
+                                ) { Text(if (uiLanguage == "fa") "ساخت فهرست" else "Create") }
+                            }
+                        }
                     }
 
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f, fill = false)
-                            .heightIn(max = 190.dp),
+                            .heightIn(max = 420.dp),
                         verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
+                        if (selectedLibraryCollection == "playlists") {
+                            itemsIndexed(savedPlaylists) { playlistIndex, playlist ->
+                                val availableTracks = playlist.trackUris.mapNotNull { uri -> libraryTracks.firstOrNull { it.uri.toString() == uri } }
+                                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(playlist.name, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text("${availableTracks.size} / ${playlist.trackUris.size}  •  ${tx("آهنگ")}", color = Color(0xFF9BA4BA), fontSize = 11.sp)
+                                    }
+                                    TextButton(enabled = availableTracks.isNotEmpty(), onClick = {
+                                        songs = availableTracks
+                                        selectedIndex = 0
+                                        selectedName = availableTracks.first().title?.takeIf(String::isNotBlank) ?: availableTracks.first().name
+                                        player.setMediaItems(mediaItemsFor(availableTracks)); player.prepare(); player.play()
+                                    }) { Text(tx("پخش")) }
+                                    TextButton(onClick = { renamePlaylistIndex = playlistIndex; playlistNameInput = playlist.name; playlistError = null; showRenamePlaylistDialog = true }) { Text(tx("تغییر نام")) }
+                                    TextButton(onClick = { persistSavedPlaylists(savedPlaylists.filterIndexed { index, _ -> index != playlistIndex }) }) { Text(tx("حذف"), color = Color(0xFFFF8B8B)) }
+                                }
+                            }
+                            if (savedPlaylists.isEmpty()) item {
+                                Text(tx("هنوز فهرست پخشی نساخته‌ای. از «ساخت فهرست جدید» شروع کن."), color = Color(0xFF9BA4BA), fontSize = 12.sp, modifier = Modifier.fillMaxWidth().padding(16.dp))
+                            }
+                        } else {
                         itemsIndexed(visibleSongs) { _, indexedSong ->
                             val index = indexedSong.index
                             val song = indexedSong.value
@@ -2399,19 +3125,37 @@ private fun SadrPlayer(
                                         else Panel
                                     )
                                     .clickable {
-                                        selectedIndex = index
-                                        selectedName = song.title?.takeIf(String::isNotBlank) ?: song.name
-                                        player.seekTo(index, 0L)
-                                        player.play()
+                                        if (isPlaylistSelectionMode) {
+                                            val uri = song.uri.toString()
+                                            selectedPlaylistTrackUris = if (uri in selectedPlaylistTrackUris) selectedPlaylistTrackUris - uri else selectedPlaylistTrackUris + uri
+                                        } else {
+                                            songs = libraryTracks
+                                            selectedIndex = index
+                                            selectedName = song.title?.takeIf(String::isNotBlank) ?: song.name
+                                            player.setMediaItems(mediaItemsFor(libraryTracks), index, 0L)
+                                            player.prepare()
+                                            player.play()
+                                        }
                                     }
                                     .padding(12.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
-                                    if (index == selectedIndex) "♫" else "♪",
-                                    color = Mint,
-                                    fontSize = 19.sp
-                                )
+                                if (isPlaylistSelectionMode) {
+                                    Checkbox(
+                                        checked = song.uri.toString() in selectedPlaylistTrackUris,
+                                        onCheckedChange = { checked ->
+                                            val uri = song.uri.toString()
+                                            selectedPlaylistTrackUris = if (checked) selectedPlaylistTrackUris + uri else selectedPlaylistTrackUris - uri
+                                        },
+                                        colors = CheckboxDefaults.colors(checkedColor = Mint)
+                                    )
+                                } else {
+                                    Text(
+                                        if (index == selectedIndex) "♫" else "♪",
+                                        color = Mint,
+                                        fontSize = 19.sp
+                                    )
+                                }
 
                                 Spacer(Modifier.width(12.dp))
 
@@ -2447,9 +3191,49 @@ private fun SadrPlayer(
                                 }
                             }
                         }
+                        }
                     }
                 }
 
+                }
+
+                if (selectedMainTab == "outputs") {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF1C2435)),
+                    shape = RoundedCornerShape(22.dp)
+                ) {
+                    Column(
+                        Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            if (uiLanguage == "fa") "مدیریت خروجی صدا" else "Audio output routing",
+                            color = Color.White,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            if (uiLanguage == "fa") "گیرنده‌های شبکه و ارسال صدای پردازش‌شده را از این بخش کنترل کن." else "Discover network receivers and route processed audio from here.",
+                            color = Color(0xFF9BA4BA),
+                            fontSize = 11.sp
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Surface(
+                                color = Color(0xFF263D3A),
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Text("DLNA", color = Mint, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
+                            }
+                            Surface(
+                                color = Color(0xFF292542),
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Text("Chromecast", color = Color(0xFFD4C8FF), fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
+                            }
+                        }
+                    }
+                }
                 OutlinedButton(
                     onClick = {
                         if (!dlnaSearching) {
@@ -2734,6 +3518,28 @@ private fun SadrPlayer(
                     }
                 }
 
+                }
+
+                if (selectedMainTab == "equalizer") {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF1C2435)),
+                    shape = RoundedCornerShape(22.dp)
+                ) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            if (uiLanguage == "fa") "استودیوی تنظیم صدا" else "Sound shaping studio",
+                            color = Color.White,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            if (uiLanguage == "fa") "۶۴ باند پارامتریک، پیش‌تنظیم‌ها و پردازش‌های پویا در یک فضای اختصاصی." else "64-band parametric EQ, presets and dynamics in one dedicated workspace.",
+                            color = Color(0xFF9BA4BA),
+                            fontSize = 11.sp
+                        )
+                    }
+                }
                 OutlinedButton(
                     onClick = { showEqualizer = !showEqualizer },
                     modifier = Modifier.fillMaxWidth()
@@ -2780,15 +3586,7 @@ private fun SadrPlayer(
                     )
                 }
 
-                OutlinedButton(
-                    onClick = {
-                        showSpecialProfiles = true
-                        assistantMessage = ""
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(if (uiLanguage == "fa") "✦ بخش ویژه: دستیار و یادگیری سلیقه" else "✦ Special: Assistant & Taste Learning")
-                }
+
 
                 if (showEqualizer) {
                     Card(
@@ -2796,8 +3594,8 @@ private fun SadrPlayer(
                         colors = CardDefaults.cardColors(containerColor = Panel)
                     ) {
                         Column(
-                            Modifier.padding(14.dp).heightIn(max = 380.dp).verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            Modifier.padding(16.dp).heightIn(max = 680.dp).verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Row(
                                 Modifier.fillMaxWidth(),
@@ -3102,6 +3900,8 @@ private fun SadrPlayer(
                             )
                         }
                     }
+                }
+
                 }
 
                 if (showSaveCustomPresetDialog) {
@@ -3414,11 +4214,47 @@ private fun SadrPlayer(
                         }
                     )
                 }
-                Text(
+                if (selectedMainTab == "settings") Text(
                     tx("پخش فایل محلی • خروجی اندروید و بلوتوث"),
                     color = Color(0xFF8993AA),
                     fontSize = 10.sp
                 )
+            }
+
+            Column(
+                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Night)
+            ) {
+                if (selectedMainTab != "player") {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                        color = Panel,
+                        shape = RoundedCornerShape(16.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(selectedName, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
+                                Text(if (isPlaying) tx("در حال پخش") else tx("آماده پخش"), color = Color(0xFF9BA4BA), fontSize = 10.sp)
+                            }
+                            FilledIconButton(
+                                onClick = { if (isPlaying) player.pause() else if (isReady) player.play() },
+                                enabled = isReady,
+                                modifier = Modifier.size(42.dp)
+                            ) {
+                                Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, contentDescription = if (isPlaying) tx("مکث") else tx("پخش"))
+                            }
+                        }
+                    }
+                }
+                NavigationBar(containerColor = Night, tonalElevation = 0.dp) {
+                    NavigationBarItem(selected = selectedMainTab == "library", onClick = { selectedMainTab = "library" }, icon = { Text("▦") }, label = { Text(tx("کتابخانه")) })
+                    NavigationBarItem(selected = selectedMainTab == "player", onClick = { selectedMainTab = "player" }, icon = { Text("♫") }, label = { Text(tx("پخش")) })
+                    NavigationBarItem(selected = selectedMainTab == "equalizer", onClick = { selectedMainTab = "equalizer"; showEqualizer = true }, icon = { Icon(Icons.Default.GraphicEq, contentDescription = null) }, label = { Text("DSP") })
+                    NavigationBarItem(selected = selectedMainTab == "outputs", onClick = { selectedMainTab = "outputs" }, icon = { Text("⇄") }, label = { Text(tx("شبکه")) })
+                    NavigationBarItem(selected = selectedMainTab == "settings", onClick = { selectedMainTab = "settings" }, icon = { Text("⚙") }, label = { Text(tx("تنظیمات")) })
+                }
             }
         }
     }
@@ -3616,10 +4452,10 @@ private fun scanAudioFolder(
     treeUri: Uri
 ): List<AudioTrack> {
     val result = mutableListOf<AudioTrack>()
-    val pendingDirectories = java.util.ArrayDeque<String>()
+    val pendingDirectories = java.util.ArrayDeque<Pair<String, String>>()
     val visitedDirectories = mutableSetOf<String>()
     val seenAudioDocuments = mutableSetOf<String>()
-    pendingDirectories.addLast(DocumentsContract.getTreeDocumentId(treeUri))
+    pendingDirectories.addLast(DocumentsContract.getTreeDocumentId(treeUri) to "")
 
     val columns = arrayOf(
         DocumentsContract.Document.COLUMN_DOCUMENT_ID,
@@ -3630,7 +4466,7 @@ private fun scanAudioFolder(
     // Query one directory at a time. Never open a child-directory cursor while its
     // parent cursor is still active; some SAF providers cannot handle nested queries.
     while (pendingDirectories.isNotEmpty()) {
-        val documentId = pendingDirectories.removeFirst()
+        val (documentId, relativeFolder) = pendingDirectories.removeFirst()
         if (!visitedDirectories.add(documentId)) continue
 
         try {
@@ -3650,7 +4486,10 @@ private fun scanAudioFolder(
                     val name = cursor.getString(nameColumn).orEmpty()
 
                     if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
-                        if (id !in visitedDirectories) pendingDirectories.addLast(id)
+                        if (id !in visitedDirectories) {
+                            val childPath = if (relativeFolder.isBlank()) name else "$relativeFolder/$name"
+                            pendingDirectories.addLast(id to childPath)
+                        }
                         continue
                     }
                     if (name.isBlank() || !seenAudioDocuments.add(id)) continue
@@ -3665,6 +4504,8 @@ private fun scanAudioFolder(
                             artist = tags.artist,
                             album = tags.album,
                             title = tags.title,
+                            genre = tags.genre,
+                            folderPath = relativeFolder.ifBlank { txFolderName(treeUri) },
                             replayGain = tags.replayGain
                         )
                     )
@@ -3685,10 +4526,14 @@ private fun scanAudioFolder(
 
 
 
+private fun txFolderName(treeUri: Uri): String =
+    DocumentsContract.getTreeDocumentId(treeUri).substringAfter(':').substringAfterLast('/').ifBlank { "Music" }
+
 private data class AudioTags(
     val title: String?,
     val artist: String?,
     val album: String?,
+    val genre: String? = null,
     val replayGain: ReplayGainMetadata = ReplayGainMetadata()
 )
 
@@ -3701,12 +4546,13 @@ private fun readAudioTags(context: Context, uri: Uri, displayName: String): Audi
                 title = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE),
                 artist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)
                     ?: retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST),
-                album = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM)
+                album = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM),
+                genre = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_GENRE)
             )
         } finally {
             retriever.release()
         }
-    }.getOrElse { AudioTags(null, null, null) }
+    }.getOrElse { AudioTags(null, null, null, null) }
     val replayGain = runCatching {
         context.contentResolver.openInputStream(uri)?.use { stream ->
             ReplayGainTagReader.read(stream, displayName)
@@ -3742,6 +4588,39 @@ private fun queryDisplayName(
     } finally {
         cursor?.close()
     }
+}
+
+private fun buildQueueDisplayOrder(player: Player): List<Int> {
+    val count = player.mediaItemCount
+    if (count <= 0) return emptyList()
+
+    val current = player.currentMediaItemIndex
+    if (current !in 0 until count) return (0 until count).toList()
+
+    // In normal and shuffle playback, follow Media3's actual timeline order,
+    // starting with the currently playing item. This avoids presenting the
+    // library's natural order as if it were the active shuffled queue.
+    if (player.repeatMode != Player.REPEAT_MODE_ONE && !player.currentTimeline.isEmpty) {
+        val timeline = player.currentTimeline
+        val ordered = mutableListOf<Int>()
+        val visited = mutableSetOf<Int>()
+        var index = current
+        while (index in 0 until count && visited.add(index)) {
+            ordered.add(index)
+            index = timeline.getNextWindowIndex(
+                index,
+                player.repeatMode,
+                player.shuffleModeEnabled
+            )
+        }
+        if (ordered.size == count) return ordered
+        // A defensive fallback for unusual or partially populated timelines.
+        return ordered + (0 until count).filterNot { it in visited }
+    }
+
+    // Repeat-one has no distinct next item; retain a useful full-queue view,
+    // placing the current track first without implying a different play order.
+    return listOf(current) + (0 until count).filter { it != current }
 }
 
 private fun formatTime(milliseconds: Long): String {
@@ -3894,5 +4773,38 @@ private fun WifiDirectDiscoveryPanel(uiLanguage: String) {
             color = Color(0xFF8F9AAF),
             fontSize = 10.sp
         )
+    }
+}
+
+
+private data class SavedMusicPlaylist(val name: String, val trackUris: List<String>)
+
+private object SavedPlaylistCodec {
+    fun encode(playlists: List<SavedMusicPlaylist>): String {
+        val root = org.json.JSONArray()
+        playlists.forEach { playlist ->
+            val tracks = org.json.JSONArray()
+            playlist.trackUris.forEach(tracks::put)
+            root.put(org.json.JSONObject().put("name", playlist.name).put("tracks", tracks))
+        }
+        return root.toString()
+    }
+
+    fun decode(encoded: String?): List<SavedMusicPlaylist> {
+        if (encoded.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val root = org.json.JSONArray(encoded)
+            buildList {
+                for (index in 0 until root.length()) {
+                    val item = root.optJSONObject(index) ?: continue
+                    val name = item.optString("name").trim()
+                    val tracksJson = item.optJSONArray("tracks") ?: continue
+                    val tracks = buildList {
+                        for (trackIndex in 0 until tracksJson.length()) tracksJson.optString(trackIndex).takeIf { it.isNotBlank() }?.let(::add)
+                    }
+                    if (name.isNotBlank() && tracks.isNotEmpty()) add(SavedMusicPlaylist(name, tracks.distinct()))
+                }
+            }
+        }.getOrDefault(emptyList())
     }
 }
