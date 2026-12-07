@@ -261,7 +261,7 @@ if engine_import not in engine_data:
     import_anchor = "import androidx.media3.common.audio.SonicAudioProcessor"
     if import_anchor not in engine_data:
         raise SystemExit("Rhythm engine Sonic processor import anchor not found.")
-    engine_data = engine_data.replace(import_anchor, import_anchor + "\\n" + engine_import, 1)
+    engine_data = engine_data.replace(import_anchor, import_anchor + "\n" + engine_import, 1)
 
 prop_anchor = "    private var playerBHapticsTap: MusicHapticsTapProcessor? = null"
 if "private var playerADlnaTap:" not in engine_data:
@@ -269,7 +269,7 @@ if "private var playerADlnaTap:" not in engine_data:
         raise SystemExit("Rhythm engine player processor property anchor not found.")
     engine_data = engine_data.replace(
         prop_anchor,
-        prop_anchor + "\\n    private var playerADlnaTap: DlnaPcmTapAudioProcessor? = null\\n    private var playerBDlnaTap: DlnaPcmTapAudioProcessor? = null",
+        prop_anchor + "\n    private var playerADlnaTap: DlnaPcmTapAudioProcessor? = null\n    private var playerBDlnaTap: DlnaPcmTapAudioProcessor? = null",
         1
     )
 
@@ -277,17 +277,17 @@ a_anchor = "        val aHapticsTap = hapticsController?.let { MusicHapticsTapPr
 if "val aDlnaTap = DlnaPcmTapAudioProcessor()" not in engine_data:
     if a_anchor not in engine_data:
         raise SystemExit("Player A processor construction anchor not found.")
-    engine_data = engine_data.replace(a_anchor, a_anchor + "\\n        val aDlnaTap = DlnaPcmTapAudioProcessor()", 1)
+    engine_data = engine_data.replace(a_anchor, a_anchor + "\n        val aDlnaTap = DlnaPcmTapAudioProcessor()", 1)
     b_anchor = "        val bHapticsTap = hapticsController?.let { MusicHapticsTapProcessor(it) }"
     if b_anchor not in engine_data:
         raise SystemExit("Player B processor construction anchor not found.")
-    engine_data = engine_data.replace(b_anchor, b_anchor + "\\n        val bDlnaTap = DlnaPcmTapAudioProcessor()", 1)
+    engine_data = engine_data.replace(b_anchor, b_anchor + "\n        val bDlnaTap = DlnaPcmTapAudioProcessor()", 1)
 
 assign_a = "        playerAHapticsTap = aHapticsTap"
 assign_b = "        playerBHapticsTap = bHapticsTap"
 if "playerADlnaTap = aDlnaTap" not in engine_data:
-    engine_data = engine_data.replace(assign_a, assign_a + "\\n        playerADlnaTap = aDlnaTap", 1)
-    engine_data = engine_data.replace(assign_b, assign_b + "\\n        playerBDlnaTap = bDlnaTap", 1)
+    engine_data = engine_data.replace(assign_a, assign_a + "\n        playerADlnaTap = aDlnaTap", 1)
+    engine_data = engine_data.replace(assign_b, assign_b + "\n        playerBDlnaTap = bDlnaTap", 1)
 
 old_player_a = "hapticsTapProcessor = aHapticsTap)"
 old_player_b = "hapticsTapProcessor = bHapticsTap)"
@@ -297,13 +297,13 @@ if "dlnaTap = aDlnaTap" not in engine_data:
     engine_data = engine_data.replace(old_player_a, "hapticsTapProcessor = aHapticsTap, dlnaTap = aDlnaTap)", 1)
     engine_data = engine_data.replace(old_player_b, "hapticsTapProcessor = bHapticsTap, dlnaTap = bDlnaTap)", 1)
 
-sig_anchor = "        hapticsTapProcessor: MusicHapticsTapProcessor? = null\\n    ): ExoPlayer {"
+sig_anchor = "        hapticsTapProcessor: MusicHapticsTapProcessor? = null\n    ): ExoPlayer {"
 if "dlnaTap: DlnaPcmTapAudioProcessor? = null" not in engine_data:
     if sig_anchor not in engine_data:
         raise SystemExit("Rhythm buildPlayer signature anchor not found.")
     engine_data = engine_data.replace(
         sig_anchor,
-        "        hapticsTapProcessor: MusicHapticsTapProcessor? = null,\\n        dlnaTap: DlnaPcmTapAudioProcessor? = null\\n    ): ExoPlayer {",
+        "        hapticsTapProcessor: MusicHapticsTapProcessor? = null,\n        dlnaTap: DlnaPcmTapAudioProcessor? = null\n    ): ExoPlayer {",
         1
     )
 
@@ -314,18 +314,18 @@ if old_chain in engine_data:
 elif new_chain not in engine_data:
     raise SystemExit("Rhythm audio processor chain anchor not found.")
 
-swap_anchor = "        val outgoingHapticsTap = playerAHapticsTap\\n        val incomingHapticsTap = playerBHapticsTap"
+swap_anchor = "        val outgoingHapticsTap = playerAHapticsTap\n        val incomingHapticsTap = playerBHapticsTap"
 if "val outgoingDlnaTap = playerADlnaTap" not in engine_data:
     if swap_anchor not in engine_data:
         raise SystemExit("Rhythm crossfade processor swap anchor not found.")
     engine_data = engine_data.replace(
         swap_anchor,
-        swap_anchor + "\\n        val outgoingDlnaTap = playerADlnaTap\\n        val incomingDlnaTap = playerBDlnaTap",
+        swap_anchor + "\n        val outgoingDlnaTap = playerADlnaTap\n        val incomingDlnaTap = playerBDlnaTap",
         1
     )
     engine_data = engine_data.replace(
         "        playerBHapticsTap = outgoingHapticsTap",
-        "        playerBHapticsTap = outgoingHapticsTap\\n        playerADlnaTap = incomingDlnaTap\\n        playerBDlnaTap = outgoingDlnaTap",
+        "        playerBHapticsTap = outgoingHapticsTap\n        playerADlnaTap = incomingDlnaTap\n        playerBDlnaTap = outgoingDlnaTap",
         1
     )
 
@@ -335,12 +335,12 @@ if "val otherDlnaTap =" not in engine_data:
         raise SystemExit("Rhythm fallback player processor anchor not found.")
     engine_data = engine_data.replace(
         fallback_anchor,
-        fallback_anchor + "\\n            val otherDlnaTap = if (incomingReplayGain === playerAReplayGain) playerBDlnaTap else playerADlnaTap",
+        fallback_anchor + "\n            val otherDlnaTap = if (incomingReplayGain === playerAReplayGain) playerBDlnaTap else playerADlnaTap",
         1
     )
     engine_data = engine_data.replace(
         "                hapticsTapProcessor = otherHapticsTap",
-        "                hapticsTapProcessor = otherHapticsTap,\\n                dlnaTap = otherDlnaTap",
+        "                hapticsTapProcessor = otherHapticsTap,\n                dlnaTap = otherDlnaTap",
         1
     )
 
@@ -350,17 +350,17 @@ if "fun getActiveDlnaTap()" not in engine_data:
         raise SystemExit("Rhythm active processor getter anchor not found.")
     engine_data = engine_data.replace(
         getter_anchor,
-        "    fun getActiveDlnaTap(): DlnaPcmTapAudioProcessor = playerADlnaTap ?: error(\\\"DLNA PCM tap is not initialized\\\")\\n\\n" + getter_anchor,
+        "    fun getActiveDlnaTap(): DlnaPcmTapAudioProcessor = playerADlnaTap ?: error(\\"DLNA PCM tap is not initialized\\")\n\n" + getter_anchor,
         1
     )
 
-release_anchor = "    fun release() {\\n        setPauseAtEndOfMediaItems(false)"
+release_anchor = "    fun release() {\n        setPauseAtEndOfMediaItems(false)"
 if "playerADlnaTap?.close()" not in engine_data:
     if release_anchor not in engine_data:
         raise SystemExit("Rhythm engine release anchor not found.")
     engine_data = engine_data.replace(
         release_anchor,
-        "    fun release() {\\n        playerADlnaTap?.close()\\n        playerBDlnaTap?.close()\\n        playerADlnaTap = null\\n        playerBDlnaTap = null\\n        setPauseAtEndOfMediaItems(false)",
+        "    fun release() {\n        playerADlnaTap?.close()\n        playerBDlnaTap?.close()\n        playerADlnaTap = null\n        playerBDlnaTap = null\n        setPauseAtEndOfMediaItems(false)",
         1
     )
 engine.write_text(engine_data)
