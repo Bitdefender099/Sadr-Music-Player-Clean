@@ -2458,13 +2458,16 @@ private fun SadrPlayer(
 
                 if (songs.isNotEmpty()) {
                     Text(
-                        tx("فهرست موسیقی"),
+                        when (selectedLibraryCollection) {
+                            "artists" -> if (uiLanguage == "fa") "هنرمندان" else "Artists"
+                            "albums" -> if (uiLanguage == "fa") "آلبوم‌ها" else "Albums"
+                            "liked" -> if (uiLanguage == "fa") "آهنگ‌های پسندیده" else "Liked tracks"
+                            else -> if (uiLanguage == "fa") "همه آهنگ‌ها" else "All tracks"
+                        },
                         color = Mint,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 5.dp)
+                        modifier = Modifier.fillMaxWidth().padding(top = 5.dp)
                     )
 
                     val artistGroups = songs.groupBy { track ->
