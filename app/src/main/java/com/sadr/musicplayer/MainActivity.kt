@@ -510,6 +510,8 @@ private fun SadrPlayer(
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var searchQuery by remember { mutableStateOf("") }
     var selectedArtist by remember { mutableStateOf<String?>(null) }
+    var selectedLibraryCollection by remember { mutableStateOf("tracks") }
+    var selectedAlbum by remember { mutableStateOf<String?>(null) }
     var showEqualizer by remember { mutableStateOf(false) }
     var selectedMainTab by remember { mutableStateOf("library") }
     var showAmbientVisualizer by remember { mutableStateOf(false) }
@@ -2334,9 +2336,23 @@ private fun SadrPlayer(
                         Triple(libraryLikedCount.toString(), when (uiLanguage) { "fa" -> "پسندیده" "ru" -> "Избранное" "ar" -> "المفضلة" else -> "Liked" }, "♥")
                     ).forEach { metric ->
                         Surface(
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(1f).clickable {
+                                selectedLibraryCollection = when (metric.second) {
+                                    "Tracks", "آهنگ", "Треки", "مقاطع" -> "tracks"
+                                    "Artists", "هنرمند", "Артисты", "فنانون" -> "artists"
+                                    "Albums", "آلبوم", "Альбомы", "ألبومات" -> "albums"
+                                    else -> "liked"
+                                }
+                                selectedArtist = null
+                                selectedAlbum = null
+                            },
                             shape = RoundedCornerShape(16.dp),
-                            color = Color(0xFF151A29)
+                            color = if (
+                                (selectedLibraryCollection == "tracks" && metric.third == "♫") ||
+                                (selectedLibraryCollection == "artists" && metric.third == "♬") ||
+                                (selectedLibraryCollection == "albums" && metric.third == "▤") ||
+                                (selectedLibraryCollection == "liked" && metric.third == "♥")
+                            ) Color(0xFF292542) else Color(0xFF151A29)
                         ) {
                             Column(
                                 Modifier.padding(vertical = 12.dp, horizontal = 5.dp),
@@ -2455,23 +2471,36 @@ private fun SadrPlayer(
                         artistOverrides[track.uri.toString()]
                             ?: ArtistNameResolver.resolve(track.artist, track.name, tx("هنرمند نامشخص"), uiLanguage)
                     }.toSortedMap()
+                    val albumGroups = songs.filter { !it.album.isNullOrBlank() }.groupBy { it.album!!.trim() }.toSortedMap()
 
-                    Text(tx("هنرمندان"), color = Mint, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    Row(
-                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(7.dp)
-                    ) {
-                        FilterChip(
-                            selected = selectedArtist == null,
-                            onClick = { selectedArtist = null },
-                            label = { Text(tx("همه")) }
-                        )
-                        artistGroups.forEach { (artist, tracks) ->
-                            FilterChip(
-                                selected = selectedArtist == artist,
-                                onClick = { selectedArtist = if (selectedArtist == artist) null else artist },
-                                label = { Text(artist + " (" + tracks.size + ")") }
-                            )
+                    if (selectedLibraryCollection == "artists") {
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            FilterChip(selected = selectedArtist == null, onClick = { selectedArtist = null }, label = { Text(tx("همه")) })
+                            artistGroups.forEach { (artist, tracks) ->
+                                FilterChip(
+                                    selected = selectedArtist == artist,
+                                    onClick = { selectedArtist = if (selectedArtist == artist) null else artist },
+                                    label = { Text(artist + " (" + tracks.size + ")") }
+                                )
+                            }
+                        }
+                    }
+                    if (selectedLibraryCollection == "albums") {
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            FilterChip(selected = selectedAlbum == null, onClick = { selectedAlbum = null }, label = { Text(if (uiLanguage == "fa") "همه آلبوم‌ها" else "All albums") })
+                            albumGroups.forEach { (album, tracks) ->
+                                FilterChip(
+                                    selected = selectedAlbum == album,
+                                    onClick = { selectedAlbum = if (selectedAlbum == album) null else album },
+                                    label = { Text(album + " (" + tracks.size + ")") }
+                                )
+                            }
                         }
                     }
 
@@ -2489,6 +2518,8 @@ private fun SadrPlayer(
                         val resolvedArtist = artistOverrides[track.uri.toString()]
                             ?: ArtistNameResolver.resolve(track.artist, track.name, tx("هنرمند نامشخص"), uiLanguage)
                         (selectedArtist == null || resolvedArtist == selectedArtist) &&
+                            (selectedAlbum == null || track.album?.trim() == selectedAlbum) &&
+                            (selectedLibraryCollection != "liked" || track.uri.toString() in likedSongs) &&
                             (track.name.contains(searchQuery, ignoreCase = true) ||
                              resolvedArtist.contains(searchQuery, ignoreCase = true) ||
                              track.album.orEmpty().contains(searchQuery, ignoreCase = true))
