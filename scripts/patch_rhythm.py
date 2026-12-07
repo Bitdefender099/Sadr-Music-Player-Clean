@@ -213,7 +213,7 @@ if viper_import not in viper_data:
     import_anchor = "import chromahub.rhythm.app.shared.presentation.components.viper.ViperSliderRow"
     if import_anchor not in viper_data:
         raise SystemExit("Viper slider import anchor not found.")
-    viper_data = viper_data.replace(import_anchor, import_anchor + "\\n" + viper_import, 1)
+    viper_data = viper_data.replace(import_anchor, import_anchor + "\n" + viper_import, 1)
 
 fet_start = viper_data.find("            val fet = viperConfig.fetCompressor")
 fet_end = viper_data.find("    val masterGate = viperConfig.masterGate", fet_start)
@@ -221,7 +221,7 @@ if fet_start < 0 or fet_end < 0:
     raise SystemExit("FET compressor settings block not found.")
 fet_block = viper_data[fet_start:fet_end]
 if "ViperDialRow(" not in fet_block:
-    fet_block, fet_count = re.subn(r"ViperSliderRow(?=\\(\\s*label = stringResource\\(R\\.string\\.viper_label_(?:threshold|ratio|attack_time|release_time|makeup_gain))", "ViperDialRow", fet_block)
+    fet_block, fet_count = re.subn(r"ViperSliderRow(?=\(\s*label = stringResource\(R\.string\.viper_label_(?:threshold|ratio|attack_time|release_time|makeup_gain))", "ViperDialRow", fet_block)
     if fet_count != 5:
         raise SystemExit(f"Expected 5 FET rotary controls, found {fet_count}; refusing partial conversion.")
     viper_data = viper_data[:fet_start] + fet_block + viper_data[fet_end:]
@@ -232,8 +232,8 @@ if limiter_start < 0 or limiter_end < 0:
     raise SystemExit("Master limiter settings block not found.")
 limiter_block = viper_data[limiter_start:limiter_end]
 for label in ("output_volume", "limiter_threshold"):
-    old = "ViperSliderRow(\\n                        label = stringResource(R.string.viper_label_" + label
-    new = "ViperDialRow(\\n                        label = stringResource(R.string.viper_label_" + label
+    old = "ViperSliderRow(\n                        label = stringResource(R.string.viper_label_" + label
+    new = "ViperDialRow(\n                        label = stringResource(R.string.viper_label_" + label
     if old in limiter_block:
         limiter_block = limiter_block.replace(old, new, 1)
     elif new not in limiter_block:
