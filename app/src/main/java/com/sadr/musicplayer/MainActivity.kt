@@ -2773,8 +2773,7 @@ private fun SadrPlayer(
                         verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         if (selectedLibraryCollection == "playlists") {
-                            items(savedPlaylists.size) { playlistIndex ->
-                                val playlist = savedPlaylists[playlistIndex]
+                            itemsIndexed(savedPlaylists) { playlistIndex, playlist ->
                                 val availableTracks = playlist.trackUris.mapNotNull { uri -> songs.firstOrNull { it.uri.toString() == uri } }
                                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Column(Modifier.weight(1f)) {
