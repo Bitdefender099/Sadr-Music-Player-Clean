@@ -35,7 +35,10 @@ peq_processor = root / "app/src/main/java/chromahub/rhythm/app/infrastructure/au
 processor_data = peq_processor.read_text()
 processor_data = processor_data.replace("supporting up to 20 cascaded", "supporting up to 128 cascaded")
 peq_audio_processor = root / "app/src/main/java/chromahub/rhythm/app/infrastructure/audio/peq/RhythmParametricEqAudioProcessor.kt"
-audio_processor_data = peq_audio_processor.read_text().replace("Rhythm's 20-band 64-bit", "Rhythm's 64-band 64-bit")
+audio_processor_data = peq_audio_processor.read_text().replace(
+    "Rhythm's 20-band 64-bit",
+    "Rhythm's 128-filter Double-precision (64 graphic + 64 parametric) audio processor"
+)
 peq_processor.write_text(processor_data)
 peq_audio_processor.write_text(audio_processor_data)
 
