@@ -24,6 +24,16 @@ jobs:
           java-version: '17'
           cache: gradle
           cache-dependency-path: upstream/gradle/libs.versions.toml
+      - name: Prepare optional upstream build properties
+        working-directory: upstream
+        env:
+          PRIVATE_PROPERTIES: ${{ secrets.PRIVATE_PROPERTIES }}
+        run: |
+          if [ -n "$PRIVATE_PROPERTIES" ]; then
+            printf '%s' "$PRIVATE_PROPERTIES" | base64 -di > ./private.properties
+          else
+            touch ./private.properties
+          fi
       - name: Apply Nova identity and language patch
         run: |
           cp scripts/patch_rhythm.py upstream/patch_rhythm.py
