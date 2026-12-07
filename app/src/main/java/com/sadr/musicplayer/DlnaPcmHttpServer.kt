@@ -279,19 +279,6 @@ class DlnaPcmHttpServer(
 }
 
 
-/** Convert interleaved PCM16 little-endian samples to DLNA L16 network byte order. */
-internal fun pcm16LittleEndianToBigEndian(pcm: ByteArray): ByteArray {
-    require(pcm.size % 2 == 0) { "PCM16 payload must contain complete samples" }
-    return ByteArray(pcm.size).also { network ->
-        var index = 0
-        while (index < pcm.size) {
-            network[index] = pcm[index + 1]
-            network[index + 1] = pcm[index]
-            index += 2
-        }
-    }
-}
-
 /** Build the 44-byte PCM16 WAV header used by the live DLNA HTTP response. */
 internal fun buildDlnaWavHeader(sampleRate: Int, channels: Int, pcmBytes: Long): ByteArray {
     require(sampleRate > 0) { "WAV sample rate must be positive" }
