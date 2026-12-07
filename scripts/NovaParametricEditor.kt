@@ -38,7 +38,7 @@ internal fun NovaParametricEditor(viewModel: MusicViewModel) {
             savedGraphic?.filters?.getOrNull(i) ?: PeqFilter(
                 frequencyHz = 20.0 * (20_000.0 / 20.0).pow(i / 63.0),
                 gainDb = 0.0,
-                q = 1.0
+                q = 8.65
             )
         }
     }
