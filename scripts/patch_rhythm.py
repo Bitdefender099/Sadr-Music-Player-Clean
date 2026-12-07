@@ -218,11 +218,11 @@ if viper_import not in viper_data:
 # Every numeric control in Rhythm's existing ViPER DSP screen uses the
 # compact rotary control with direct numeric entry. Boolean and segmented
 # controls, section order, cards and navigation remain untouched.
-viper_data, dial_count = re.subn(r"\\bViperSliderRow(?=\\()", "ViperDialRow", viper_data)
+viper_data, dial_count = re.subn(r"\bViperSliderRow(?=\()", "ViperDialRow", viper_data)
 if dial_count == 0 and "ViperDialRow(" not in viper_data:
     raise SystemExit("No numeric ViPER controls were converted.")
 viper_data = viper_data.replace(
-    "import chromahub.rhythm.app.shared.presentation.components.viper.ViperSliderRow\\n", ""
+    "import chromahub.rhythm.app.shared.presentation.components.viper.ViperSliderRow\n", ""
 )
 if "ViperSliderRow(" in viper_data:
     raise SystemExit("A numeric ViPER slider was left unconverted.")
