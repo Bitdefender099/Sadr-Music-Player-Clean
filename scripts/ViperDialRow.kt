@@ -65,7 +65,7 @@ fun ViperDialRow(
                     },
                     enabled = enabled,
                     valueRange = valueRange,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.size(88.dp)
                 )
             }
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
