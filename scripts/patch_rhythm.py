@@ -43,7 +43,7 @@ peq_audio_processor.write_text(audio_processor_data)
 peq_test = root / "app/src/test/java/chromahub/rhythm/app/audio/PeqFitterTest.kt"
 test_data = peq_test.read_text()
 if "import kotlin.math.pow" not in test_data:
-    test_data = test_data.replace("import kotlin.math.sin", "import kotlin.math.sin\\nimport kotlin.math.pow")
+    test_data = test_data.replace("import kotlin.math.sin", "import kotlin.math.sin\nimport kotlin.math.pow")
 test_anchor = "    @Test\n    fun deviceAutoEqMapRoundTripPersistsBindings() {"
 test_case = '''    @Test
     fun parametricEqEngineProcessesAll64FiltersWithoutNonFiniteSamples() {
