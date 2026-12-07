@@ -30,6 +30,53 @@ elif new_limit not in peq_data:
     raise SystemExit("Expected PEQ filter limit not found; refusing an unsafe patch.")
 peq_model.write_text(peq_data)
 
+# Keep engine documentation aligned with the expanded, dynamically-sized filter bank.
+peq_processor = root / "app/src/main/java/chromahub/rhythm/app/infrastructure/audio/peq/ParametricEqProcessor.kt"
+processor_data = peq_processor.read_text()
+processor_data = processor_data.replace("supporting up to 20 cascaded", "supporting up to 64 cascaded")
+peq_audio_processor = root / "app/src/main/java/chromahub/rhythm/app/infrastructure/audio/peq/RhythmParametricEqAudioProcessor.kt"
+audio_processor_data = peq_audio_processor.read_text().replace("Rhythm's 20-band 64-bit", "Rhythm's 64-band 64-bit")
+peq_processor.write_text(processor_data)
+peq_audio_processor.write_text(audio_processor_data)
+
+# Regression test: prove the actual double-precision engine processes all 64 filters.
+peq_test = root / "app/src/test/java/chromahub/rhythm/app/audio/PeqFitterTest.kt"
+test_data = peq_test.read_text()
+test_anchor = "    @Test\n    fun deviceAutoEqMapRoundTripPersistsBindings() {"
+test_case = '''    @Test
+    fun parametricEqEngineProcessesAll64FiltersWithoutNonFiniteSamples() {
+        val filters = List(64) { index ->
+            PeqFilter(
+                type = PeqFilterType.PEAKING,
+                frequencyHz = 20.0 * (20_000.0 / 20.0).pow(index / 63.0),
+                gainDb = if (index % 2 == 0) -0.15 else 0.15,
+                q = 1.0
+            )
+        }
+        val settings = PeqSettings(filters = filters).sanitized()
+        assertEquals("All 64 filters must survive sanitization", 64, settings.filters.size)
+
+        val processor = ParametricEqProcessor().apply {
+            configure(48_000, 2)
+            updateSettings(settings)
+            setEnabled(true)
+        }
+        val samples = DoubleArray(4096) { index ->
+            0.25 * sin(2.0 * PI * 1000.0 * (index / 2) / 48_000.0)
+        }
+        processor.process(samples, samples.size)
+
+        assertTrue("64-filter processing must produce finite PCM", samples.all { it.isFinite() })
+        assertTrue("64-filter processing must alter the signal", samples.indices.any { abs(samples[it]) > 1e-8 && abs(samples[it] - 0.25 * sin(2.0 * PI * 1000.0 * (it / 2) / 48_000.0)) > 1e-7 })
+    }
+
+'''
+if "parametricEqEngineProcessesAll64FiltersWithoutNonFiniteSamples" not in test_data:
+    if test_anchor not in test_data:
+        raise SystemExit("PEQ regression-test insertion point not found; refusing unsafe patch.")
+    test_data = test_data.replace(test_anchor, test_case + test_anchor, 1)
+peq_test.write_text(test_data)
+
 lang = root / "app/src/main/java/chromahub/rhythm/app/features/local/presentation/components/settings/LanguageSwitcher.kt"
 data = lang.read_text()
 anchor = 'LanguageOption("en", "English", "English", 100),'
