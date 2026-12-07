@@ -131,6 +131,14 @@ jobs:
       - name: Assemble debug package
         run: gradle :app:assembleDebug --stacktrace
 
+      - name: Upload installable debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: nova-ai-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
+
   verification-summary:
     name: Verification summary
     if: always()
