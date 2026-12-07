@@ -235,7 +235,7 @@ if "NovaOutputButton(" not in topbar:
         raise SystemExit("Expressive top bar closing anchor not found.")
     topbar = topbar.rsplit(topbar_anchor, 1)[0] + """            }
             Spacer(Modifier.weight(1f))
-            NovaOutputButton(modifier = Modifier.padding(end = 12.dp))
+            NovaOutputButton(modifier = Modifier.padding(end = 64.dp))
         }
     }
 }""" + topbar.rsplit(topbar_anchor, 1)[1]
