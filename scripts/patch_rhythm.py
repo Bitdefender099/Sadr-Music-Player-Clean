@@ -366,6 +366,17 @@ if "playerADlnaTap?.close()" not in engine_data:
     )
 engine.write_text(engine_data)
 
+# DLNA discovery needs Wi-Fi state access in addition to the existing multicast permission.
+manifest = root / "app/src/main/AndroidManifest.xml"
+manifest_data = manifest.read_text()
+wifi_permission = '    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />'
+if wifi_permission not in manifest_data:
+    network_anchor = '    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />'
+    if network_anchor not in manifest_data:
+        raise SystemExit("Manifest network permission anchor not found.")
+    manifest_data = manifest_data.replace(network_anchor, network_anchor + "\n" + wifi_permission, 1)
+manifest.write_text(manifest_data)
+
 # Do not introduce any startup language chooser. Rhythm's existing settings switcher remains the only control.
 assert "const val MAX_FILTERS = 128" in peq_model.read_text() and "const val MAX_PARAMETRIC_FILTERS = 64" in peq_model.read_text()
 print("Nova identity, Persian language option, independent 64-band graphic + 64-filter parametric EQ applied; original Rhythm UI preserved.")
