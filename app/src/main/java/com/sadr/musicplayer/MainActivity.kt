@@ -502,6 +502,8 @@ private fun SadrPlayer(
     val savedPlaylistPreferences = remember(context) { context.getSharedPreferences("nova_ai_saved_playlists", Context.MODE_PRIVATE) }
     var savedPlaylists by remember { mutableStateOf(SavedPlaylistCodec.decode(savedPlaylistPreferences.getString("playlists_v1", null))) }
     var showCreatePlaylistDialog by remember { mutableStateOf(false) }
+    var showRenamePlaylistDialog by remember { mutableStateOf(false) }
+    var renamePlaylistIndex by remember { mutableIntStateOf(-1) }
     var playlistNameInput by remember { mutableStateOf("") }
     var playlistError by remember { mutableStateOf<String?>(null) }
     fun persistSavedPlaylists(updated: List<SavedMusicPlaylist>) {
@@ -1264,7 +1266,7 @@ private fun SadrPlayer(
                         val name = playlistNameInput.trim()
                         when {
                             name.isBlank() -> playlistError = tx("نام فهرست را وارد کن")
-                            songs.isEmpty() -> playlistError = tx("ابتدا یک کتابخانهٔ موسیقی انتخاب کن")
+                            libraryTracks.isEmpty() -> playlistError = tx("ابتدا یک کتابخانهٔ موسیقی انتخاب کن")
                             savedPlaylists.any { it.name.equals(name, ignoreCase = true) } -> playlistError = tx("این نام قبلاً استفاده شده است")
                             else -> {
                                 persistSavedPlaylists(savedPlaylists + SavedMusicPlaylist(name, libraryTracks.map { it.uri.toString() }))
@@ -1274,6 +1276,34 @@ private fun SadrPlayer(
                     }) { Text(tx("ذخیره")) }
                 },
                 dismissButton = { TextButton(onClick = { showCreatePlaylistDialog = false; playlistError = null }) { Text(tx("انصراف")) } }
+            )
+        }
+        if (showRenamePlaylistDialog) {
+            AlertDialog(
+                onDismissRequest = { showRenamePlaylistDialog = false; renamePlaylistIndex = -1; playlistError = null },
+                title = { Text(tx("تغییر نام فهرست")) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(value = playlistNameInput, onValueChange = { playlistNameInput = it; playlistError = null }, singleLine = true, label = { Text(tx("نام جدید")) }, modifier = Modifier.fillMaxWidth())
+                        playlistError?.let { Text(it, color = Color(0xFFFF8B8B), fontSize = 12.sp) }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val name = playlistNameInput.trim()
+                        val index = renamePlaylistIndex
+                        when {
+                            index !in savedPlaylists.indices -> { showRenamePlaylistDialog = false; renamePlaylistIndex = -1 }
+                            name.isBlank() -> playlistError = tx("نام فهرست را وارد کن")
+                            savedPlaylists.withIndex().any { it.index != index && it.value.name.equals(name, ignoreCase = true) } -> playlistError = tx("این نام قبلاً استفاده شده است")
+                            else -> {
+                                persistSavedPlaylists(savedPlaylists.mapIndexed { itemIndex, item -> if (itemIndex == index) item.copy(name = name) else item })
+                                showRenamePlaylistDialog = false; renamePlaylistIndex = -1; playlistError = null
+                            }
+                        }
+                    }) { Text(tx("ذخیره")) }
+                },
+                dismissButton = { TextButton(onClick = { showRenamePlaylistDialog = false; renamePlaylistIndex = -1; playlistError = null }) { Text(tx("انصراف")) } }
             )
         }
         if (showBenchmarkDialog) {
@@ -2791,6 +2821,7 @@ private fun SadrPlayer(
                                         selectedName = availableTracks.first().title?.takeIf(String::isNotBlank) ?: availableTracks.first().name
                                         player.setMediaItems(mediaItemsFor(availableTracks)); player.prepare(); player.play()
                                     }) { Text(tx("پخش")) }
+                                    TextButton(onClick = { renamePlaylistIndex = playlistIndex; playlistNameInput = playlist.name; playlistError = null; showRenamePlaylistDialog = true }) { Text(tx("تغییر نام")) }
                                     TextButton(onClick = { persistSavedPlaylists(savedPlaylists.filterIndexed { index, _ -> index != playlistIndex }) }) { Text(tx("حذف"), color = Color(0xFFFF8B8B)) }
                                 }
                             }
