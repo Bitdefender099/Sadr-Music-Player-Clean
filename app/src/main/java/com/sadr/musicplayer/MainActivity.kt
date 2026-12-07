@@ -2497,9 +2497,9 @@ private fun SadrPlayer(
 
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                     listOf(
-                        Triple("folders", libraryFolderCount.toString(), if (uiLanguage == "fa") "پوشه‌ها" else "Folders"),
-                        Triple("genres", libraryGenreCount.toString(), if (uiLanguage == "fa") "سبک‌ها" else "Genres"),
-                        Triple("queue", player.mediaItemCount.toString(), if (uiLanguage == "fa") "صف پخش" else "Queue")
+                        Triple("folders", libraryFolderCount.toString(), tx("پوشه‌ها")),
+                        Triple("genres", libraryGenreCount.toString(), tx("سبک‌های موسیقی")),
+                        Triple("queue", player.mediaItemCount.toString(), tx("صف پخش"))
                     ).forEach { (key, count, label) ->
                         Surface(
                             onClick = {
@@ -2622,8 +2622,8 @@ private fun SadrPlayer(
                             "artists" -> if (uiLanguage == "fa") "هنرمندان" else "Artists"
                             "albums" -> if (uiLanguage == "fa") "آلبوم‌ها" else "Albums"
                             "liked" -> if (uiLanguage == "fa") "آهنگ‌های پسندیده" else "Liked tracks"
-                            "folders" -> if (uiLanguage == "fa") "پوشه‌ها" else "Folders"
-                            "genres" -> if (uiLanguage == "fa") "سبک‌های موسیقی" else "Genres"
+                            "folders" -> tx("پوشه‌ها")
+                            "genres" -> tx("سبک‌های موسیقی")
                             else -> if (uiLanguage == "fa") "همه آهنگ‌ها" else "All tracks"
                         },
                         color = Mint,
@@ -2649,10 +2649,19 @@ private fun SadrPlayer(
                         }
                     }
                     if (selectedLibraryCollection == "genres") {
-                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                            FilterChip(selected = selectedGenre == null, onClick = { selectedGenre = null }, label = { Text(tx("همه سبک‌ها")) })
-                            genreGroups.forEach { (genre, tracks) ->
-                                FilterChip(selected = selectedGenre == genre, onClick = { selectedGenre = if (selectedGenre == genre) null else genre }, label = { Text("$genre (" + tracks.size + ")") })
+                        if (genreGroups.isEmpty()) {
+                            Text(
+                                tx("برای نمایش سبک‌ها، فایل‌ها باید برچسب Genre داشته باشند."),
+                                color = Color(0xFF9BA4BA),
+                                fontSize = 12.sp,
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
+                            )
+                        } else {
+                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                FilterChip(selected = selectedGenre == null, onClick = { selectedGenre = null }, label = { Text(tx("همه سبک‌ها")) })
+                                genreGroups.forEach { (genre, tracks) ->
+                                    FilterChip(selected = selectedGenre == genre, onClick = { selectedGenre = if (selectedGenre == genre) null else genre }, label = { Text("$genre (" + tracks.size + ")") })
+                                }
                             }
                         }
                     }
