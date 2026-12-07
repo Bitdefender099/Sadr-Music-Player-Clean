@@ -514,6 +514,7 @@ private fun SadrPlayer(
     var selectedAlbum by remember { mutableStateOf<String?>(null) }
     var showEqualizer by remember { mutableStateOf(false) }
     var selectedMainTab by remember { mutableStateOf("library") }
+    var showQueueScreen by remember { mutableStateOf(false) }
     var showAmbientVisualizer by remember { mutableStateOf(false) }
     var showBenchmarkDialog by remember { mutableStateOf(false) }
     var benchmarkRoutes by remember { mutableStateOf(AudioDeviceBenchmark.inspect(context)) }
@@ -1967,6 +1968,115 @@ private fun SadrPlayer(
                 if (selectedMainTab == "outputs") WifiDirectDiscoveryPanel(uiLanguage)
 
                 if (selectedMainTab == "player") {
+                if (showQueueScreen) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        TextButton(onClick = { showQueueScreen = false }) {
+                            Text("‹  " + tx("بازگشت به پخش"), color = Violet)
+                        }
+                        Text(tx("صف پخش"), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            "${player.mediaItemCount}",
+                            color = Mint,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    Text(
+                        tx("آهنگ‌های بارگذاری‌شده در پخش‌کننده"),
+                        color = Color(0xFF9BA4BA),
+                        fontSize = 12.sp,
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
+                    )
+                    if (player.mediaItemCount == 0) {
+                        Text(
+                            tx("صف پخش خالی است؛ از کتابخانه یک آهنگ انتخاب کن."),
+                            color = Color(0xFFB9C1D3),
+                            modifier = Modifier.padding(vertical = 28.dp)
+                        )
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp),
+                            verticalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            itemsIndexed((0 until player.mediaItemCount).toList()) { queueIndex, mediaIndex ->
+                                val mediaItem = player.getMediaItemAt(mediaIndex)
+                                val mediaUri = mediaItem.localConfiguration?.uri?.toString()
+                                val track = songs.firstOrNull { it.uri.toString() == mediaUri }
+                                val title = mediaItem.mediaMetadata.title?.toString()
+                                    ?.takeIf(String::isNotBlank)
+                                    ?: track?.title?.takeIf(String::isNotBlank)
+                                    ?: track?.name
+                                    ?: mediaUri?.substringAfterLast('/')?.substringBefore('?')
+                                    ?: tx("آهنگ ناشناس")
+                                val artist = mediaItem.mediaMetadata.artist?.toString()
+                                    ?.takeIf(String::isNotBlank)
+                                    ?: track?.artist.orEmpty()
+                                val isCurrent = mediaIndex == player.currentMediaItemIndex
+                                Surface(
+                                    onClick = {
+                                        player.seekTo(mediaIndex, 0L)
+                                        player.play()
+                                        selectedIndex = songs.indexOfFirst { it.uri.toString() == mediaUri }
+                                            .takeIf { it >= 0 } ?: selectedIndex
+                                        selectedName = title
+                                        showQueueScreen = false
+                                    },
+                                    color = if (isCurrent) Color(0xFF30294A) else Panel,
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 11.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            if (isCurrent) "♫" else (queueIndex + 1).toString(),
+                                            color = if (isCurrent) Mint else Color(0xFF8F91A5),
+                                            fontSize = 14.sp,
+                                            modifier = Modifier.width(30.dp)
+                                        )
+                                        Column(Modifier.weight(1f)) {
+                                            Text(
+                                                title,
+                                                color = if (isCurrent) Color.White else Color(0xFFE0DCEB),
+                                                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            if (artist.isNotBlank()) {
+                                                Text(
+                                                    artist,
+                                                    color = Color(0xFF9BA4BA),
+                                                    fontSize = 11.sp,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                        if (isCurrent) {
+                                            Text(tx("در حال پخش"), color = Mint, fontSize = 10.sp)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    FilledTonalButton(
+                        onClick = { showQueueScreen = true },
+                        enabled = player.mediaItemCount > 0
+                    ) {
+                        Text("☷  " + tx("صف پخش") + "  •  " + player.mediaItemCount)
+                    }
+                }
                 Box(
                     Modifier
                         .fillMaxWidth()
@@ -2267,6 +2377,7 @@ private fun SadrPlayer(
                             tint = if (repeatMode == Player.REPEAT_MODE_OFF) Color.White else Mint
                         )
                     }
+                }
                 }
 
                 }
