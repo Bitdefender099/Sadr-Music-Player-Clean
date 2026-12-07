@@ -2270,6 +2270,87 @@ private fun SadrPlayer(
                 }
 
                 if (selectedMainTab == "library") {
+                val libraryArtistCount = songs.map { track ->
+                    artistOverrides[track.uri.toString()]
+                        ?: ArtistNameResolver.resolve(track.artist, track.name, tx("هنرمند نامشخص"), uiLanguage)
+                }.distinct().size
+                val libraryAlbumCount = songs.mapNotNull { it.album?.takeIf(String::isNotBlank) }.distinct().size
+                val libraryLikedCount = songs.count { it.uri.toString() in likedSongs }
+
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(24.dp),
+                    color = Color(0xFF1C2032)
+                ) {
+                    Column(
+                        Modifier.padding(horizontal = 18.dp, vertical = 17.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                when (uiLanguage) {
+                                    "fa" -> "کتابخانه شما"
+                                    "ru" -> "Ваша медиатека"
+                                    "ar" -> "مكتبتك الموسيقية"
+                                    else -> "Your music library"
+                                },
+                                color = Color.White,
+                                fontSize = 19.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                "NOVA • LIBRARY",
+                                color = Mint,
+                                fontSize = 9.sp,
+                                letterSpacing = 1.4.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Text(
+                            when (uiLanguage) {
+                                "fa" -> if (songs.isEmpty()) "برای شروع، پوشه موسیقی‌ات را انتخاب کن." else "موسیقی‌هایت مرتب و آماده پخش هستند."
+                                "ru" -> if (songs.isEmpty()) "Выберите папку с музыкой, чтобы начать." else "Ваша музыка готова к воспроизведению."
+                                "ar" -> if (songs.isEmpty()) "اختر مجلد الموسيقى للبدء." else "موسيقاك جاهزة للتشغيل."
+                                else -> if (songs.isEmpty()) "Choose your music folder to get started." else "Your music is organized and ready to play."
+                            },
+                            color = Color(0xFFABB3C7),
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    listOf(
+                        Triple(songs.size.toString(), when (uiLanguage) { "fa" -> "آهنگ" "ru" -> "Треки" "ar" -> "مقاطع" else -> "Tracks" }, "♫"),
+                        Triple(libraryArtistCount.toString(), when (uiLanguage) { "fa" -> "هنرمند" "ru" -> "Артисты" "ar" -> "فنانون" else -> "Artists" }, "♬"),
+                        Triple(libraryAlbumCount.toString(), when (uiLanguage) { "fa" -> "آلبوم" "ru" -> "Альбомы" "ar" -> "ألبومات" else -> "Albums" }, "▤"),
+                        Triple(libraryLikedCount.toString(), when (uiLanguage) { "fa" -> "پسندیده" "ru" -> "Избранное" "ar" -> "المفضلة" else -> "Liked" }, "♥")
+                    ).forEach { metric ->
+                        Surface(
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(16.dp),
+                            color = Color(0xFF151A29)
+                        ) {
+                            Column(
+                                Modifier.padding(vertical = 12.dp, horizontal = 5.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Text(metric.third, color = Violet, fontSize = 17.sp)
+                                Text(metric.first, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                                Text(metric.second, color = Color(0xFF9BA4BA), fontSize = 9.sp, maxLines = 1)
+                            }
+                        }
+                    }
+                }
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.Center,
