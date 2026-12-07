@@ -21,10 +21,21 @@ import kotlin.math.pow
 internal fun NovaParametricEditor(viewModel: MusicViewModel) {
     val json by viewModel.appSettings.presetsPrefs.parametricEqJson.collectAsState()
     val peqEnabled by viewModel.appSettings.presetsPrefs.doublePrecisionPeqEnabled.collectAsState()
+    val graphicJson by viewModel.appSettings.presetsPrefs.graphicEqJson.collectAsState()
     val saved = remember(json) { PeqSettings.fromJson(json) }
+    val savedGraphic = remember(graphicJson) { PeqSettings.fromJson(graphicJson) }
     val filters = remember(saved) {
-        List(PeqSettings.MAX_FILTERS) { i ->
+        List(64) { i ->
             saved?.filters?.getOrNull(i) ?: PeqFilter(
+                frequencyHz = 20.0 * (20_000.0 / 20.0).pow(i / 63.0),
+                gainDb = 0.0,
+                q = 1.0
+            )
+        }
+    }
+    val graphicFilters = remember(savedGraphic) {
+        List(64) { i ->
+            savedGraphic?.filters?.getOrNull(i) ?: PeqFilter(
                 frequencyHz = 20.0 * (20_000.0 / 20.0).pow(i / 63.0),
                 gainDb = 0.0,
                 q = 1.0
@@ -51,6 +62,16 @@ internal fun NovaParametricEditor(viewModel: MusicViewModel) {
         viewModel.appSettings.presetsPrefs.setDoublePrecisionPeqEnabled(true)
     }
     fun persist(updated: PeqFilter) = persistAt(selected, updated)
+    fun persistGraphicAt(index: Int, updated: PeqFilter) {
+        val next = graphicFilters.toMutableList().also { it[index] = updated }
+        val settings = (savedGraphic ?: PeqSettings()).copy(
+            preampDb = 0.0,
+            filters = next,
+            sourceName = "Nova 64-band Graphic EQ"
+        ).sanitized()
+        viewModel.appSettings.presetsPrefs.setGraphicEqJson(PeqSettings.toJson(settings))
+        viewModel.appSettings.presetsPrefs.setDoublePrecisionPeqEnabled(true)
+    }
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -76,12 +97,12 @@ internal fun NovaParametricEditor(viewModel: MusicViewModel) {
             if (mode == "Graphic") {
                 Text("Fixed-frequency graphic bands", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    itemsIndexed(filters) { index, band ->
+                    itemsIndexed(graphicFilters) { index, band ->
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                             Text(String.format(java.util.Locale.ROOT, "%.0f Hz", band.frequencyHz), modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
-                            IconButton(onClick = { persistAt(index, band.copy(gainDb = (band.gainDb - 0.5).coerceAtLeast(-24.0))) }) { Text("−") }
+                            IconButton(onClick = { persistGraphicAt(index, band.copy(gainDb = (band.gainDb - 0.5).coerceAtLeast(-24.0))) }) { Text("−") }
                             Text(String.format(java.util.Locale.ROOT, "%+.1f", band.gainDb), style = MaterialTheme.typography.labelMedium)
-                            IconButton(onClick = { persistAt(index, band.copy(gainDb = (band.gainDb + 0.5).coerceAtMost(24.0))) }) { Text("+") }
+                            IconButton(onClick = { persistGraphicAt(index, band.copy(gainDb = (band.gainDb + 0.5).coerceAtMost(24.0))) }) { Text("+") }
                         }
                     }
                 }
