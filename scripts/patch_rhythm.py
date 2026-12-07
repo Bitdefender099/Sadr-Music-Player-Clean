@@ -163,5 +163,5 @@ if "NovaParametricEditor(viewModel)" not in screen_data:
 equalizer_screen.write_text(screen_data)
 
 # Do not introduce any startup language chooser. Rhythm's existing settings switcher remains the only control.
-assert "const val MAX_FILTERS = 64" in peq_model.read_text()
-print("Nova identity, Persian language option, and 64-filter parametric EQ capacity applied; original Rhythm UI/audio code preserved.")
+assert "const val MAX_FILTERS = 128" in peq_model.read_text() and "const val MAX_PARAMETRIC_FILTERS = 64" in peq_model.read_text()
+print("Nova identity, Persian language option, independent 64-band graphic + 64-filter parametric EQ applied; original Rhythm UI preserved.")
