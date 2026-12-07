@@ -531,7 +531,7 @@ private fun SadrPlayer(
     var selectedFolder by remember { mutableStateOf<String?>(null) }
     var selectedGenre by remember { mutableStateOf<String?>(null) }
     var showEqualizer by remember { mutableStateOf(false) }
-    var selectedMainTab by remember { mutableStateOf("library") }
+    var selectedMainTab by remember { mutableStateOf("player") }
     var showQueueScreen by remember { mutableStateOf(false) }
     var showAmbientVisualizer by remember { mutableStateOf(false) }
     var showBenchmarkDialog by remember { mutableStateOf(false) }
