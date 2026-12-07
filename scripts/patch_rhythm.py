@@ -19,6 +19,14 @@ for path in (root / "app/src/main/res").glob("values*/strings.xml"):
     if count:
         path.write_text(data)
 
+# Expand existing 64-bit PEQ engine capacity to 64 filters.
+peq_model = root / "app/src/main/java/chromahub/rhythm/app/infrastructure/audio/peq/PeqModel.kt"
+peq_data = peq_model.read_text()
+old_limit = "const val MAX_FILTERS = 20"
+if old_limit not in peq_data:
+    raise SystemExit("Expected PEQ filter limit not found; refusing an unsafe patch.")
+peq_model.write_text(peq_data.replace(old_limit, "const val MAX_FILTERS = 64", 1))
+
 lang = root / "app/src/main/java/chromahub/rhythm/app/features/local/presentation/components/settings/LanguageSwitcher.kt"
 data = lang.read_text()
 anchor = 'LanguageOption("en", "English", "English", 100),'
