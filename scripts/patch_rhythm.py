@@ -23,10 +23,10 @@ for path in (root / "app/src/main/res").glob("values*/strings.xml"):
 peq_model = root / "app/src/main/java/chromahub/rhythm/app/infrastructure/audio/peq/PeqModel.kt"
 peq_data = peq_model.read_text()
 old_limit = "const val MAX_FILTERS = 20"
-new_limit = "const val MAX_FILTERS = 64"
+new_limits = "const val MAX_FILTERS = 128\\n        const val MAX_PARAMETRIC_FILTERS = 64"
 if old_limit in peq_data:
-    peq_data = peq_data.replace(old_limit, new_limit, 1)
-elif new_limit not in peq_data:
+    peq_data = peq_data.replace(old_limit, new_limits, 1)
+elif "const val MAX_FILTERS = 128" not in peq_data or "const val MAX_PARAMETRIC_FILTERS = 64" not in peq_data:
     raise SystemExit("Expected PEQ filter limit not found; refusing an unsafe patch.")
 peq_model.write_text(peq_data)
 
@@ -93,6 +93,57 @@ data = locale.read_text()
 if '<locale android:name="fa"/>' not in data:
     data = data.replace('<locale android:name="en"/>', '<locale android:name="en"/>\n    <locale android:name="fa"/>')
 locale.write_text(data)
+
+
+# Keep the 64 graphic bands and 64 parametric filters independently saved,
+# then cascade both banks through the same Double-precision playback engine.
+service = root / "app/src/main/java/chromahub/rhythm/app/infrastructure/service/MediaPlaybackService.kt"
+service_data = service.read_text()
+old_sync = """        val storedPeq = chromahub.rhythm.app.infrastructure.audio.peq.PeqSettings.fromJson(
+            appSettings.presetsPrefs.parametricEqJson.value
+        ) ?: run {
+            val bands = appSettings.equalizerBandLevels.value
+                .split(",").mapNotNull { it.toFloatOrNull() }
+            if (bands.any { kotlin.math.abs(it) >= 0.01f }) {
+                chromahub.rhythm.app.infrastructure.audio.peq.PeqFitter.from10BandDirect(bands)
+            } else {
+                chromahub.rhythm.app.infrastructure.audio.peq.PeqSettings()
+            }
+        }
+        peq.updateSettings(storedPeq)
+        peq.setEnabled(eqEnabled && !storedPeq.isFlat)"""
+new_sync = """        val storedPeq = chromahub.rhythm.app.infrastructure.audio.peq.PeqSettings.fromJson(
+            appSettings.presetsPrefs.parametricEqJson.value
+        ) ?: run {
+            val bands = appSettings.equalizerBandLevels.value
+                .split(",").mapNotNull { it.toFloatOrNull() }
+            if (bands.any { kotlin.math.abs(it) >= 0.01f }) {
+                chromahub.rhythm.app.infrastructure.audio.peq.PeqFitter.from10BandDirect(bands)
+            } else {
+                chromahub.rhythm.app.infrastructure.audio.peq.PeqSettings()
+            }
+        }
+        val graphic = chromahub.rhythm.app.infrastructure.audio.peq.PeqSettings.fromJson(
+            appSettings.presetsPrefs.graphicEqJson.value
+        )
+        val combined = storedPeq.copy(
+            filters = (graphic?.filters.orEmpty() + storedPeq.filters)
+                .take(chromahub.rhythm.app.infrastructure.audio.peq.PeqSettings.MAX_FILTERS)
+        ).sanitized()
+        peq.updateSettings(combined)
+        peq.setEnabled(eqEnabled && !combined.isFlat)"""
+if old_sync in service_data:
+    service_data = service_data.replace(old_sync, new_sync, 1)
+elif "appSettings.presetsPrefs.graphicEqJson.value" not in service_data:
+    raise SystemExit("Parametric EQ sync block not found; refusing unsafe graphic EQ integration.")
+service.write_text(service_data)
+
+# Add a dedicated SharedPreferences-backed graphic EQ setting without changing Rhythm UI structure.
+pref_source = root / "PreferenceStoreDelegates.graphic.patch"
+pref_target = root / "app/src/main/java/chromahub/rhythm/app/shared/data/model/settings/PreferenceStoreDelegates.kt"
+if not pref_source.exists():
+    raise SystemExit("Graphic EQ preference patch source is missing.")
+pref_target.write_text(pref_source.read_text())
 
 # Install the native 64-filter editor into the existing Rhythm equalizer screen.
 editor_source = root / "NovaParametricEditor.kt"
