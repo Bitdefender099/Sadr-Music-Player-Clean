@@ -540,7 +540,9 @@ if "suspend fun connectDlnaRenderer(" not in service_data:
             fun xmlEscape(value: String) = value
                 .replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
                 .replace("\\"", "&quot;").replace("'", "&apos;")
-            val metadata = \"\"\"<DIDL-Lite xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/"><item id="0" parentID="0" restricted="1"><dc:title>@@TITLE@@</dc:title><dc:creator>@@ARTIST@@</dc:creator><upnp:class>object.item.audioItem.musicTrack</upnp:class></item></DIDL-Lite>\"\"\"
+            val resourceMime = if (streamFormat == DlnaPcmHttpFormat.L16) "audio/L16" else "audio/wav"
+            val protocolInfo = "http-get:*:" + resourceMime + ":DLNA.ORG_OP=00;DLNA.ORG_CI=1"
+            val metadata = \"\"\"<DIDL-Lite xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/"><item id="0" parentID="0" restricted="1"><dc:title>@@TITLE@@</dc:title><dc:creator>@@ARTIST@@</dc:creator><upnp:class>object.item.audioItem.musicTrack</upnp:class><res protocolInfo="$protocolInfo">@@MEDIA_URL@@</res></item></DIDL-Lite>\"\"\"
             DlnaDiscovery.setAvTransportUri(renderer, mediaUrl, metadata)
             DlnaDiscovery.play(renderer)
         } catch (failure: Exception) {
@@ -580,7 +582,7 @@ if "suspend fun connectDlnaRenderer(" not in service_data:
     }
 
 """
-    methods = methods.replace("@@TITLE@@", "$" + "{xmlEscape(title)}").replace("@@ARTIST@@", "$" + "{xmlEscape(artist)}")
+    methods = methods.replace("@@TITLE@@", "$" + "{xmlEscape(title)}").replace("@@ARTIST@@", "$" + "{xmlEscape(artist)}").replace("@@MEDIA_URL@@", "$" + "{xmlEscape(mediaUrl)}")
     service_data = service_data.replace(methods_anchor, methods + methods_anchor, 1)
 forward_anchor = "    ) : ForwardingPlayer(rawPlayer) {"
 if forward_anchor not in service_data:
