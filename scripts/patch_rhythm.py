@@ -23,9 +23,12 @@ for path in (root / "app/src/main/res").glob("values*/strings.xml"):
 peq_model = root / "app/src/main/java/chromahub/rhythm/app/infrastructure/audio/peq/PeqModel.kt"
 peq_data = peq_model.read_text()
 old_limit = "const val MAX_FILTERS = 20"
-if old_limit not in peq_data:
+new_limit = "const val MAX_FILTERS = 64"
+if old_limit in peq_data:
+    peq_data = peq_data.replace(old_limit, new_limit, 1)
+elif new_limit not in peq_data:
     raise SystemExit("Expected PEQ filter limit not found; refusing an unsafe patch.")
-peq_model.write_text(peq_data.replace(old_limit, "const val MAX_FILTERS = 64", 1))
+peq_model.write_text(peq_data)
 
 lang = root / "app/src/main/java/chromahub/rhythm/app/features/local/presentation/components/settings/LanguageSwitcher.kt"
 data = lang.read_text()
@@ -43,4 +46,5 @@ if '<locale android:name="fa"/>' not in data:
 locale.write_text(data)
 
 # Do not introduce any startup language chooser. Rhythm's existing settings switcher remains the only control.
-print("Nova identity and Persian language option applied; original Rhythm UI/audio code preserved.")
+assert "const val MAX_FILTERS = 64" in peq_model.read_text()
+print("Nova identity, Persian language option, and 64-filter parametric EQ capacity applied; original Rhythm UI/audio code preserved.")
