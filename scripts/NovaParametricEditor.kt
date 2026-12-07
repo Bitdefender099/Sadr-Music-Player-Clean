@@ -36,7 +36,7 @@ internal fun NovaParametricEditor(viewModel: MusicViewModel) {
     var qValue by remember { mutableStateOf("") }
     val filter = filters[selected]
 
-    LaunchedEffect(selected, filter) {
+    LaunchedEffect(selected) {
         frequency = filter.frequencyHz.toInt().toString()
         gain = String.format(java.util.Locale.ROOT, "%.1f", filter.gainDb)
         qValue = String.format(java.util.Locale.ROOT, "%.2f", filter.q)
