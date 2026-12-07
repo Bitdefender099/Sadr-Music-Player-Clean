@@ -145,6 +145,7 @@ private fun NovaOutputDialog(onDismiss: () -> Unit) {
                     castRoutes.forEach { route ->
                         Card(
                             onClick = {
+                                if (connecting != null) return@Card
                                 scope.launch {
                                     if (service?.isDlnaOutputActive == true) {
                                         service?.disconnectDlnaRenderer()
@@ -176,9 +177,10 @@ private fun NovaOutputDialog(onDismiss: () -> Unit) {
                     else -> dlnaDevices.forEach { device ->
                         Card(
                             onClick = {
+                                if (connecting != null) return@Card
                                 val currentService = service ?: return@Card
+                                connecting = device.location
                                 scope.launch {
-                                    connecting = device.location
                                     errorMessage = null
                                     try {
                                         router.selectRoute(router.defaultRoute)
