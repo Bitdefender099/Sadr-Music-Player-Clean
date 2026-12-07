@@ -82,7 +82,7 @@ internal fun NovaParametricEditor(viewModel: MusicViewModel) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.weight(1f)) {
                     Text("Parametric EQ • 64 filters", style = MaterialTheme.typography.titleMedium)
-                    Text("Frequency, gain and Q are applied to playback audio.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Frequency, gain and Q affect playback. Positive boosts may trigger automatic negative preamp (headroom) to prevent clipping.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Text(
                     if (peqEnabled) "64-bit PEQ active" else "64-bit PEQ is off in Rhythm settings",
