@@ -153,7 +153,7 @@ class DlnaPcmHttpServer(
 
         val output = client.getOutputStream()
         if (parsedRequest.method == "HEAD") {
-            val probeHeaders = "HTTP/1.1 200 OK\r\nContent-Type: audio/wav\r\nConnection: close\r\n\r\n"
+            val probeHeaders = "HTTP/1.1 200 OK\r\nContent-Type: ${contentType()}\r\nConnection: close\r\n\r\n"
             output.write(probeHeaders.toByteArray(Charsets.US_ASCII))
             output.flush()
             return StreamResult.CONTINUE
@@ -180,7 +180,7 @@ class DlnaPcmHttpServer(
         }
 
         val headers = "HTTP/1.1 200 OK\r\n" +
-            "Content-Type: audio/wav\r\n" +
+            "Content-Type: ${contentType()}\r\n" +
             "Connection: close\r\n" +
             "transferMode.dlna.org: Streaming\r\n" +
             "contentFeatures.dlna.org: DLNA.ORG_OP=00;DLNA.ORG_CI=1;DLNA.ORG_FLAGS=01700000000000000000000000000000\r\n\r\n"
