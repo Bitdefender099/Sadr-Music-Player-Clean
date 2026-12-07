@@ -28,9 +28,9 @@ enum class DlnaPcmHttpFormat { WAV, L16 }
 @OptIn(UnstableApi::class)
 class DlnaPcmHttpServer(
     private val tap: DlnaPcmStreamSource,
-    private val streamFormat: DlnaPcmHttpFormat = DlnaPcmHttpFormat.WAV,
     private val onStreamCompleted: () -> Unit = {},
-    private val onStreamFailed: () -> Unit = {}
+    private val onStreamFailed: () -> Unit = {},
+    private val streamFormat: DlnaPcmHttpFormat = DlnaPcmHttpFormat.WAV
 ) : AutoCloseable {
     private val running = AtomicBoolean(false)
     @Volatile private var serverSocket: ServerSocket? = null
