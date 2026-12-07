@@ -145,8 +145,13 @@ private fun NovaOutputDialog(onDismiss: () -> Unit) {
                     castRoutes.forEach { route ->
                         Card(
                             onClick = {
-                                router.selectRoute(route)
-                                onDismiss()
+                                scope.launch {
+                                    if (service?.isDlnaOutputActive == true) {
+                                        service?.disconnectDlnaRenderer()
+                                    }
+                                    router.selectRoute(route)
+                                    onDismiss()
+                                }
                             },
                             modifier = Modifier.fillMaxWidth(),
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
@@ -176,6 +181,7 @@ private fun NovaOutputDialog(onDismiss: () -> Unit) {
                                     connecting = device.location
                                     errorMessage = null
                                     try {
+                                        router.selectRoute(router.defaultRoute)
                                         currentService.connectDlnaRenderer(device)
                                         activeDlna = true
                                         onDismiss()
