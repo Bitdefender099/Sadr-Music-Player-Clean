@@ -554,11 +554,6 @@ if "suspend fun connectDlnaRenderer(" not in service_data:
         check(!::transitionController.isInitialized || (!transitionController.isInDestructiveState() && !rhythmPlayerEngine.isTransitionRunning())) {
             "برای اتصال خروجی، صبر کنید جابه‌جایی آهنگ تمام شود"
         }
-        releaseDlnaSession(rescheduleTransitions = false)
-        rhythmPlayerEngine.setDlnaStreamingEnabled(true)
-        if (::transitionController.isInitialized) transitionController.onDlnaOutputChanged(true)
-        rhythmPlayerEngine.setDlnaMuted(true)
-        val streamSource = DlnaActivePcmStreamSource { rhythmPlayerEngine.getActiveDlnaTap() }
         val streamFormat = when {
             renderer.sinkProtocols.any { it.contentFormat.substringBefore(';').equals("audio/L16", true) } ->
                 DlnaPcmHttpFormat.L16
@@ -569,6 +564,12 @@ if "suspend fun connectDlnaRenderer(" not in service_data:
             renderer.sinkProtocols.isEmpty() -> DlnaPcmHttpFormat.WAV
             else -> error("این گیرنده فرمت PCM16/L16 یا WAV را اعلام نکرده است")
         }
+        releaseDlnaSession(rescheduleTransitions = false)
+        rhythmPlayerEngine.setDlnaStreamingEnabled(true)
+        if (::transitionController.isInitialized) transitionController.onDlnaOutputChanged(true)
+        rhythmPlayerEngine.setDlnaMuted(true)
+        val streamSource = DlnaActivePcmStreamSource { rhythmPlayerEngine.getActiveDlnaTap() }
+
         val server = DlnaPcmHttpServer(
             tap = streamSource,
             streamFormat = streamFormat,
