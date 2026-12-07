@@ -506,6 +506,8 @@ private fun SadrPlayer(
     var renamePlaylistIndex by remember { mutableIntStateOf(-1) }
     var playlistNameInput by remember { mutableStateOf("") }
     var playlistError by remember { mutableStateOf<String?>(null) }
+    var isPlaylistSelectionMode by remember { mutableStateOf(false) }
+    var selectedPlaylistTrackUris by remember { mutableStateOf<Set<String>>(emptySet()) }
     fun persistSavedPlaylists(updated: List<SavedMusicPlaylist>) {
         savedPlaylists = updated
         savedPlaylistPreferences.edit().putString("playlists_v1", SavedPlaylistCodec.encode(updated)).apply()
@@ -1256,7 +1258,12 @@ private fun SadrPlayer(
                 title = { Text(tx("ساخت فهرست پخش")) },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(tx("یک نام برای فهرست انتخاب کن. آهنگ‌های کتابخانهٔ فعلی ذخیره می‌شوند."), color = Color(0xFFABB3C7))
+                        Text(
+                            if (isPlaylistSelectionMode) {
+                                if (uiLanguage == "fa") "فقط آهنگ‌هایی که انتخاب کرده‌ای در این فهرست ذخیره می‌شوند." else "Only the tracks you selected will be saved in this playlist."
+                            } else tx("یک نام برای فهرست انتخاب کن. آهنگ‌های کتابخانهٔ فعلی ذخیره می‌شوند."),
+                            color = Color(0xFFABB3C7)
+                        )
                         OutlinedTextField(value = playlistNameInput, onValueChange = { playlistNameInput = it; playlistError = null }, singleLine = true, label = { Text(tx("نام فهرست")) }, modifier = Modifier.fillMaxWidth())
                         playlistError?.let { Text(it, color = Color(0xFFFF8B8B), fontSize = 12.sp) }
                     }
@@ -1267,10 +1274,17 @@ private fun SadrPlayer(
                         when {
                             name.isBlank() -> playlistError = tx("نام فهرست را وارد کن")
                             libraryTracks.isEmpty() -> playlistError = tx("ابتدا یک کتابخانهٔ موسیقی انتخاب کن")
+                            isPlaylistSelectionMode && selectedPlaylistTrackUris.isEmpty() -> playlistError = if (uiLanguage == "fa") "حداقل یک آهنگ انتخاب کن" else "Select at least one track"
                             savedPlaylists.any { it.name.equals(name, ignoreCase = true) } -> playlistError = tx("این نام قبلاً استفاده شده است")
                             else -> {
-                                persistSavedPlaylists(savedPlaylists + SavedMusicPlaylist(name, libraryTracks.map { it.uri.toString() }))
+                                val chosenUris = if (isPlaylistSelectionMode) {
+                                    libraryTracks.map { it.uri.toString() }.filter { it in selectedPlaylistTrackUris }
+                                } else libraryTracks.map { it.uri.toString() }
+                                persistSavedPlaylists(savedPlaylists + SavedMusicPlaylist(name, chosenUris))
                                 playlistNameInput = ""; playlistError = null; showCreatePlaylistDialog = false
+                                isPlaylistSelectionMode = false
+                                selectedPlaylistTrackUris = emptySet()
+                                selectedLibraryCollection = "playlists"
                             }
                         }
                     }) { Text(tx("ذخیره")) }
@@ -2713,10 +2727,25 @@ private fun SadrPlayer(
                     val genreGroups = libraryTracks.filter { !it.genre.isNullOrBlank() }.groupBy { it.genre!!.trim() }.toSortedMap()
 
                     if (selectedLibraryCollection == "playlists") {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Button(onClick = { playlistNameInput = ""; playlistError = null; showCreatePlaylistDialog = true }) { Text(tx("ساخت فهرست جدید")) }
-                            OutlinedButton(onClick = { exportPlaylistPicker.launch("Nova-AI.m3u") }, enabled = songs.isNotEmpty()) { Text(tx("خروجی M3U")) }
-                            OutlinedButton(onClick = { importPlaylistPicker.launch(arrayOf("audio/x-mpegurl", "audio/mpegurl", "application/octet-stream", "text/plain")) }) { Text(tx("واردکردن M3U")) }
+                        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(onClick = { playlistNameInput = ""; playlistError = null; showCreatePlaylistDialog = true }, modifier = Modifier.weight(1f)) { Text(tx("ساخت فهرست جدید")) }
+                                OutlinedButton(
+                                    onClick = {
+                                        isPlaylistSelectionMode = true
+                                        selectedPlaylistTrackUris = emptySet()
+                                        selectedLibraryCollection = "tracks"
+                                        selectedArtist = null; selectedAlbum = null; selectedFolder = null; selectedGenre = null
+                                        searchQuery = ""
+                                    },
+                                    enabled = libraryTracks.isNotEmpty(),
+                                    modifier = Modifier.weight(1f)
+                                ) { Text(if (uiLanguage == "fa") "انتخاب آهنگ‌ها" else "Choose tracks") }
+                            }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(onClick = { exportPlaylistPicker.launch("Nova-AI.m3u") }, enabled = songs.isNotEmpty(), modifier = Modifier.weight(1f)) { Text(tx("خروجی M3U")) }
+                                OutlinedButton(onClick = { importPlaylistPicker.launch(arrayOf("audio/x-mpegurl", "audio/mpegurl", "application/octet-stream", "text/plain")) }, modifier = Modifier.weight(1f)) { Text(tx("واردکردن M3U")) }
+                            }
                         }
                     }
 
@@ -2800,6 +2829,33 @@ private fun SadrPlayer(
                              track.album.orEmpty().contains(searchQuery, ignoreCase = true))
                     }
 
+                    if (isPlaylistSelectionMode && selectedLibraryCollection != "playlists") {
+                        Column(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0xFF20263A)).padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            Text(
+                                if (uiLanguage == "fa") "${selectedPlaylistTrackUris.size} آهنگ انتخاب شده" else "${selectedPlaylistTrackUris.size} tracks selected",
+                                color = Mint, fontWeight = FontWeight.SemiBold, fontSize = 12.sp
+                            )
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                OutlinedButton(
+                                    onClick = { selectedPlaylistTrackUris = selectedPlaylistTrackUris + visibleSongs.map { it.value.uri.toString() } },
+                                    modifier = Modifier.weight(1f)
+                                ) { Text(if (uiLanguage == "fa") "انتخاب همهٔ نتایج" else "Select visible") }
+                                OutlinedButton(
+                                    onClick = { selectedPlaylistTrackUris = emptySet() },
+                                    modifier = Modifier.weight(1f)
+                                ) { Text(if (uiLanguage == "fa") "پاک‌کردن انتخاب" else "Clear") }
+                                Button(
+                                    onClick = { playlistNameInput = ""; playlistError = null; showCreatePlaylistDialog = true },
+                                    enabled = selectedPlaylistTrackUris.isNotEmpty(),
+                                    modifier = Modifier.weight(1f)
+                                ) { Text(if (uiLanguage == "fa") "ساخت فهرست" else "Create") }
+                            }
+                        }
+                    }
+
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -2842,21 +2898,37 @@ private fun SadrPlayer(
                                         else Panel
                                     )
                                     .clickable {
-                                        songs = libraryTracks
-                                        selectedIndex = index
-                                        selectedName = song.title?.takeIf(String::isNotBlank) ?: song.name
-                                        player.setMediaItems(mediaItemsFor(libraryTracks), index, 0L)
-                                        player.prepare()
-                                        player.play()
+                                        if (isPlaylistSelectionMode) {
+                                            val uri = song.uri.toString()
+                                            selectedPlaylistTrackUris = if (uri in selectedPlaylistTrackUris) selectedPlaylistTrackUris - uri else selectedPlaylistTrackUris + uri
+                                        } else {
+                                            songs = libraryTracks
+                                            selectedIndex = index
+                                            selectedName = song.title?.takeIf(String::isNotBlank) ?: song.name
+                                            player.setMediaItems(mediaItemsFor(libraryTracks), index, 0L)
+                                            player.prepare()
+                                            player.play()
+                                        }
                                     }
                                     .padding(12.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
-                                    if (index == selectedIndex) "♫" else "♪",
-                                    color = Mint,
-                                    fontSize = 19.sp
-                                )
+                                if (isPlaylistSelectionMode) {
+                                    Checkbox(
+                                        checked = song.uri.toString() in selectedPlaylistTrackUris,
+                                        onCheckedChange = { checked ->
+                                            val uri = song.uri.toString()
+                                            selectedPlaylistTrackUris = if (checked) selectedPlaylistTrackUris + uri else selectedPlaylistTrackUris - uri
+                                        },
+                                        colors = CheckboxDefaults.colors(checkedColor = Mint)
+                                    )
+                                } else {
+                                    Text(
+                                        if (index == selectedIndex) "♫" else "♪",
+                                        color = Mint,
+                                        fontSize = 19.sp
+                                    )
+                                }
 
                                 Spacer(Modifier.width(12.dp))
 
