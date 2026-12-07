@@ -234,6 +234,7 @@ viper_screen.write_text(viper_data)
 # transport remains in its own package and does not replace Rhythm playback.
 dlna_source_dir = root / "dlna"
 dlna_target_dir = root / "app/src/main/java/com/sadr/musicplayer"
+dlna_target_dir.mkdir(parents=True, exist_ok=True)
 required_dlna_sources = [
     "DlnaGenerationPacketQueue.kt",
     "DlnaPcmResampler.kt",
