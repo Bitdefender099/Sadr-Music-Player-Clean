@@ -242,6 +242,7 @@ required_dlna_sources = [
     "DlnaFirstGetDeadline.kt",
     "DlnaStreamEndGrace.kt",
     "DlnaPcmStreamSource.kt",
+    "DlnaActivePcmStreamSource.kt",
     "DlnaPcmTapAudioProcessor.kt",
     "DlnaPcmHttpServer.kt",
     "DlnaDiscovery.kt",
@@ -364,6 +365,179 @@ if "playerADlnaTap?.close()" not in engine_data:
         "    fun release() {\n        playerADlnaTap?.close()\n        playerBDlnaTap?.close()\n        playerADlnaTap = null\n        playerBDlnaTap = null\n        setPauseAtEndOfMediaItems(false)",
         1
     )
+
+# DLNA mute is independent from the user's saved local volume.
+volume_anchor = "    private var userVolume: Float = 1.0f"
+if "private var dlnaMuted: Boolean" not in engine_data:
+    if volume_anchor not in engine_data:
+        raise SystemExit("Rhythm user volume field anchor not found.")
+    engine_data = engine_data.replace(
+        volume_anchor,
+        volume_anchor + "\n    private var dlnaMuted: Boolean = false\n    private var dlnaStreamingActive: Boolean = false\n    private val effectiveOutputVolume: Float get() = if (dlnaMuted) 0f else userVolume",
+        1
+    )
+engine_data = engine_data.replace(
+    "if (!transitionRunning && !isInternalVolumeAdjustment) {",
+    "if (!transitionRunning && !isInternalVolumeAdjustment && !dlnaMuted) {", 1
+)
+engine_data = engine_data.replace("playerA.volume = userVolume", "playerA.volume = effectiveOutputVolume")
+engine_data = engine_data.replace("val targetVolume = userVolume", "val targetVolume = effectiveOutputVolume")
+volume_getter = "    fun getUserVolume(): Float = userVolume"
+if "fun setDlnaStreamingEnabled(" not in engine_data:
+    if volume_getter not in engine_data:
+        raise SystemExit("Rhythm volume getter anchor not found.")
+    engine_data = engine_data.replace(volume_getter, """    fun setDlnaMuted(muted: Boolean) {
+        dlnaMuted = muted
+        if (::playerA.isInitialized) playerA.volume = effectiveOutputVolume
+        if (::playerB.isInitialized && muted) playerB.volume = 0f
+    }
+
+    fun setDlnaStreamingEnabled(enabled: Boolean) {
+        dlnaStreamingActive = enabled
+        if (!::playerA.isInitialized) return
+        if (enabled) {
+            playerBDlnaTap?.streamingEnabled = false
+            playerBDlnaTap?.clearStream()
+            playerADlnaTap?.clearStream()
+            playerADlnaTap?.streamingEnabled = true
+        } else {
+            playerADlnaTap?.streamingEnabled = false
+            playerBDlnaTap?.streamingEnabled = false
+            playerADlnaTap?.clearStream()
+            playerBDlnaTap?.clearStream()
+        }
+    }
+
+""" + volume_getter, 1)
+swap_anchor = "        playerBDlnaTap = outgoingDlnaTap"
+if "if (dlnaStreamingActive)" not in engine_data:
+    if swap_anchor not in engine_data:
+        raise SystemExit("DLNA player swap anchor not found.")
+    engine_data = engine_data.replace(swap_anchor, swap_anchor + """
+        if (dlnaStreamingActive) {
+            playerBDlnaTap?.streamingEnabled = false
+            playerBDlnaTap?.clearStream()
+            playerADlnaTap?.clearStream()
+            playerADlnaTap?.streamingEnabled = true
+        }""", 1)
+
+# Service-owned DLNA session and transport commands.
+service = root / "app/src/main/java/chromahub/rhythm/app/infrastructure/service/MediaPlaybackService.kt"
+service_data = service.read_text()
+service_import_anchor = "import chromahub.rhythm.app.infrastructure.service.player.replaygain.ReplayGainCache"
+if "import com.sadr.musicplayer.DlnaActivePcmStreamSource" not in service_data:
+    if service_import_anchor not in service_data:
+        raise SystemExit("MediaPlaybackService import anchor not found.")
+    service_data = service_data.replace(service_import_anchor, service_import_anchor + """
+import com.sadr.musicplayer.DlnaActivePcmStreamSource
+import com.sadr.musicplayer.DlnaDiscovery
+import com.sadr.musicplayer.DlnaPcmHttpServer
+import com.sadr.musicplayer.DlnaRenderer""", 1)
+field_anchor = "    private var playerSwapListener: ((Player) -> Unit)? = null"
+if "private var dlnaPcmServer:" not in service_data:
+    if field_anchor not in service_data:
+        raise SystemExit("MediaPlaybackService field anchor not found.")
+    service_data = service_data.replace(field_anchor, field_anchor + "\n    private var dlnaPcmServer: DlnaPcmHttpServer? = null\n    private var activeDlnaRenderer: DlnaRenderer? = null", 1)
+methods_anchor = "    private class ServiceForwardingPlayer("
+if "suspend fun connectDlnaRenderer(" not in service_data:
+    if methods_anchor not in service_data:
+        raise SystemExit("MediaPlaybackService method anchor not found.")
+    methods = """
+    suspend fun discoverDlnaRenderers(): List<DlnaRenderer> =
+        DlnaDiscovery.discover(applicationContext)
+
+    val isDlnaOutputActive: Boolean
+        get() = activeDlnaRenderer != null && dlnaPcmServer != null
+
+    suspend fun connectDlnaRenderer(renderer: DlnaRenderer) = withContext(Dispatchers.Main.immediate) {
+        check(::rhythmPlayerEngine.isInitialized) { "موتور پخش هنوز آماده نیست" }
+        require(renderer.avTransportControlUrl != null && renderer.avTransportType != null) {
+            "این دستگاه سرویس پخش DLNA سازگار ندارد"
+        }
+        releaseDlnaSession()
+        rhythmPlayerEngine.setDlnaStreamingEnabled(true)
+        rhythmPlayerEngine.setDlnaMuted(true)
+        val streamSource = DlnaActivePcmStreamSource { rhythmPlayerEngine.getActiveDlnaTap() }
+        val server = DlnaPcmHttpServer(
+            tap = streamSource,
+            onStreamCompleted = { serviceScope.launch(Dispatchers.Main.immediate) { releaseDlnaSession() } },
+            onStreamFailed = { serviceScope.launch(Dispatchers.Main.immediate) { releaseDlnaSession() } }
+        )
+        dlnaPcmServer = server
+        activeDlnaRenderer = renderer
+        try {
+            val mediaUrl = server.start()
+            val mediaItem = player.currentMediaItem ?: error("ابتدا یک آهنگ را در Rhythm پخش کنید")
+            val title = mediaItem.mediaMetadata.title?.toString()?.take(512) ?: "Unknown"
+            val artist = mediaItem.mediaMetadata.artist?.toString()?.take(512).orEmpty()
+            fun xmlEscape(value: String) = value
+                .replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+                .replace("\\"", "&quot;").replace("'", "&apos;")
+            val metadata = \"\"\"<DIDL-Lite xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/"><item id="0" parentID="0" restricted="1"><dc:title>\\\${xmlEscape(title)}</dc:title><dc:creator>\\\${xmlEscape(artist)}</dc:creator><upnp:class>object.item.audioItem.musicTrack</upnp:class></item></DIDL-Lite>\"\"\"
+            DlnaDiscovery.setAvTransportUri(renderer, mediaUrl, metadata)
+            DlnaDiscovery.play(renderer)
+        } catch (failure: Exception) {
+            releaseDlnaSession()
+            throw failure
+        }
+    }
+
+    suspend fun disconnectDlnaRenderer() {
+        val renderer = activeDlnaRenderer
+        if (renderer != null) runCatching { DlnaDiscovery.stop(renderer) }
+        withContext(Dispatchers.Main.immediate) { releaseDlnaSession() }
+    }
+
+    fun requestDlnaPause() {
+        val renderer = activeDlnaRenderer ?: return
+        serviceScope.launch(Dispatchers.IO) { runCatching { DlnaDiscovery.pause(renderer) } }
+    }
+
+    fun requestDlnaPlay() {
+        val renderer = activeDlnaRenderer ?: return
+        serviceScope.launch(Dispatchers.IO) { runCatching { DlnaDiscovery.play(renderer) } }
+    }
+
+    fun requestDlnaStop() {
+        serviceScope.launch { disconnectDlnaRenderer() }
+    }
+
+    private fun releaseDlnaSession() {
+        dlnaPcmServer?.close()
+        dlnaPcmServer = null
+        activeDlnaRenderer = null
+        if (::rhythmPlayerEngine.isInitialized) {
+            rhythmPlayerEngine.setDlnaStreamingEnabled(false)
+            rhythmPlayerEngine.setDlnaMuted(false)
+        }
+    }
+
+"""
+    service_data = service_data.replace(methods_anchor, methods + methods_anchor, 1)
+forward_anchor = "    ) : ForwardingPlayer(rawPlayer) {"
+if forward_anchor not in service_data:
+    raise SystemExit("ServiceForwardingPlayer body anchor not found.")
+if "serviceRef.get()?.takeIf { it.isDlnaOutputActive }?.requestDlnaPlay()" not in service_data:
+    service_data = service_data.replace(forward_anchor, forward_anchor + """
+        override fun play() {
+            serviceRef.get()?.takeIf { it.isDlnaOutputActive }?.requestDlnaPlay()
+            super.play()
+        }
+
+        override fun pause() {
+            serviceRef.get()?.takeIf { it.isDlnaOutputActive }?.requestDlnaPause()
+            super.pause()
+        }
+
+        override fun stop() {
+            serviceRef.get()?.takeIf { it.isDlnaOutputActive }?.requestDlnaStop()
+            super.stop()
+        }
+""", 1)
+if "releaseDlnaSession()\n        serviceScope.cancel()" not in service_data:
+    service_data = service_data.replace("        serviceScope.cancel()", "        releaseDlnaSession()\n        serviceScope.cancel()", 1)
+service.write_text(service_data)
+
 engine.write_text(engine_data)
 
 # DLNA discovery needs Wi-Fi state access in addition to the existing multicast permission.
