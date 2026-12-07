@@ -218,6 +218,7 @@ class DiagnosticsPreferencesStore(prefs: SharedPreferences) : PreferenceStoreBas
 class PresetsPreferencesStore(prefs: SharedPreferences) : PreferenceStoreBase(prefs) {
     private val _parametricEqJson = StringPref("peq_20band_json", "[]")
     private val _graphicEqJson = StringPref("graphic_eq_64_json", "[]")
+    private val _novaEqPresetsJson = StringPref("nova_eq_presets_json", "[]")
     private val _autoEqProfileId = NullableStringPref("autoeq_active_profile_id")
     private val _convolverIrUri = NullableStringPref("convolver_ir_uri")
     private val _convolverMixPercent = FloatPref("convolver_mix_percent", 0.35f)
@@ -228,6 +229,7 @@ class PresetsPreferencesStore(prefs: SharedPreferences) : PreferenceStoreBase(pr
 
     val parametricEqJson = _parametricEqJson.state
     val graphicEqJson = _graphicEqJson.state
+    val novaEqPresetsJson = _novaEqPresetsJson.state
     val autoEqProfileId = _autoEqProfileId.state
     val convolverIrUri = _convolverIrUri.state
     val convolverMixPercent = _convolverMixPercent.state
@@ -238,6 +240,7 @@ class PresetsPreferencesStore(prefs: SharedPreferences) : PreferenceStoreBase(pr
 
     fun setParametricEqJson(json: String) = _parametricEqJson.set(json)
     fun setGraphicEqJson(json: String) = _graphicEqJson.set(json)
+    fun setNovaEqPresetsJson(json: String) = _novaEqPresetsJson.set(json)
     fun setAutoEqProfileId(profileId: String?) = _autoEqProfileId.set(profileId)
     fun setConvolverIrUri(uri: String?) = _convolverIrUri.set(uri)
     fun setConvolverMixPercent(mix: Float) = _convolverMixPercent.set(mix.coerceIn(0f, 1f))
