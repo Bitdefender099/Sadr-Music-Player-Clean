@@ -8,6 +8,7 @@ import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.NetworkInterface
 import java.net.ServerSocket
+import java.io.OutputStream
 import java.net.Socket
 import java.net.SocketException
 import java.util.UUID
@@ -22,11 +23,14 @@ private const val FIRST_GET_TIMEOUT_NANOS = 30_000_000_000L
  * Streams the already-processed PCM tap as a live WAV response.
  * Queue overflow is a failed remote stream, never a reason to block local playback.
  */
+enum class DlnaPcmHttpFormat { WAV, L16 }
+
 @OptIn(UnstableApi::class)
 class DlnaPcmHttpServer(
     private val tap: DlnaPcmStreamSource,
     private val onStreamCompleted: () -> Unit = {},
-    private val onStreamFailed: () -> Unit = {}
+    private val onStreamFailed: () -> Unit = {},
+    private val streamFormat: DlnaPcmHttpFormat = DlnaPcmHttpFormat.WAV
 ) : AutoCloseable {
     private val running = AtomicBoolean(false)
     @Volatile private var serverSocket: ServerSocket? = null
@@ -149,7 +153,7 @@ class DlnaPcmHttpServer(
 
         val output = client.getOutputStream()
         if (parsedRequest.method == "HEAD") {
-            val probeHeaders = "HTTP/1.1 200 OK\r\nContent-Type: audio/wav\r\nConnection: close\r\n\r\n"
+            val probeHeaders = "HTTP/1.1 200 OK\r\nContent-Type: ${contentType()}\r\nConnection: close\r\n\r\n"
             output.write(probeHeaders.toByteArray(Charsets.US_ASCII))
             output.flush()
             return StreamResult.CONTINUE
@@ -176,14 +180,16 @@ class DlnaPcmHttpServer(
         }
 
         val headers = "HTTP/1.1 200 OK\r\n" +
-            "Content-Type: audio/wav\r\n" +
+            "Content-Type: ${contentType()}\r\n" +
             "Connection: close\r\n" +
             "transferMode.dlna.org: Streaming\r\n" +
             "contentFeatures.dlna.org: DLNA.ORG_OP=00;DLNA.ORG_CI=1;DLNA.ORG_FLAGS=01700000000000000000000000000000\r\n\r\n"
         output.write(headers.toByteArray(Charsets.US_ASCII))
         output.flush()
-        output.write(wavHeader(format.sampleRate, format.channelCount, -1L))
-        output.write(packet)
+        if (streamFormat == DlnaPcmHttpFormat.WAV) {
+            output.write(wavHeader(format.sampleRate, format.channelCount, -1L))
+        }
+        writePcmPacket(output, packet)
 
         // Media3 signals end-of-stream at individual media-item boundaries as
         // well as at the end of the whole playlist. The tap is reset by the
@@ -196,7 +202,7 @@ class DlnaPcmHttpServer(
             val nextPacket = tap.takePacket(250L)
             if (nextPacket != null) {
                 endGrace.reset()
-                output.write(nextPacket)
+                writePcmPacket(output, nextPacket)
             } else if (tap.hasOverflowed()) {
                 return StreamResult.FAILED
             } else if (endGrace.shouldFinish(tap.isStreamEnded(), System.nanoTime())) {
@@ -205,6 +211,19 @@ class DlnaPcmHttpServer(
         }
         output.flush()
         return if (running.get()) StreamResult.COMPLETED else StreamResult.FAILED
+    }
+
+    private fun contentType(): String = when (streamFormat) {
+        DlnaPcmHttpFormat.WAV -> "audio/wav"
+        DlnaPcmHttpFormat.L16 -> "audio/L16;rate=${DlnaPcmResampler.OUTPUT_SAMPLE_RATE};channels=${DlnaPcmResampler.OUTPUT_CHANNELS}"
+    }
+
+    private fun writePcmPacket(output: OutputStream, packet: ByteArray) {
+        if (streamFormat == DlnaPcmHttpFormat.L16) {
+            output.write(pcm16LittleEndianToBigEndian(packet))
+        } else {
+            output.write(packet)
+        }
     }
 
     private fun wavHeader(sampleRate: Int, channels: Int, pcmBytes: Long): ByteArray =
@@ -259,6 +278,19 @@ class DlnaPcmHttpServer(
     }
 }
 
+
+/** Convert interleaved PCM16 little-endian samples to DLNA L16 network byte order. */
+internal fun pcm16LittleEndianToBigEndian(pcm: ByteArray): ByteArray {
+    require(pcm.size % 2 == 0) { "PCM16 payload must contain complete samples" }
+    return ByteArray(pcm.size).also { network ->
+        var index = 0
+        while (index < pcm.size) {
+            network[index] = pcm[index + 1]
+            network[index + 1] = pcm[index]
+            index += 2
+        }
+    }
+}
 
 /** Build the 44-byte PCM16 WAV header used by the live DLNA HTTP response. */
 internal fun buildDlnaWavHeader(sampleRate: Int, channels: Int, pcmBytes: Long): ByteArray {
