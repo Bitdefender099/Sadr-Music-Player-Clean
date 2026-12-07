@@ -73,7 +73,7 @@ internal fun NovaParametricEditor(viewModel: MusicViewModel) {
 
     fun persistAt(index: Int, updated: PeqFilter) {
         val next = filters.toMutableList().also { it[index] = updated }
-        val settings = (saved ?: PeqSettings()).copy(filters = next, sourceName = "Nova Custom EQ").sanitized()
+        val settings = (saved ?: PeqSettings()).copy(preampDb = 0.0, filters = next, sourceName = "Nova Custom EQ").sanitized()
         viewModel.appSettings.presetsPrefs.setParametricEqJson(PeqSettings.toJson(settings))
         viewModel.appSettings.presetsPrefs.setDoublePrecisionPeqEnabled(true)
     }
