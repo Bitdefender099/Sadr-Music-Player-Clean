@@ -1,6 +1,8 @@
 package chromahub.rhythm.app.features.local.presentation.screens
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
@@ -31,6 +33,7 @@ internal fun NovaParametricEditor(viewModel: MusicViewModel) {
         }
     }
     var selected by rememberSaveable { mutableIntStateOf(0) }
+    var mode by rememberSaveable { mutableStateOf("Parametric") }
     var frequency by remember { mutableStateOf("") }
     var gain by remember { mutableStateOf("") }
     var qValue by remember { mutableStateOf("") }
@@ -42,12 +45,13 @@ internal fun NovaParametricEditor(viewModel: MusicViewModel) {
         qValue = String.format(java.util.Locale.ROOT, "%.2f", filter.q)
     }
 
-    fun persist(updated: PeqFilter) {
-        val next = filters.toMutableList().also { it[selected] = updated }
-        val settings = (saved ?: PeqSettings()).copy(filters = next, sourceName = "Nova Custom PEQ").sanitized()
+    fun persistAt(index: Int, updated: PeqFilter) {
+        val next = filters.toMutableList().also { it[index] = updated }
+        val settings = (saved ?: PeqSettings()).copy(filters = next, sourceName = "Nova Custom EQ").sanitized()
         viewModel.appSettings.presetsPrefs.setParametricEqJson(PeqSettings.toJson(settings))
         viewModel.appSettings.presetsPrefs.setDoublePrecisionPeqEnabled(true)
     }
+    fun persist(updated: PeqFilter) = persistAt(selected, updated)
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -62,6 +66,23 @@ internal fun NovaParametricEditor(viewModel: MusicViewModel) {
                 }
                 Switch(checked = peqEnabled, onCheckedChange = { viewModel.appSettings.presetsPrefs.setDoublePrecisionPeqEnabled(it) })
             }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = mode == "Graphic", onClick = { mode = "Graphic" }, label = { Text("64-band Graphic") })
+                FilterChip(selected = mode == "Parametric", onClick = { mode = "Parametric" }, label = { Text("Parametric") })
+            }
+            if (mode == "Graphic") {
+                Text("Fixed-frequency graphic bands", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    itemsIndexed(filters) { index, band ->
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            Text(String.format(java.util.Locale.ROOT, "%.0f Hz", band.frequencyHz), modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
+                            IconButton(onClick = { persistAt(index, band.copy(gainDb = (band.gainDb - 0.5).coerceAtLeast(-24.0))) }) { Text("−") }
+                            Text(String.format(java.util.Locale.ROOT, "%+.1f", band.gainDb), style = MaterialTheme.typography.labelMedium)
+                            IconButton(onClick = { persistAt(index, band.copy(gainDb = (band.gainDb + 0.5).coerceAtMost(24.0))) }) { Text("+") }
+                        }
+                    }
+                }
+            } else {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { selected = (selected - 1).coerceAtLeast(0) }, enabled = selected > 0) { Text("‹") }
                 Text("Filter ${selected + 1} / 64", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
@@ -98,6 +119,7 @@ internal fun NovaParametricEditor(viewModel: MusicViewModel) {
                 TextButton(onClick = { persist(filter.copy(gainDb = 0.0, enabled = true)) }) { Text("Reset filter") }
             }
             Text("۶۴ فیلتر مستقل، با ذخیرهٔ خودکار تنظیمات", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
 }
