@@ -15,7 +15,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: cromaguy/Rhythm
-          ref: main
+          ref: e50a20ca4ee748ee941dc0e86701810eba5ca68e
           path: upstream
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -39,6 +39,7 @@ jobs:
           cp scripts/patch_rhythm.py upstream/patch_rhythm.py
           cd upstream
           python3 patch_rhythm.py
+          python3 -c 'from pathlib import Path; p=Path("app/src/main/java/chromahub/rhythm/app/infrastructure/audio/peq/PeqModel.kt").read_text(); l=Path("app/src/main/java/chromahub/rhythm/app/features/local/presentation/components/settings/LanguageSwitcher.kt").read_text(); assert "const val MAX_FILTERS = 64" in p; assert "LanguageOption(\"fa\", \"Persian\", \"فارسی\", 0)" in l; print("Nova patch assertions passed")'
           chmod +x gradlew
       - name: Build original Rhythm-based Nova APK
         working-directory: upstream
