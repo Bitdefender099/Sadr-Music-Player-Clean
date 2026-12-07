@@ -14,7 +14,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import chromahub.rhythm.app.features.local.presentation.viewmodel.MusicViewModel
 import chromahub.rhythm.app.infrastructure.audio.peq.PeqFilter
-import chromahub.rhythm.app.infrastructure.audio.peq.PeqFilterType
 import chromahub.rhythm.app.infrastructure.audio.peq.PeqSettings
 import kotlin.math.pow
 
@@ -64,7 +63,11 @@ internal fun NovaParametricEditor(viewModel: MusicViewModel) {
                     Text("Parametric EQ • 64 filters", style = MaterialTheme.typography.titleMedium)
                     Text("Frequency, gain and Q are applied to playback audio.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Switch(checked = peqEnabled, onCheckedChange = { viewModel.appSettings.presetsPrefs.setDoublePrecisionPeqEnabled(it) })
+                Text(
+                    if (peqEnabled) "64-bit PEQ active" else "64-bit PEQ is off in Rhythm settings",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(selected = mode == "Graphic", onClick = { mode = "Graphic" }, label = { Text("64-band Graphic") })
