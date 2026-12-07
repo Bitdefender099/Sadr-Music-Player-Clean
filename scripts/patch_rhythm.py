@@ -179,6 +179,44 @@ if not output_source.exists():
     raise SystemExit("Unified output button source is missing.")
 output_target.write_text(output_source.read_text())
 
+
+def merge_nova_output_strings(path, entries):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    data = path.read_text() if path.exists() else "<resources>\n</resources>\n"
+    for key, value in entries:
+        if f'name="{key}"' not in data:
+            data = data.replace("</resources>", f'    <string name="{key}">{value}</string>\n</resources>', 1)
+    path.write_text(data)
+
+output_english_strings = [
+    ("nova_output_button_desc", "Audio output"),
+    ("nova_output_title", "Audio output"),
+    ("nova_output_cast", "Chromecast"),
+    ("nova_output_no_cast", "No Chromecast audio devices found"),
+    ("nova_output_dlna", "DLNA / UPnP"),
+    ("nova_output_searching", "Searching local network…"),
+    ("nova_output_no_dlna", "No DLNA renderers found"),
+    ("nova_output_pcm_desc", "PCM audio over local network"),
+    ("nova_output_disconnect", "Disconnect DLNA"),
+    ("nova_output_close", "Close"),
+]
+output_persian_strings = [
+    ("nova_output_button_desc", "انتخاب خروجی صدا"),
+    ("nova_output_title", "خروجی صدا"),
+    ("nova_output_cast", "کروم‌کست"),
+    ("nova_output_no_cast", "دستگاه صوتی کروم‌کست پیدا نشد"),
+    ("nova_output_dlna", "DLNA / UPnP"),
+    ("nova_output_searching", "جست‌وجو در شبکهٔ محلی…"),
+    ("nova_output_no_dlna", "گیرندهٔ DLNA پیدا نشد"),
+    ("nova_output_pcm_desc", "صدای PCM از طریق شبکهٔ محلی"),
+    ("nova_output_disconnect", "قطع اتصال DLNA"),
+    ("nova_output_close", "بستن"),
+]
+merge_nova_output_strings(root / "app/src/main/res/values/strings.xml", output_english_strings)
+merge_nova_output_strings(root / "app/src/main/res/values-fa/strings.xml", output_persian_strings)
+
+
+
 expressive = root / "app/src/main/java/chromahub/rhythm/app/shared/presentation/screens/player/ExpressivePlayerScreen.kt"
 expressive_data = expressive.read_text()
 output_import = "import chromahub.rhythm.app.shared.presentation.components.player.NovaOutputButton"
