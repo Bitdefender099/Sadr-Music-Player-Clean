@@ -1718,42 +1718,47 @@ private fun SadrPlayer(
                         }
                     }
                 }
-                DisposableEffect(castMediaRouter, castRouteSelector) {
-                    val callback = object : androidx.mediarouter.media.MediaRouter.Callback() {
-                        override fun onRouteAdded(
-                            router: androidx.mediarouter.media.MediaRouter,
-                            route: androidx.mediarouter.media.MediaRouter.RouteInfo
-                        ) = refreshCastRoutes()
+                DisposableEffect(castMediaRouter, castRouteSelector, selectedMainTab) {
+                    if (selectedMainTab != "outputs") {
+                        availableCastRoutes = emptyList()
+                        onDispose { }
+                    } else {
+                        val callback = object : androidx.mediarouter.media.MediaRouter.Callback() {
+                            override fun onRouteAdded(
+                                router: androidx.mediarouter.media.MediaRouter,
+                                route: androidx.mediarouter.media.MediaRouter.RouteInfo
+                            ) = refreshCastRoutes()
 
-                        override fun onRouteRemoved(
-                            router: androidx.mediarouter.media.MediaRouter,
-                            route: androidx.mediarouter.media.MediaRouter.RouteInfo
-                        ) = refreshCastRoutes()
+                            override fun onRouteRemoved(
+                                router: androidx.mediarouter.media.MediaRouter,
+                                route: androidx.mediarouter.media.MediaRouter.RouteInfo
+                            ) = refreshCastRoutes()
 
-                        override fun onRouteChanged(
-                            router: androidx.mediarouter.media.MediaRouter,
-                            route: androidx.mediarouter.media.MediaRouter.RouteInfo
-                        ) = refreshCastRoutes()
+                            override fun onRouteChanged(
+                                router: androidx.mediarouter.media.MediaRouter,
+                                route: androidx.mediarouter.media.MediaRouter.RouteInfo
+                            ) = refreshCastRoutes()
 
-                        override fun onRouteSelected(
-                            router: androidx.mediarouter.media.MediaRouter,
-                            route: androidx.mediarouter.media.MediaRouter.RouteInfo,
-                            reason: Int
-                        ) = refreshCastRoutes()
+                            override fun onRouteSelected(
+                                router: androidx.mediarouter.media.MediaRouter,
+                                route: androidx.mediarouter.media.MediaRouter.RouteInfo,
+                                reason: Int
+                            ) = refreshCastRoutes()
 
-                        override fun onRouteUnselected(
-                            router: androidx.mediarouter.media.MediaRouter,
-                            route: androidx.mediarouter.media.MediaRouter.RouteInfo,
-                            reason: Int
-                        ) = refreshCastRoutes()
+                            override fun onRouteUnselected(
+                                router: androidx.mediarouter.media.MediaRouter,
+                                route: androidx.mediarouter.media.MediaRouter.RouteInfo,
+                                reason: Int
+                            ) = refreshCastRoutes()
+                        }
+                        castMediaRouter.addCallback(
+                            castRouteSelector,
+                            callback,
+                            androidx.mediarouter.media.MediaRouter.CALLBACK_FLAG_PERFORM_ACTIVE_SCAN
+                        )
+                        refreshCastRoutes()
+                        onDispose { castMediaRouter.removeCallback(callback) }
                     }
-                    castMediaRouter.addCallback(
-                        castRouteSelector,
-                        callback,
-                        androidx.mediarouter.media.MediaRouter.CALLBACK_FLAG_PERFORM_ACTIVE_SCAN
-                    )
-                    refreshCastRoutes()
-                    onDispose { castMediaRouter.removeCallback(callback) }
                 }
                 LaunchedEffect(castContext, castMediaServer) {
                     if (castMediaServer == null || castContext == null) {
