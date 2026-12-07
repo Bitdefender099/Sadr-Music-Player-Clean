@@ -97,6 +97,8 @@ private data class AudioTrack(
     val artist: String? = null,
     val album: String? = null,
     val title: String? = null,
+    val genre: String? = null,
+    val folderPath: String = "",
     val replayGain: ReplayGainMetadata = ReplayGainMetadata()
 )
 
@@ -512,6 +514,8 @@ private fun SadrPlayer(
     var selectedArtist by remember { mutableStateOf<String?>(null) }
     var selectedLibraryCollection by remember { mutableStateOf("tracks") }
     var selectedAlbum by remember { mutableStateOf<String?>(null) }
+    var selectedFolder by remember { mutableStateOf<String?>(null) }
+    var selectedGenre by remember { mutableStateOf<String?>(null) }
     var showEqualizer by remember { mutableStateOf(false) }
     var selectedMainTab by remember { mutableStateOf("library") }
     var showQueueScreen by remember { mutableStateOf(false) }
@@ -2398,6 +2402,8 @@ private fun SadrPlayer(
                 }.distinct().size
                 val libraryAlbumCount = songs.mapNotNull { it.album?.takeIf(String::isNotBlank) }.distinct().size
                 val libraryLikedCount = songs.count { it.uri.toString() in likedSongs }
+                val libraryFolderCount = songs.map { it.folderPath }.distinct().size
+                val libraryGenreCount = songs.mapNotNull { it.genre?.takeIf(String::isNotBlank) }.distinct().size
 
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
@@ -2465,6 +2471,8 @@ private fun SadrPlayer(
                                 }
                                 selectedArtist = null
                                 selectedAlbum = null
+                                selectedFolder = null
+                                selectedGenre = null
                             },
                             shape = RoundedCornerShape(16.dp),
                             color = if (
@@ -2482,6 +2490,38 @@ private fun SadrPlayer(
                                 Text(metric.third, color = Violet, fontSize = 17.sp)
                                 Text(metric.first, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                                 Text(metric.second, color = Color(0xFF9BA4BA), fontSize = 9.sp, maxLines = 1)
+                            }
+                        }
+                    }
+                }
+
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                    listOf(
+                        Triple("folders", libraryFolderCount.toString(), if (uiLanguage == "fa") "پوشه‌ها" else "Folders"),
+                        Triple("genres", libraryGenreCount.toString(), if (uiLanguage == "fa") "سبک‌ها" else "Genres"),
+                        Triple("queue", player.mediaItemCount.toString(), if (uiLanguage == "fa") "صف پخش" else "Queue")
+                    ).forEach { (key, count, label) ->
+                        Surface(
+                            onClick = {
+                                if (key == "queue") {
+                                    selectedMainTab = "player"
+                                    showQueueScreen = true
+                                } else {
+                                    selectedLibraryCollection = key
+                                    selectedArtist = null
+                                    selectedAlbum = null
+                                    selectedFolder = null
+                                    selectedGenre = null
+                                }
+                            },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(15.dp),
+                            color = if (selectedLibraryCollection == key) Color(0xFF292542) else Color(0xFF151A29)
+                        ) {
+                            Column(Modifier.padding(vertical = 12.dp, horizontal = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(if (key == "folders") "▰" else if (key == "genres") "♫" else "☷", color = Violet, fontSize = 17.sp)
+                                Text(count, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                                Text(label, color = Color(0xFF9BA4BA), fontSize = 10.sp, maxLines = 1)
                             }
                         }
                     }
@@ -2582,6 +2622,8 @@ private fun SadrPlayer(
                             "artists" -> if (uiLanguage == "fa") "هنرمندان" else "Artists"
                             "albums" -> if (uiLanguage == "fa") "آلبوم‌ها" else "Albums"
                             "liked" -> if (uiLanguage == "fa") "آهنگ‌های پسندیده" else "Liked tracks"
+                            "folders" -> if (uiLanguage == "fa") "پوشه‌ها" else "Folders"
+                            "genres" -> if (uiLanguage == "fa") "سبک‌های موسیقی" else "Genres"
                             else -> if (uiLanguage == "fa") "همه آهنگ‌ها" else "All tracks"
                         },
                         color = Mint,
@@ -2595,6 +2637,25 @@ private fun SadrPlayer(
                             ?: ArtistNameResolver.resolve(track.artist, track.name, tx("هنرمند نامشخص"), uiLanguage)
                     }.toSortedMap()
                     val albumGroups = songs.filter { !it.album.isNullOrBlank() }.groupBy { it.album!!.trim() }.toSortedMap()
+                    val folderGroups = songs.groupBy { it.folderPath.ifBlank { tx("پوشه اصلی") } }.toSortedMap()
+                    val genreGroups = songs.filter { !it.genre.isNullOrBlank() }.groupBy { it.genre!!.trim() }.toSortedMap()
+
+                    if (selectedLibraryCollection == "folders") {
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                            FilterChip(selected = selectedFolder == null, onClick = { selectedFolder = null }, label = { Text(tx("همه پوشه‌ها")) })
+                            folderGroups.forEach { (folder, tracks) ->
+                                FilterChip(selected = selectedFolder == folder, onClick = { selectedFolder = if (selectedFolder == folder) null else folder }, label = { Text("$folder (" + tracks.size + ")") })
+                            }
+                        }
+                    }
+                    if (selectedLibraryCollection == "genres") {
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                            FilterChip(selected = selectedGenre == null, onClick = { selectedGenre = null }, label = { Text(tx("همه سبک‌ها")) })
+                            genreGroups.forEach { (genre, tracks) ->
+                                FilterChip(selected = selectedGenre == genre, onClick = { selectedGenre = if (selectedGenre == genre) null else genre }, label = { Text("$genre (" + tracks.size + ")") })
+                            }
+                        }
+                    }
 
                     if (selectedLibraryCollection == "artists") {
                         Row(
@@ -2642,6 +2703,8 @@ private fun SadrPlayer(
                             ?: ArtistNameResolver.resolve(track.artist, track.name, tx("هنرمند نامشخص"), uiLanguage)
                         (selectedArtist == null || resolvedArtist == selectedArtist) &&
                             (selectedAlbum == null || track.album?.trim() == selectedAlbum) &&
+                            (selectedFolder == null || track.folderPath.ifBlank { tx("پوشه اصلی") } == selectedFolder) &&
+                            (selectedGenre == null || track.genre?.trim() == selectedGenre) &&
                             (selectedLibraryCollection != "liked" || track.uri.toString() in likedSongs) &&
                             (track.name.contains(searchQuery, ignoreCase = true) ||
                              resolvedArtist.contains(searchQuery, ignoreCase = true) ||
@@ -3919,10 +3982,10 @@ private fun scanAudioFolder(
     treeUri: Uri
 ): List<AudioTrack> {
     val result = mutableListOf<AudioTrack>()
-    val pendingDirectories = java.util.ArrayDeque<String>()
+    val pendingDirectories = java.util.ArrayDeque<Pair<String, String>>()
     val visitedDirectories = mutableSetOf<String>()
     val seenAudioDocuments = mutableSetOf<String>()
-    pendingDirectories.addLast(DocumentsContract.getTreeDocumentId(treeUri))
+    pendingDirectories.addLast(DocumentsContract.getTreeDocumentId(treeUri) to "")
 
     val columns = arrayOf(
         DocumentsContract.Document.COLUMN_DOCUMENT_ID,
@@ -3933,7 +3996,7 @@ private fun scanAudioFolder(
     // Query one directory at a time. Never open a child-directory cursor while its
     // parent cursor is still active; some SAF providers cannot handle nested queries.
     while (pendingDirectories.isNotEmpty()) {
-        val documentId = pendingDirectories.removeFirst()
+        val (documentId, relativeFolder) = pendingDirectories.removeFirst()
         if (!visitedDirectories.add(documentId)) continue
 
         try {
@@ -3953,7 +4016,10 @@ private fun scanAudioFolder(
                     val name = cursor.getString(nameColumn).orEmpty()
 
                     if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
-                        if (id !in visitedDirectories) pendingDirectories.addLast(id)
+                        if (id !in visitedDirectories) {
+                            val childPath = if (relativeFolder.isBlank()) name else "$relativeFolder/$name"
+                            pendingDirectories.addLast(id to childPath)
+                        }
                         continue
                     }
                     if (name.isBlank() || !seenAudioDocuments.add(id)) continue
@@ -3968,6 +4034,8 @@ private fun scanAudioFolder(
                             artist = tags.artist,
                             album = tags.album,
                             title = tags.title,
+                            genre = tags.genre,
+                            folderPath = relativeFolder.ifBlank { txFolderName(treeUri) },
                             replayGain = tags.replayGain
                         )
                     )
@@ -3988,10 +4056,14 @@ private fun scanAudioFolder(
 
 
 
+private fun txFolderName(treeUri: Uri): String =
+    DocumentsContract.getTreeDocumentId(treeUri).substringAfter(':').substringAfterLast('/').ifBlank { "Music" }
+
 private data class AudioTags(
     val title: String?,
     val artist: String?,
     val album: String?,
+    val genre: String? = null,
     val replayGain: ReplayGainMetadata = ReplayGainMetadata()
 )
 
@@ -4004,12 +4076,13 @@ private fun readAudioTags(context: Context, uri: Uri, displayName: String): Audi
                 title = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE),
                 artist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)
                     ?: retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST),
-                album = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM)
+                album = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM),
+                genre = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_GENRE)
             )
         } finally {
             retriever.release()
         }
-    }.getOrElse { AudioTags(null, null, null) }
+    }.getOrElse { AudioTags(null, null, null, null) }
     val replayGain = runCatching {
         context.contentResolver.openInputStream(uri)?.use { stream ->
             ReplayGainTagReader.read(stream, displayName)
