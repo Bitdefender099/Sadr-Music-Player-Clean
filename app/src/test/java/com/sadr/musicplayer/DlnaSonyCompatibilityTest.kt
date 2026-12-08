@@ -65,7 +65,7 @@ class DlnaSonyCompatibilityTest {
 
     @Test
     fun noCommonFormatYieldsNull() {
-        assertNull(selectDlnaStreamFormat(sonyLikeSink.take(2)))
+        assertNull(selectDlnaStreamFormat(sonyLikeSink.filterNot { it.contentFormat == "audio/wav" }.take(2)))
     }
 
     @Test
