@@ -177,7 +177,7 @@ class DlnaPcmHttpServer(
             "Content-Type: ${contentType()}\r\n" +
             "Connection: close\r\n" +
             "transferMode.dlna.org: Streaming\r\n" +
-"contentFeatures.dlna.org: ${dlnaContentFeatures(streamFormat)}\\r\\n\\r\\n"
+"contentFeatures.dlna.org: ${dlnaContentFeatures()}\\r\\n\\r\\n"
         output.write(headers.toByteArray(Charsets.US_ASCII))
         output.flush()
         if (streamFormat == DlnaPcmHttpFormat.WAV) {
@@ -209,7 +209,7 @@ class DlnaPcmHttpServer(
 
     private fun contentType(): String = dlnaPcmContentType(streamFormat)
 
-    private fun dlnaContentFeatures(format: DlnaPcmHttpFormat): String =
+    private fun dlnaContentFeatures(): String =
         "DLNA.ORG_OP=00;DLNA.ORG_CI=1;DLNA.ORG_FLAGS=01700000000000000000000000000000"
 
     private fun writePcmPacket(output: OutputStream, packet: ByteArray) {
