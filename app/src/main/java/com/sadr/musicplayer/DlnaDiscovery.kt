@@ -353,7 +353,8 @@ object DlnaDiscovery {
             val response = stream?.use { readBoundedUtf8(it, MAX_DESCRIPTION_BYTES) }.orEmpty()
             if (code !in 200..299) {
                 val detail = describeSoapFault(response) ?: response.take(512)
-                error("DLNA $action ناموفق بود (HTTP $code): $detail")
+                val hint = upnpErrorCodeOf(response)?.let(::describeUpnpErrorCode)?.let { " [$it]" }.orEmpty()
+                error("DLNA $action ناموفق بود (HTTP $code): $detail$hint")
             }
             describeSoapFault(response)?.let { fault ->
                 error("DLNA $action با خطای SOAP مواجه شد: $fault")
@@ -545,3 +546,7 @@ internal fun buildAvTransportUriArguments(
     return "<InstanceID>0</InstanceID><$uriTag>${escape(mediaUrl)}</$uriTag>" +
         "<$metadataTag>${escape(metadata)}</$metadataTag>"
 }
+
+/** Extract the numeric UPnP errorCode from a SOAP fault body, or null when absent. */
+internal fun upnpErrorCodeOf(xml: String): Int? =
+    Regex("<(?:\\w+:)?errorCode>\\s*(\\d{3})\\s*</(?:\\w+:)?errorCode>").find(xml)?.groupValues?.get(1)?.toIntOrNull()

@@ -951,7 +951,8 @@ private fun SadrPlayer(
                                     mimeType = resource.mimeType,
                                     title = nextTrack.title?.takeIf(String::isNotBlank) ?: nextTrack.name,
                                     artist = nextTrack.artist,
-                                    album = nextTrack.album
+                                    album = nextTrack.album,
+                                    additionalInfo = dlnaAdditionalInfoFor(renderer.sinkProtocols, resource.mimeType)
                                 )
                                 if (transitionId != dlnaTrackTransitionGeneration ||
                                     sessionId != dlnaSessionGeneration
@@ -2049,7 +2050,8 @@ private fun SadrPlayer(
                                         mimeType = resource.mimeType,
                                         title = track.title?.takeIf(String::isNotBlank) ?: track.name,
                                         artist = track.artist,
-                                        album = track.album
+                                        album = track.album,
+                                        additionalInfo = dlnaAdditionalInfoFor(renderer.sinkProtocols, resource.mimeType)
                                     )
                                     check(dlnaCommandController.seek(
                                         sessionId,
@@ -2625,7 +2627,8 @@ private fun SadrPlayer(
                                             mimeType = streamMimeType,
                                             title = track.title?.takeIf(String::isNotBlank) ?: track.name,
                                             artist = track.artist,
-                                            album = track.album
+                                            album = track.album,
+                                            additionalInfo = streamFormat.additionalInfo
                                         )
                                         check(dlnaSessionGeneration == sessionId) {
                                             "DLNA session cancelled before renderer setup"
