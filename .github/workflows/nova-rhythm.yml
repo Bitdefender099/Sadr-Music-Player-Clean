@@ -38,7 +38,7 @@ jobs:
         run: |
           cp scripts/patch_rhythm.py scripts/NovaParametricEditor.kt scripts/NovaOutputButton.kt scripts/PreferenceStoreDelegates.graphic.patch scripts/ViperDialRow.kt upstream/
           cp -r scripts/dlna upstream/dlna
-          mkdir -p upstream/app/src/test/java/com/sadr/musicplayer
+          mkdir -p upstream/app/src/main/java/com/sadr/musicplayer upstream/app/src/test/java/com/sadr/musicplayer
           cp scripts/dlna/*.kt upstream/app/src/main/java/com/sadr/musicplayer/
           cp app/src/test/java/com/sadr/musicplayer/DlnaGenerationPacketQueueTest.kt app/src/test/java/com/sadr/musicplayer/DlnaPcmResamplerTest.kt app/src/test/java/com/sadr/musicplayer/DlnaPcmTapAudioProcessorTest.kt app/src/test/java/com/sadr/musicplayer/DlnaDiscoverySafetyTest.kt app/src/test/java/com/sadr/musicplayer/DlnaServiceActionDiscoveryTest.kt app/src/test/java/com/sadr/musicplayer/DlnaSoapFaultTest.kt app/src/test/java/com/sadr/musicplayer/DlnaNetworkInterfaceSelectionTest.kt app/src/test/java/com/sadr/musicplayer/DlnaFirstGetDeadlineTest.kt app/src/test/java/com/sadr/musicplayer/DlnaStreamEndGraceTest.kt app/src/test/java/com/sadr/musicplayer/DlnaPcmHttpFormatTest.kt app/src/test/java/com/sadr/musicplayer/DlnaActivePcmStreamSourceTest.kt upstream/app/src/test/java/com/sadr/musicplayer/
           cd upstream
