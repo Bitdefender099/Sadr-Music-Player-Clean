@@ -38,20 +38,20 @@ internal fun NovaParametricEditor(viewModel: MusicViewModel) {
     val saved = remember(json) { PeqSettings.fromJson(json) }
     val savedGraphic = remember(graphicJson) { PeqSettings.fromJson(graphicJson) }
     val filters = remember(saved) {
-        List(64) { i ->
+        List(4) { i ->
             saved?.filters?.getOrNull(i) ?: PeqFilter(
-                frequencyHz = 20.0 * (20_000.0 / 20.0).pow(i / 63.0),
+                frequencyHz = listOf(80.0, 400.0, 2_500.0, 10_000.0)[i],
                 gainDb = 0.0,
                 q = 1.0
             )
         }
     }
     val graphicFilters = remember(savedGraphic) {
-        List(64) { i ->
+        List(4) { i ->
             savedGraphic?.filters?.getOrNull(i) ?: PeqFilter(
-                frequencyHz = 20.0 * (20_000.0 / 20.0).pow(i / 63.0),
+                frequencyHz = listOf(80.0, 400.0, 2_500.0, 10_000.0)[i],
                 gainDb = 0.0,
-                q = 8.65
+                q = 1.0
             )
         }
     }
@@ -83,7 +83,7 @@ internal fun NovaParametricEditor(viewModel: MusicViewModel) {
         val settings = (savedGraphic ?: PeqSettings()).copy(
             preampDb = 0.0,
             filters = next,
-            sourceName = "Nova 64-band Graphic EQ"
+            sourceName = "Nova 4-band Graphic EQ"
         ).sanitized()
         viewModel.appSettings.presetsPrefs.setGraphicEqJson(PeqSettings.toJson(settings))
         viewModel.appSettings.presetsPrefs.setDoublePrecisionPeqEnabled(true)
@@ -97,7 +97,7 @@ internal fun NovaParametricEditor(viewModel: MusicViewModel) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.weight(1f)) {
-                    Text("Parametric EQ • 64 filters", style = MaterialTheme.typography.titleMedium)
+                    Text("4-band Parametric EQ", style = MaterialTheme.typography.titleMedium)
                     Text("Frequency, gain and Q affect playback. Positive boosts may trigger automatic negative preamp (headroom) to prevent clipping.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Text(
@@ -168,17 +168,21 @@ internal fun NovaParametricEditor(viewModel: MusicViewModel) {
                     itemsIndexed(graphicFilters) { index, band ->
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                             Text(String.format(java.util.Locale.ROOT, "%.0f Hz", band.frequencyHz), modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
-                            IconButton(onClick = { persistGraphicAt(index, band.copy(gainDb = (band.gainDb - 0.5).coerceAtLeast(-24.0))) }) { Text("−") }
-                            Text(String.format(java.util.Locale.ROOT, "%+.1f", band.gainDb), style = MaterialTheme.typography.labelMedium)
-                            IconButton(onClick = { persistGraphicAt(index, band.copy(gainDb = (band.gainDb + 0.5).coerceAtMost(24.0))) }) { Text("+") }
+                            Slider(
+                                value = band.gainDb.toFloat(),
+                                onValueChange = { persistGraphicAt(index, band.copy(gainDb = it.toDouble())) },
+                                valueRange = -12f..12f,
+                                modifier = Modifier.weight(1.5f)
+                            )
+                            Text(String.format(java.util.Locale.ROOT, "%+.1f dB", band.gainDb), style = MaterialTheme.typography.labelMedium)
                         }
                     }
                 }
             } else {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { selected = (selected - 1).coerceAtLeast(0) }, enabled = selected > 0) { Text("‹") }
-                Text("Filter ${selected + 1} / 64", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
-                OutlinedButton(onClick = { selected = (selected + 1).coerceAtMost(63) }, enabled = selected < 63) { Text("›") }
+                Text("Band ${selected + 1} / 4", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+                OutlinedButton(onClick = { selected = (selected + 1).coerceAtMost(3) }, enabled = selected < 3) { Text("›") }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
@@ -210,7 +214,7 @@ internal fun NovaParametricEditor(viewModel: MusicViewModel) {
                 }
                 TextButton(onClick = { persist(filter.copy(gainDb = 0.0, enabled = true)) }) { Text("Reset filter") }
             }
-            Text("۶۴ فیلتر مستقل، با ذخیرهٔ خودکار تنظیمات", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("۴ باند مستقل، با ذخیرهٔ خودکار تنظیمات", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
