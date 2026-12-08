@@ -159,7 +159,7 @@ internal fun NovaParametricEditor(viewModel: MusicViewModel) {
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = mode == "Graphic", onClick = { mode = "Graphic" }, label = { Text("64-band Graphic") })
+                FilterChip(selected = mode == "Graphic", onClick = { mode = "Graphic" }, label = { Text("4-band Graphic") })
                 FilterChip(selected = mode == "Parametric", onClick = { mode = "Parametric" }, label = { Text("Parametric") })
             }
             if (mode == "Graphic") {
