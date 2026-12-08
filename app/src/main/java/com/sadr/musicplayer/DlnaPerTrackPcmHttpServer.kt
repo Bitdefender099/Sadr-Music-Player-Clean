@@ -81,10 +81,7 @@ internal class DlnaPerTrackPcmHttpServer(
         mimeType: String = "audio/wav"
     ): DlnaTrackResourceRegistry.Resource {
         check(running.get()) { "Per-track DLNA server is not running" }
-        require(mimeType.equals("audio/wav", true) ||
-            mimeType.equals("audio/x-wav", true) ||
-            mimeType.equals("audio/L16;rate=48000;channels=2", true)
-        ) { "Unsupported DLNA stream MIME type" }
+        require(isSupportedDlnaStreamMimeType(mimeType)) { "Unsupported DLNA stream MIME type" }
         return coordinator.reserve(generation, mimeType, metadata)
     }
 
