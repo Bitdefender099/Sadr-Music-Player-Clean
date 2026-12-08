@@ -721,10 +721,10 @@ main_activity.write_text(main_data)
 # Keep the two-line brand consistent across the in-app startup screen and app resources.
 for strings_path in (root / "app/src/main/res").glob("values*/strings.xml"):
     data = strings_path.read_text()
-    data = re.sub(r'(<string\\s+name="splash_tagline"[^>]*>).*?(</string>)',
-                  r'\\1Smart Music &amp; DLNA Player\\2', data, count=1)
-    data = re.sub(r'(<string\\s+name="cd_rhythm_logo"[^>]*>).*?(</string>)',
-                  r'\\1Nova AI logo\\2', data, count=1)
+    data = re.sub(r'(<string\s+name="splash_tagline"[^>]*>).*?(</string>)',
+                  lambda match: match.group(1) + "Smart Music &amp; DLNA Player" + match.group(2), data, count=1)
+    data = re.sub(r'(<string\s+name="cd_rhythm_logo"[^>]*>).*?(</string>)',
+                  lambda match: match.group(1) + "Nova AI logo" + match.group(2), data, count=1)
     strings_path.write_text(data)
 
 print("Nova AI two-line branding and animated radiant startup wordmark applied; launcher icon resources preserved.")
