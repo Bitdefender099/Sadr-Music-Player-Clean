@@ -217,61 +217,44 @@ merge_nova_output_strings(root / "app/src/main/res/values-fa/strings.xml", outpu
 
 
 
-expressive = root / "app/src/main/java/chromahub/rhythm/app/shared/presentation/screens/player/ExpressivePlayerScreen.kt"
-expressive_data = expressive.read_text()
+# Put the one shared output button in PlayerScreen's common overlay so it is
+# present for every Rhythm player style without duplicating controls or changing
+# the layout of Material/Expressive screens.
+player_screen = root / "app/src/main/java/chromahub/rhythm/app/shared/presentation/screens/player/PlayerScreen.kt"
+player_data = player_screen.read_text()
 output_import = "import chromahub.rhythm.app.shared.presentation.components.player.NovaOutputButton"
-if output_import not in expressive_data:
+if output_import not in player_data:
     import_anchor = "import chromahub.rhythm.app.shared.presentation.components.icons.RhythmIcons"
-    if import_anchor not in expressive_data:
-        raise SystemExit("Expressive player icon import anchor not found.")
-    expressive_data = expressive_data.replace(import_anchor, import_anchor + "\n" + output_import, 1)
-topbar_start = expressive_data.find("private fun ExpressiveTopBar(")
-if topbar_start < 0:
-    raise SystemExit("Expressive player top bar was not found.")
-topbar = expressive_data[topbar_start:]
-topbar_anchor = "            }\n        }\n    }\n}"
-if "NovaOutputButton(" not in topbar:
-    if topbar_anchor not in topbar:
-        raise SystemExit("Expressive top bar closing anchor not found.")
-    topbar = topbar.rsplit(topbar_anchor, 1)[0] + """            }
-            Spacer(Modifier.weight(1f))
-            NovaOutputButton(modifier = Modifier.padding(end = 64.dp))
-        }
-    }
-}""" + topbar.rsplit(topbar_anchor, 1)[1]
-    expressive_data = expressive_data[:topbar_start] + topbar
-expressive.write_text(expressive_data)
-
-material = root / "app/src/main/java/chromahub/rhythm/app/shared/presentation/screens/player/MaterialPlayerScreen.kt"
-material_data = material.read_text()
-if output_import not in material_data:
-    import_anchor = "import chromahub.rhythm.app.shared.presentation.components.icons.RhythmIcons"
-    if import_anchor not in material_data:
-        raise SystemExit("Material player icon import anchor not found.")
-    material_data = material_data.replace(import_anchor, import_anchor + "\n" + output_import, 1)
-root_overlay_anchor = "        }\n    }\n}\n\nprivate fun openMaterialArtistForSong("
-if "NovaOutputButton(" not in material_data:
-    if root_overlay_anchor not in material_data:
-        raise SystemExit("Material player root overlay anchor not found.")
-    material_data = material_data.replace(
-        root_overlay_anchor,
-        """        }
-        MaterialTheme(colorScheme = effectiveColorScheme) {
+    if import_anchor not in player_data:
+        raise SystemExit("Common player icon import anchor not found.")
+    player_data = player_data.replace(import_anchor, import_anchor + "\\n" + output_import, 1)
+if "import androidx.compose.foundation.layout.statusBarsPadding" not in player_data:
+    player_data = player_data.replace(
+        "import androidx.compose.foundation.layout.fillMaxSize",
+        "import androidx.compose.foundation.layout.fillMaxSize\\nimport androidx.compose.foundation.layout.statusBarsPadding",
+        1
+    )
+output_overlay_anchor = "    AnimatedVisibility(\\n        visible = showFullScreenLyrics,"
+if "NovaOutputButton(" not in player_data:
+    if output_overlay_anchor not in player_data:
+        raise SystemExit("Common player overlay insertion point not found.")
+    player_data = player_data.replace(
+        output_overlay_anchor,
+        """    if (!showFullScreenLyrics) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopEnd) {
             NovaOutputButton(
-                modifier = Modifier.align(Alignment.TopEnd)
-                    .statusBarsPadding()
-                    .padding(top = 8.dp, end = 16.dp)
+                modifier = Modifier.statusBarsPadding().padding(top = 8.dp, end = 16.dp)
             )
         }
     }
-}
 
-private fun openMaterialArtistForSong(""",
+    AnimatedVisibility(
+        visible = showFullScreenLyrics,""",
         1
     )
-material.write_text(material_data)
+player_screen.write_text(player_data)
 
-service.write_text(service_data)
+
 
 # Add a dedicated SharedPreferences-backed graphic EQ setting without changing Rhythm UI structure.
 pref_source = root / "PreferenceStoreDelegates.graphic.patch"
