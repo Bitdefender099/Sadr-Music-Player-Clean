@@ -227,14 +227,14 @@ if output_import not in player_data:
     import_anchor = "import chromahub.rhythm.app.shared.presentation.components.icons.RhythmIcons"
     if import_anchor not in player_data:
         raise SystemExit("Common player icon import anchor not found.")
-    player_data = player_data.replace(import_anchor, import_anchor + "\\n" + output_import, 1)
+    player_data = player_data.replace(import_anchor, import_anchor + "\n" + output_import, 1)
 if "import androidx.compose.foundation.layout.statusBarsPadding" not in player_data:
     player_data = player_data.replace(
         "import androidx.compose.foundation.layout.fillMaxSize",
-        "import androidx.compose.foundation.layout.fillMaxSize\\nimport androidx.compose.foundation.layout.statusBarsPadding",
+        "import androidx.compose.foundation.layout.fillMaxSize\nimport androidx.compose.foundation.layout.statusBarsPadding",
         1
     )
-output_overlay_anchor = "    AnimatedVisibility(\\n        visible = showFullScreenLyrics,"
+output_overlay_anchor = "    AnimatedVisibility(\n        visible = showFullScreenLyrics,"
 if "NovaOutputButton(" not in player_data:
     if output_overlay_anchor not in player_data:
         raise SystemExit("Common player overlay insertion point not found.")
