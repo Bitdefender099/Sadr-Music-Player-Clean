@@ -28,7 +28,7 @@ internal object CustomEqPresetCodec {
         val encodedName = Base64.getUrlEncoder().withoutPadding()
             .encodeToString(preset.name.trim().toByteArray(StandardCharsets.UTF_8))
         val encodedBands = preset.bands.joinToString(";") {
-            "\${it.frequencyHz},\${it.gainDb},\${it.q},\${it.filterType.name},\${if (it.enabled) 1 else 0}"
+            "${it.frequencyHz},${it.gainDb},${it.q},${it.filterType.name},${if (it.enabled) 1 else 0}"
         }
         val graphicGains = preset.graphicGainsDb?.joinToString(",") ?: "-"
         val graphicEnabled = preset.graphicEqEnabled?.let { if (it) "1" else "0" } ?: "-"
