@@ -2,5 +2,11 @@
 <resources>
     <string name="app_name">Nova AI</string>
     <string name="app_tagline">Smart Music &amp; DLNA Player</string>
+    <string name="crash_title">Nova AI encountered an error</string>
+    <string name="crash_instructions">Copy this report and send it to the developer or support team. It contains details about the startup failure.</string>
+    <string name="crash_copied">Crash report copied</string>
+    <string name="crash_copy">Copy crash report</string>
+    <string name="crash_retry">Clear report and retry</string>
+    <string name="crash_clip_label">Nova AI crash report</string>
     <string name="cast_receiver_app_id">CC1AD845</string>
 </resources>

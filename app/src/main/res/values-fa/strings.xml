@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Nova AI</string>
+    <string name="app_tagline">پخش‌کنندهٔ موسیقی و DLNA هوشمند</string>
+    <string name="crash_title">Nova AI با خطا روبه‌رو شد</string>
+    <string name="crash_instructions">این گزارش را کپی کن و برای بررسی خطای شروع برنامه به پشتیبانی یا توسعه‌دهنده بفرست. جزئیات فنی مشکل در آن ثبت شده است.</string>
+    <string name="crash_copied">گزارش خطا کپی شد</string>
+    <string name="crash_copy">کپی گزارش خطا</string>
+    <string name="crash_retry">پاک‌کردن گزارش و تلاش دوباره</string>
+    <string name="crash_clip_label">گزارش خطای Nova AI</string>
+</resources>

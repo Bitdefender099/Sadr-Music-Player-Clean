@@ -58,8 +58,11 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -133,10 +136,10 @@ class MainActivity : ComponentActivity() {
                     Modifier.fillMaxSize().background(Color(0xFF090B12)).padding(20.dp),
                     verticalArrangement = Arrangement.Center
                 ) {
-                    Text("Nova AI encountered an error", color = Color.White, fontSize = 22.sp)
+                    Text(context.getString(R.string.crash_title), color = Color.White, fontSize = 22.sp)
                     Spacer(Modifier.height(10.dp))
                     Text(
-                        "Copy this report and send it in the ChatGPT conversation. It identifies the exact startup failure.",
+                        context.getString(R.string.crash_instructions),
                         color = Color(0xFFB7A5E8)
                     )
                     Spacer(Modifier.height(12.dp))
@@ -149,11 +152,11 @@ class MainActivity : ComponentActivity() {
                     Button(
                         onClick = {
                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Nova AI crash report", crashReport))
-                            android.widget.Toast.makeText(context, "Crash report copied", android.widget.Toast.LENGTH_LONG).show()
+                            clipboard.setPrimaryClip(android.content.ClipData.newPlainText(context.getString(R.string.crash_clip_label), crashReport))
+                            android.widget.Toast.makeText(context, context.getString(R.string.crash_copied), android.widget.Toast.LENGTH_LONG).show()
                         },
                         modifier = Modifier.fillMaxWidth()
-                    ) { Text("Copy crash report") }
+                    ) { Text(context.getString(R.string.crash_copy)) }
                     OutlinedButton(
                         onClick = {
                             diagnostics.edit().remove("last_crash_report").putString("startup_phase", "retry_requested").apply()
@@ -161,7 +164,7 @@ class MainActivity : ComponentActivity() {
                             recreate()
                         },
                         modifier = Modifier.fillMaxWidth()
-                    ) { Text("Clear report and retry") }
+                    ) { Text(context.getString(R.string.crash_retry)) }
                 }
             } else {
                 val controller = mediaController
@@ -272,6 +275,43 @@ private fun NavaYarEntry(
                         )
                         Text(
                             character.toString(),
+                            modifier = Modifier.drawBehind {
+                                if (letterAlpha > 0.02f) {
+                                    val center = Offset(size.width / 2f, size.height / 2f)
+                                    val glowRadius = size.maxDimension * 1.15f
+                                    drawCircle(
+                                        brush = Brush.radialGradient(
+                                            colors = listOf(
+                                                Color(0xFFB7F5FF).copy(alpha = letterAlpha * 0.42f),
+                                                Color(0xFFB69CFF).copy(alpha = letterAlpha * 0.20f),
+                                                Color.Transparent
+                                            ),
+                                            center = center,
+                                            radius = glowRadius
+                                        ),
+                                        radius = glowRadius,
+                                        center = center
+                                    )
+                                    for (ray in 0 until 8) {
+                                        val angle = ray * (PI / 4.0)
+                                        val innerRadius = size.minDimension * 0.08f
+                                        val outerRadius = size.maxDimension * if (ray % 2 == 0) 0.78f else 0.62f
+                                        drawLine(
+                                            color = Color(0xFF9FEAFF).copy(alpha = letterAlpha * 0.28f),
+                                            start = Offset(
+                                                center.x + cos(angle).toFloat() * innerRadius,
+                                                center.y + sin(angle).toFloat() * innerRadius
+                                            ),
+                                            end = Offset(
+                                                center.x + cos(angle).toFloat() * outerRadius,
+                                                center.y + sin(angle).toFloat() * outerRadius
+                                            ),
+                                            strokeWidth = 0.9.dp.toPx(),
+                                            cap = StrokeCap.Round
+                                        )
+                                    }
+                                }
+                            }.padding(horizontal = 4.dp, vertical = 8.dp),
                             color = Color.White.copy(alpha = letterAlpha),
                             fontSize = 30.sp,
                             fontWeight = FontWeight.Bold
