@@ -98,6 +98,7 @@ object BuiltInEqPresets {
      * sample rate, crossfade, or other playback settings.
      */
     fun apply(preset: EqPreset, processor: ParametricEqAudioProcessor) {
+        processor.resetFilterTypesToPeaking()
         val gains = (0 until processor.bandCount).map { index ->
             preset.gainAt(processor.bandSettings(index).frequencyHz)
         }
