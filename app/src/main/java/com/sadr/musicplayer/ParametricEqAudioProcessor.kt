@@ -237,10 +237,6 @@ class ParametricEqAudioProcessor : AudioProcessor {
         var maximumDb = 0.0
         for (frequency in candidates) {
             val omega = 2.0 * PI * frequency / rate
-            val cosine1 = cos(omega)
-            val sine1 = sin(omega)
-            val cosine2 = cos(2.0 * omega)
-            val sine2 = sin(2.0 * omega)
             var cascadeDb = 0.0
             for (coefficient in coefficients) {
                 cascadeDb += coefficientMagnitudeDb(coefficient, omega)
