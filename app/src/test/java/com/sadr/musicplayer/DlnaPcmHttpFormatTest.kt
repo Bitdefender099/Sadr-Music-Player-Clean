@@ -20,6 +20,46 @@ class DlnaPcmHttpFormatTest {
     }
 
     @Test
+    fun selectsL16OnlyWhenAdvertisedRateAndChannelsMatch() {
+        val supported = listOf(DlnaProtocolInfo(
+            "http-get", "*", "audio/L16;rate=48000;channels=2", "*"
+        ))
+        assertEquals(DlnaPcmHttpFormat.L16, selectDlnaPcmHttpFormat(supported))
+    }
+
+    @Test
+    fun rejectsL16WhenRateOrChannelsDoNotMatch() {
+        val wrongRate = listOf(DlnaProtocolInfo(
+            "http-get", "*", "audio/L16;rate=44100;channels=2", "*"
+        ))
+        val wrongChannels = listOf(DlnaProtocolInfo(
+            "http-get", "*", "audio/L16;rate=48000;channels=1", "*"
+        ))
+        assertThrows(IllegalArgumentException::class.java) {
+            selectDlnaPcmHttpFormat(wrongRate)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            selectDlnaPcmHttpFormat(wrongChannels)
+        }
+    }
+
+    @Test
+    fun selectsWavOnlyWhenRendererExplicitlyAdvertisesIt() {
+        val supported = listOf(DlnaProtocolInfo("http-get", "*", "audio/wav", "*"))
+        assertEquals(DlnaPcmHttpFormat.WAV, selectDlnaPcmHttpFormat(supported))
+    }
+
+    @Test
+    fun refusesUnknownOrEmptyRendererCapabilitiesInsteadOfGuessing() {
+        assertThrows(IllegalArgumentException::class.java) {
+            selectDlnaPcmHttpFormat(emptyList())
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            selectDlnaPcmHttpFormat(listOf(DlnaProtocolInfo("http-get", "*", "audio/mpeg", "*")))
+        }
+    }
+
+    @Test
     fun l16PayloadUsesNetworkByteOrderForEveryPcm16Sample() {
         val littleEndian = byteArrayOf(0x34, 0x12, 0x78, 0x56, 0x00, 0x80.toByte(), 0xff.toByte(), 0x7f)
         val expectedBigEndian = byteArrayOf(0x12, 0x34, 0x56, 0x78, 0x80.toByte(), 0x00, 0x7f, 0xff.toByte())
