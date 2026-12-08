@@ -35,6 +35,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.mediarouter.media.MediaControlIntent
@@ -74,6 +76,7 @@ fun NovaOutputButton(modifier: Modifier = Modifier) {
 @Composable
 private fun NovaOutputDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
     val router = remember(context) { MediaRouter.getInstance(context) }
     val selector = remember {
@@ -232,7 +235,19 @@ private fun NovaOutputDialog(onDismiss: () -> Unit) {
                         }
                     ) { Text(stringResource(R.string.nova_output_disconnect)) }
                 }
-                errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                errorMessage?.let { diagnostic ->
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(diagnostic, color = MaterialTheme.colorScheme.onErrorContainer, style = MaterialTheme.typography.bodySmall)
+                            TextButton(
+                                onClick = { clipboard.setText(AnnotatedString("Nova AI DLNA diagnostic\n" + diagnostic)) }
+                            ) { Text(stringResource(R.string.nova_copy_error)) }
+                        }
+                    }
+                }
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.nova_output_close)) } }
