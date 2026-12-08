@@ -706,16 +706,19 @@ nova_splash_target.write_text(nova_splash_source.read_text())
 main_activity = root / "app/src/main/java/chromahub/rhythm/app/activities/MainActivity.kt"
 main_data = main_activity.read_text()
 splash_start = "                                // App logo, name and tagline at the bottom (matches splash branding)"
-splash_tagline_anchor = "                                    Text(\n                                        text = stringResource(R.string.splash_tagline),"
+splash_row_start = "                                    Row(\n                                        verticalAlignment = Alignment.CenterVertically"
+splash_status_anchor = "                                    val preparingScanText = remember"
 if "NovaSplashBrand(" not in main_data:
-    start = main_data.find(splash_start)
-    end = main_data.find(splash_tagline_anchor, start)
-    if start < 0 or end < 0:
-        raise SystemExit("Rhythm startup branding block not found; refusing unsafe splash replacement.")
-    main_data = main_data[:start] + """                                // Nova AI's animated, outward-radiating wordmark.
-                                NovaSplashBrand(modifier = Modifier.padding(horizontal = 24.dp))
-
-""" + main_data[end:]
+    block_start = main_data.find(splash_start)
+    start = main_data.find(splash_row_start, block_start)
+    end = main_data.find(splash_status_anchor, start)
+    if block_start < 0 or start < 0 or end < 0:
+        raise SystemExit("Rhythm startup logo row/tagline block not found; refusing unsafe splash replacement.")
+    main_data = (
+        main_data[:start]
+        + "                                    NovaSplashBrand(modifier = Modifier.padding(horizontal = 24.dp))\n\n"
+        + main_data[end:]
+    )
 main_activity.write_text(main_data)
 
 # Keep the two-line brand consistent across the in-app startup screen and app resources.
