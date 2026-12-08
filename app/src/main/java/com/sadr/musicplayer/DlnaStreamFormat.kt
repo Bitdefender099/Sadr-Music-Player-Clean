@@ -11,29 +11,56 @@ internal data class DlnaStreamFormat(
     val additionalInfo: String = "*"
 )
 
+/** True only for the PCM byte layout and rate emitted by the current DLNA tap. */
+internal fun isSupportedL16ContentFormat(contentFormat: String): Boolean {
+    val parts = contentFormat.split(';')
+    if (!parts.firstOrNull().orEmpty().trim().equals("audio/L16", ignoreCase = true)) return false
+    val parameters = parts.drop(1).mapNotNull { part ->
+        val separator = part.indexOf('=')
+        if (separator <= 0) null
+        else part.substring(0, separator).trim().lowercase(java.util.Locale.ROOT) to
+            part.substring(separator + 1).trim().trim('"')
+    }.toMap()
+    return parameters["rate"] == "48000" && parameters["channels"] == "2"
+}
+
+/** Accept only formats for which the streaming server has a matching byte encoder. */
+internal fun isSupportedDlnaStreamMimeType(mimeType: String): Boolean {
+    val base = mimeType.substringBefore(';').trim()
+    return base.equals("audio/wav", true) ||
+        base.equals("audio/x-wav", true) ||
+        isSupportedL16ContentFormat(mimeType)
+}
+
 internal fun selectDlnaStreamFormat(protocols: List<DlnaProtocolInfo>): DlnaStreamFormat? {
     val httpGet = protocols.filter { it.protocol.equals("http-get", ignoreCase = true) }
-    fun baseFormat(info: DlnaProtocolInfo) = info.contentFormat.substringBefore(';').trim()
 
-    // 1) Explicit WAV, 2) explicit 48 kHz stereo L16, 3) wildcard sink (least trusted).
-    httpGet.firstOrNull {
-        baseFormat(it).equals("audio/wav", true) || baseFormat(it).equals("audio/x-wav", true)
-    }?.let { return DlnaStreamFormat("audio/wav", rawLpcm = false, additionalInfo = it.additionalInfo.ifBlank { "*" }) }
-
-    httpGet.firstOrNull { protocol ->
-        val format = protocol.contentFormat.trim()
-        format.substringBefore(';').equals("audio/L16", true) &&
-            Regex("(?:^|;)\\s*rate\\s*=\\s*48000(?:;|$)", RegexOption.IGNORE_CASE).containsMatchIn(format) &&
-            Regex("(?:^|;)\\s*channels\\s*=\\s*2(?:;|$)", RegexOption.IGNORE_CASE).containsMatchIn(format)
-    }?.let {
+    // Prefer the receiver's explicit 48 kHz stereo LPCM profile. WAV is a
+    // container fallback, not the preferred path for this PCM-processing tap.
+    httpGet.firstOrNull { isSupportedL16ContentFormat(it.contentFormat) }?.let {
         return DlnaStreamFormat(
-            "audio/L16;rate=48000;channels=2", rawLpcm = true,
+            mimeType = it.contentFormat.trim(),
+            rawLpcm = true,
             additionalInfo = it.additionalInfo.ifBlank { "*" }
         )
     }
 
-    return httpGet.firstOrNull { baseFormat(it) == "*" }
-        ?.let { DlnaStreamFormat("audio/wav", rawLpcm = false, additionalInfo = "*") }
+    // Preserve the advertised WAV MIME exactly: audio/x-wav is not audio/wav
+    // for strict protocolInfo matching even if both use the same WAV payload.
+    httpGet.firstOrNull {
+        val base = it.contentFormat.substringBefore(';').trim()
+        base.equals("audio/wav", true) || base.equals("audio/x-wav", true)
+    }?.let {
+        return DlnaStreamFormat(
+            mimeType = it.contentFormat.trim(),
+            rawLpcm = false,
+            additionalInfo = it.additionalInfo.ifBlank { "*" }
+        )
+    }
+
+    return httpGet.firstOrNull {
+        it.contentFormat.substringBefore(';').trim() == "*"
+    }?.let { DlnaStreamFormat("audio/wav", rawLpcm = false, additionalInfo = "*") }
 }
 
 /** Fourth protocolInfo field to advertise for a served MIME type, taken from the renderer's own sink list. */
