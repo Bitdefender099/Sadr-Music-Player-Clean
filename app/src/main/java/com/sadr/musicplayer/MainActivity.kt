@@ -297,6 +297,7 @@ private fun SadrPlayer(
     service: NovaPlaybackService
 ) {
     val dsp = service.dsp
+    val graphicEq = service.graphicEq
     val dlnaPcmTap = service.dlnaPcmTap
     val context = androidx.compose.ui.platform.LocalContext.current
     val resolver = context.contentResolver
@@ -519,6 +520,16 @@ private fun SadrPlayer(
     var selectedEqBand by remember { mutableIntStateOf(0) }
     var eqSettings by remember { mutableStateOf(dsp.bandSettings(0)) }
     var eqEnabled by remember { mutableStateOf(dspPreferences.getBoolean("eq_enabled", true)) }
+    var graphicEqEnabled by remember { mutableStateOf(dspPreferences.getBoolean("graphic_eq_enabled", false)) }
+    var graphicEqGains by remember {
+        mutableStateOf(
+            dspPreferences.getString("graphic_eq_gains_v1", null)
+                ?.split(',')
+                ?.mapNotNull { it.toFloatOrNull() }
+                ?.takeIf { it.size == GraphicEqAudioProcessor.BAND_COUNT && it.all { gain -> gain.isFinite() } }
+                ?: List(GraphicEqAudioProcessor.BAND_COUNT) { 0f }
+        )
+    }
     var preampDb by remember { mutableFloatStateOf(dspPreferences.getFloat("preamp_db", 0f).let { if (it.isFinite()) it.coerceIn(-18f, 6f) else 0f }) }
     var compressorEnabled by remember { mutableStateOf(dspPreferences.getBoolean("compressor_enabled", false)) }
     var compressorThresholdDb by remember { mutableFloatStateOf(dspPreferences.getFloat("compressor_threshold_db", -18f).let { if (it.isFinite()) it.coerceIn(-36f, 0f) else -18f }) }
@@ -858,6 +869,15 @@ private fun SadrPlayer(
                 .putString("eq_bands_v1", encodedBands)
                 .apply()
         }
+    }
+
+    LaunchedEffect(graphicEqEnabled, graphicEqGains) {
+        graphicEq.enabled = graphicEqEnabled
+        graphicEq.setGains(graphicEqGains)
+        dspPreferences.edit()
+            .putBoolean("graphic_eq_enabled", graphicEqEnabled)
+            .putString("graphic_eq_gains_v1", graphicEqGains.joinToString(","))
+            .apply()
     }
 
     DisposableEffect(player) {
@@ -3007,6 +3027,27 @@ private fun SadrPlayer(
                             )
                             Text(tx("این نسخه محدودکنندهٔ قلهٔ نمونه‌ای دارد، نه True-Peak با oversampling و look-ahead. برای خروجی کاملاً بیت‌پرفکت باید پردازش‌ها خاموش باشند."), color = Color(0xFFFFC77A), fontSize = 10.sp)
 
+                            GraphicEqPanel(
+                                uiLanguage = uiLanguage,
+                                enabled = graphicEqEnabled,
+                                gainsDb = graphicEqGains,
+                                frequenciesHz = (0 until graphicEq.bandCount).map(graphicEq::bandFrequencyHz),
+                                onEnabledChange = { graphicEqEnabled = it },
+                                onGainChange = { index, value ->
+                                    graphicEqGains = graphicEqGains.toMutableList().also { it[index] = value }
+                                }
+                            )
+                            Divider(color = Color(0xFF343241))
+                            Text(
+                                if (uiLanguage == "fa") "اکولایزر پارامتریک ۶۴ فیلتری" else "64-filter Parametric EQ",
+                                color = Mint,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                if (uiLanguage == "fa") "این بخش فرکانس، Gain و Q هر فیلتر را جداگانه تنظیم می‌کند." else "Edit each parametric filter's frequency, gain and Q independently.",
+                                color = Color(0xFF9BA4BA),
+                                fontSize = 10.sp
+                            )
                             Text(tx("انتخاب باند: ") + (selectedEqBand + 1) + tx(" از ۶۴"), color = Mint, fontSize = 12.sp)
                             Slider(
                                 value = selectedEqBand.toFloat(),
