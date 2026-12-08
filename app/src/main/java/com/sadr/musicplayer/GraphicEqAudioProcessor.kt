@@ -48,7 +48,7 @@ class GraphicEqAudioProcessor : AudioProcessor {
     @Volatile var enabled: Boolean = false
 
     @Volatile private var filterBank = FilterBank(emptyArray(), IntArray(0))
-    private var oldFilterBank: FilterBank? = null
+    @Volatile private var oldFilterBank: FilterBank? = null
     private var transitionFramePosition = 0
     private var transitionFrameCount = 1
 
@@ -136,7 +136,15 @@ class GraphicEqAudioProcessor : AudioProcessor {
             throw AudioProcessor.UnhandledAudioFormatException(inputAudioFormat)
         }
         inputFormat = inputAudioFormat
-        outputFormat = inputAudioFormat
+        // Promote integer PCM to float before any boost so the following DSP
+        // limiter can protect peaks without an earlier 16-bit clipping stage.
+        outputFormat = if (inputAudioFormat.encoding == C.ENCODING_PCM_16BIT) {
+            AudioProcessor.AudioFormat(
+                inputAudioFormat.sampleRate,
+                inputAudioFormat.channelCount,
+                C.ENCODING_PCM_FLOAT
+            )
+        } else inputAudioFormat
         sampleRate = inputAudioFormat.sampleRate
         channelCount = inputAudioFormat.channelCount
         allocateFilterState()
@@ -152,22 +160,35 @@ class GraphicEqAudioProcessor : AudioProcessor {
         val bytes = inputBuffer.remaining()
         if (bytes == 0) return
 
+        val inputBytesPerSample = if (inputFormat.encoding == C.ENCODING_PCM_FLOAT) {
+            Float.SIZE_BYTES
+        } else Short.SIZE_BYTES
+        val outputBytesPerSample = if (outputFormat.encoding == C.ENCODING_PCM_FLOAT) {
+            Float.SIZE_BYTES
+        } else Short.SIZE_BYTES
+        val sampleCount = bytes / inputBytesPerSample
+        val outputBytes = sampleCount * outputBytesPerSample
+
         if (!enabled) {
             resetSignalState()
-            val bypass = obtainOutputBuffer(bytes, inputBuffer.order())
-            bypass.put(inputBuffer)
+            oldFilterBank = null
+            transitionFramePosition = 0
+            val bypass = obtainOutputBuffer(outputBytes, inputBuffer.order())
+            if (inputFormat.encoding == C.ENCODING_PCM_16BIT &&
+                outputFormat.encoding == C.ENCODING_PCM_FLOAT
+            ) {
+                val source = inputBuffer.duplicate().order(inputBuffer.order())
+                repeat(sampleCount) { bypass.putFloat(source.short.toFloat() / 32768f) }
+                inputBuffer.position(inputBuffer.limit())
+            } else {
+                bypass.put(inputBuffer)
+            }
             bypass.flip()
             outputBuffer = bypass
             return
         }
 
-        val bytesPerSample = if (inputFormat.encoding == C.ENCODING_PCM_FLOAT) {
-            Float.SIZE_BYTES
-        } else {
-            Short.SIZE_BYTES
-        }
-        val sampleCount = bytes / bytesPerSample
-        val output = obtainOutputBuffer(bytes, inputBuffer.order())
+        val output = obtainOutputBuffer(outputBytes, inputBuffer.order())
         val source = inputBuffer.duplicate().order(inputBuffer.order())
         val oldBank = oldFilterBank
 
@@ -189,7 +210,7 @@ class GraphicEqAudioProcessor : AudioProcessor {
                 current
             }
 
-            if (inputFormat.encoding == C.ENCODING_PCM_FLOAT) {
+            if (outputFormat.encoding == C.ENCODING_PCM_FLOAT) {
                 output.putFloat(rendered.toFloat())
             } else {
                 val quantized = (rendered.coerceIn(-1.0, 0.999969482421875) * 32768.0)
