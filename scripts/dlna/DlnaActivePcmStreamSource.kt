@@ -6,7 +6,7 @@ package com.sadr.musicplayer
  * resolve the active tap for every read instead of retaining the old deck.
  */
 class DlnaActivePcmStreamSource(
-    private val activeTap: () -> DlnaPcmTapAudioProcessor
+    private val activeTap: () -> DlnaPcmStreamSource
 ) : DlnaPcmStreamSource {
     override fun currentFormat(): DlnaPcmTapAudioProcessor.PcmFormat? =
         activeTap().currentFormat()

@@ -1,27 +1,35 @@
 package com.sadr.musicplayer
 
-import androidx.media3.common.C
-import androidx.media3.common.audio.AudioProcessor
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class DlnaActivePcmStreamSourceTest {
+    private class FakePcmSource(
+        private val sampleRate: Int,
+        private val marker: ByteArray
+    ) : DlnaPcmStreamSource {
+        override fun currentFormat() =
+            DlnaPcmTapAudioProcessor.PcmFormat(sampleRate, 2)
+
+        override fun takePacket(timeoutMs: Long): ByteArray = marker
+        override fun hasOverflowed(): Boolean = false
+        override fun isStreamEnded(): Boolean = false
+    }
+
     @Test
     fun resolvesTheCurrentPlayerTapAfterRhythmSwapsDecks() {
-        val playerA = DlnaPcmTapAudioProcessor()
-        val playerB = DlnaPcmTapAudioProcessor()
-        playerA.configure(AudioProcessor.AudioFormat(44_100, 2, C.ENCODING_PCM_16BIT))
-        playerB.configure(AudioProcessor.AudioFormat(48_000, 2, C.ENCODING_PCM_16BIT))
-
-        var activeTap = playerA
+        val playerA = FakePcmSource(44_100, byteArrayOf(1, 2, 3, 4))
+        val playerB = FakePcmSource(48_000, byteArrayOf(5, 6, 7, 8))
+        var activeTap: DlnaPcmStreamSource = playerA
         val source = DlnaActivePcmStreamSource { activeTap }
-        assertEquals(DlnaPcmTapAudioProcessor.PcmFormat(44_100, 2), source.currentFormat())
 
-        // The HTTP stream must follow Rhythm's active A/B deck after a swap.
+        assertEquals(DlnaPcmTapAudioProcessor.PcmFormat(44_100, 2), source.currentFormat())
+        assertArrayEquals(byteArrayOf(1, 2, 3, 4), source.takePacket())
+
+        // The HTTP stream must resolve the new active source after an A/B deck swap.
         activeTap = playerB
         assertEquals(DlnaPcmTapAudioProcessor.PcmFormat(48_000, 2), source.currentFormat())
-
-        playerA.close()
-        playerB.close()
+        assertArrayEquals(byteArrayOf(5, 6, 7, 8), source.takePacket())
     }
 }
