@@ -538,6 +538,7 @@ private fun SadrPlayer(
     var limiterCeilingDb by remember { mutableFloatStateOf(dspPreferences.getFloat("limiter_ceiling_db", -1f).let { if (it.isFinite()) it.coerceIn(-6f, 0f) else -1f }) }
     var selectedEqPreset by remember { mutableStateOf(dspPreferences.getString("selected_preset", "flat")?.takeIf { it == "custom" || BuiltInEqPresets.find(it) != null } ?: "flat") }
     var presetMenuExpanded by remember { mutableStateOf(false) }
+    var filterTypeMenuExpanded by remember { mutableStateOf(false) }
     val customPresetPreferences = remember(context) {
         context.getSharedPreferences("nova_ai_custom_eq_presets", Context.MODE_PRIVATE)
     }
@@ -871,8 +872,8 @@ private fun SadrPlayer(
         }
     }
 
-    LaunchedEffect(graphicEqEnabled, graphicEqGains) {
-        graphicEq.enabled = graphicEqEnabled
+    LaunchedEffect(graphicEqEnabled, graphicEqGains, eqEnabled) {
+        graphicEq.enabled = graphicEqEnabled && eqEnabled
         graphicEq.setGains(graphicEqGains)
         dspPreferences.edit()
             .putBoolean("graphic_eq_enabled", graphicEqEnabled)
@@ -3029,25 +3030,101 @@ private fun SadrPlayer(
 
                             GraphicEqPanel(
                                 uiLanguage = uiLanguage,
+                                masterEnabled = eqEnabled,
                                 enabled = graphicEqEnabled,
                                 gainsDb = graphicEqGains,
                                 frequenciesHz = (0 until graphicEq.bandCount).map(graphicEq::bandFrequencyHz),
                                 onEnabledChange = { graphicEqEnabled = it },
                                 onGainChange = { index, value ->
                                     graphicEqGains = graphicEqGains.toMutableList().also { it[index] = value }
-                                }
+                                },
+                                onReset = { graphicEqGains = List(GraphicEqAudioProcessor.BAND_COUNT) { 0f } }
                             )
                             Divider(color = Color(0xFF343241))
                             Text(
-                                if (uiLanguage == "fa") "اکولایزر پارامتریک ۶۴ فیلتری" else "64-filter Parametric EQ",
+                                when (uiLanguage) {
+                                    "fa" -> "اکولایزر پارامتریک ۶۴ فیلتری"
+                                    "ru" -> "64-фильтровый параметрический эквалайзер"
+                                    "ar" -> "معادل بارامتري من 64 مرشحًا"
+                                    else -> "64-filter Parametric EQ"
+                                },
                                 color = Mint,
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
-                                if (uiLanguage == "fa") "این بخش فرکانس، Gain و Q هر فیلتر را جداگانه تنظیم می‌کند." else "Edit each parametric filter's frequency, gain and Q independently.",
+                                when (uiLanguage) {
+                                    "fa" -> "فرکانس، Gain، Q، نوع و وضعیت هر فیلتر را مستقل تنظیم کن."
+                                    "ru" -> "Настраивайте частоту, Gain, Q, тип и состояние каждого фильтра отдельно."
+                                    "ar" -> "اضبط التردد وGain وQ ونوع كل مرشح وحالته بشكل مستقل."
+                                    else -> "Edit each filter's frequency, gain, Q, type and enabled state independently."
+                                },
                                 color = Color(0xFF9BA4BA),
                                 fontSize = 10.sp
                             )
+                            ParametricEqResponseGraph(
+                                uiLanguage = uiLanguage,
+                                responseDbAt = dsp::frequencyResponseDb
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(if (uiLanguage == "fa") "نوع فیلتر" else if (uiLanguage == "ru") "Тип фильтра" else if (uiLanguage == "ar") "نوع المرشح" else "Filter type", fontWeight = FontWeight.SemiBold)
+                                    Text(eqFilterTypeLabel(eqSettings.filterType, uiLanguage), color = Color(0xFF9BA4BA), fontSize = 10.sp)
+                                }
+                                Box {
+                                    OutlinedButton(onClick = { filterTypeMenuExpanded = true }, enabled = eqEnabled) {
+                                        Text(eqFilterTypeLabel(eqSettings.filterType, uiLanguage))
+                                    }
+                                    DropdownMenu(
+                                        expanded = filterTypeMenuExpanded,
+                                        onDismissRequest = { filterTypeMenuExpanded = false }
+                                    ) {
+                                        EqFilterType.values().forEach { type ->
+                                            DropdownMenuItem(
+                                                text = { Text(eqFilterTypeLabel(type, uiLanguage)) },
+                                                onClick = {
+                                                    eqSettings = eqSettings.copy(filterType = type)
+                                                    dsp.setBand(
+                                                        selectedEqBand, eqSettings.frequencyHz, eqSettings.gainDb,
+                                                        eqSettings.q, type, eqSettings.enabled
+                                                    )
+                                                    selectedEqPreset = "custom"
+                                                    selectedCustomPresetName = ""
+                                                    dspPreferences.edit().remove("selected_custom_preset_name").apply()
+                                                    filterTypeMenuExpanded = false
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(if (uiLanguage == "fa") "فعال بودن این فیلتر" else if (uiLanguage == "ru") "Фильтр включён" else if (uiLanguage == "ar") "تفعيل هذا المرشح" else "Filter enabled", fontWeight = FontWeight.SemiBold)
+                                    Text(if (uiLanguage == "fa") "فقط همین فیلتر را روشن یا خاموش می‌کند." else if (uiLanguage == "ru") "Включает или отключает только выбранный фильтр." else if (uiLanguage == "ar") "يشغّل المرشح المحدد أو يوقفه فقط." else "Toggles only the selected filter.", color = Color(0xFF9BA4BA), fontSize = 10.sp)
+                                }
+                                Switch(
+                                    checked = eqSettings.enabled,
+                                    enabled = eqEnabled,
+                                    onCheckedChange = { value ->
+                                        eqSettings = eqSettings.copy(enabled = value)
+                                        dsp.setBand(
+                                            selectedEqBand, eqSettings.frequencyHz, eqSettings.gainDb,
+                                            eqSettings.q, eqSettings.filterType, value
+                                        )
+                                        selectedEqPreset = "custom"
+                                        selectedCustomPresetName = ""
+                                        dspPreferences.edit().remove("selected_custom_preset_name").apply()
+                                    }
+                                )
+                            }
                             Text(tx("انتخاب باند: ") + (selectedEqBand + 1) + tx(" از ۶۴"), color = Mint, fontSize = 12.sp)
                             Slider(
                                 value = selectedEqBand.toFloat(),
@@ -3064,7 +3141,7 @@ private fun SadrPlayer(
                                 selectedEqPreset = "custom"
                                     selectedCustomPresetName = ""
                                     dspPreferences.edit().remove("selected_custom_preset_name").apply()
-                                dsp.setBand(selectedEqBand, safeFrequency, eqSettings.gainDb, eqSettings.q)
+                                dsp.setBand(selectedEqBand, safeFrequency, eqSettings.gainDb, eqSettings.q, eqSettings.filterType, eqSettings.enabled)
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(tx("فرکانس مرکزی"), fontWeight = FontWeight.SemiBold)
@@ -3076,7 +3153,7 @@ private fun SadrPlayer(
                                 valueRange = 20f..20000f,
                                 unit = "Hz",
                                 decimals = 1,
-                                enabled = eqEnabled,
+                                enabled = eqEnabled && eqSettings.enabled,
                                 sliderValue = frequencyToSlider(eqSettings.frequencyHz),
                                 onSliderValue = { normalized -> updateEqFrequency(sliderToFrequency(normalized)) },
                                 onValueChange = { updateEqFrequency(it) }
@@ -3091,13 +3168,13 @@ private fun SadrPlayer(
                                 valueRange = -12f..12f,
                                 unit = "dB",
                                 decimals = 1,
-                                enabled = eqEnabled,
+                                enabled = eqEnabled && eqSettings.enabled && eqFilterUsesGain(eqSettings.filterType),
                                 onValueChange = { value ->
                                     eqSettings = eqSettings.copy(gainDb = value)
                                     selectedEqPreset = "custom"
                                     selectedCustomPresetName = ""
                                     dspPreferences.edit().remove("selected_custom_preset_name").apply()
-                                    dsp.setBand(selectedEqBand, eqSettings.frequencyHz, value, eqSettings.q)
+                                    dsp.setBand(selectedEqBand, eqSettings.frequencyHz, value, eqSettings.q, eqSettings.filterType, eqSettings.enabled)
                                 }
                             )
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -3110,13 +3187,13 @@ private fun SadrPlayer(
                                 valueRange = 0.1f..10f,
                                 unit = "",
                                 decimals = 2,
-                                enabled = eqEnabled,
+                                enabled = eqEnabled && eqSettings.enabled,
                                 onValueChange = { value ->
                                     eqSettings = eqSettings.copy(q = value)
                                     selectedEqPreset = "custom"
                                     selectedCustomPresetName = ""
                                     dspPreferences.edit().remove("selected_custom_preset_name").apply()
-                                    dsp.setBand(selectedEqBand, eqSettings.frequencyHz, eqSettings.gainDb, value)
+                                    dsp.setBand(selectedEqBand, eqSettings.frequencyHz, eqSettings.gainDb, value, eqSettings.filterType, eqSettings.enabled)
                                 }
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -3131,13 +3208,25 @@ private fun SadrPlayer(
                                     dspPreferences.edit().remove("selected_custom_preset_name").apply()
                                 }) { Text(tx("صفر کردن بهره همه باندها")) }
                                 OutlinedButton(onClick = {
-                                    val band = dsp.bandSettings(selectedEqBand)
-                                    dsp.setBand(selectedEqBand, band.frequencyHz, 0f, 1f)
+                                    dsp.resetBand(selectedEqBand)
                                     eqSettings = dsp.bandSettings(selectedEqBand)
                                     selectedEqPreset = "custom"
                                     selectedCustomPresetName = ""
                                     dspPreferences.edit().remove("selected_custom_preset_name").apply()
                                 }) { Text(tx("بازنشانی باند")) }
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    dsp.resetAllBands()
+                                    eqSettings = dsp.bandSettings(selectedEqBand)
+                                    selectedEqPreset = "custom"
+                                    selectedCustomPresetName = ""
+                                    dspPreferences.edit().remove("selected_custom_preset_name").apply()
+                                },
+                                enabled = eqEnabled,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(if (uiLanguage == "fa") "بازنشانی همه ۶۴ فیلتر" else if (uiLanguage == "ru") "Сбросить все 64 фильтра" else if (uiLanguage == "ar") "إعادة ضبط المرشحات الـ64" else "Reset all 64 filters")
                             }
                             Text(
                                 tx("فرکانس، بهره و Q برای هر باند مستقل است. پردازش روی صدای PCM انجام می‌شود."),
