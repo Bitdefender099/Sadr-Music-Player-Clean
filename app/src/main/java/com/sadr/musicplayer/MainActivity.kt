@@ -217,6 +217,20 @@ private fun NavaYarEntry(
     player: androidx.media3.common.Player,
     service: NovaPlaybackService
 ) {
+    val splashContext = androidx.compose.ui.platform.LocalContext.current
+    val splashLanguage = remember(splashContext) {
+        val preferences = splashContext.getSharedPreferences("nova_ai_language", Context.MODE_PRIVATE)
+        val saved = preferences.getString("language", "system")
+        if (saved == null || saved == "system") {
+            splashContext.resources.configuration.locales[0]?.language ?: "en"
+        } else saved
+    }
+    val splashTagline = when (splashLanguage) {
+        "fa" -> "پخش‌کنندهٔ هوشمند موسیقی و DLNA"
+        "ru" -> "Умный музыкальный проигрыватель и DLNA"
+        "ar" -> "مشغل موسيقى وDLNA ذكي"
+        else -> "Smart Music & DLNA Player"
+    }
     var splashFinished by remember { mutableStateOf(false) }
     val pulse = rememberInfiniteTransition(label = "nava-yar-splash")
     val glow = pulse.animateFloat(
@@ -320,7 +334,7 @@ private fun NavaYarEntry(
                 }
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "Smart Music & DLNA Player",
+                    splashTagline,
                     color = Color(0xFFB7A5E8),
                     fontSize = 13.sp,
                     letterSpacing = 1.sp
@@ -1469,7 +1483,12 @@ private fun SadrPlayer(
                 )
 
                 Text(
-                    "Smart Music & DLNA Player",
+                    when (uiLanguage) {
+                        "fa" -> "پخش‌کنندهٔ هوشمند موسیقی و DLNA"
+                        "ru" -> "Умный музыкальный проигрыватель и DLNA"
+                        "ar" -> "مشغل موسيقى وDLNA ذكي"
+                        else -> "Smart Music & DLNA Player"
+                    },
                     color = Color.White,
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold
