@@ -97,10 +97,10 @@ internal fun GraphicEqPanel(
                 itemsIndexed(gainsDb) { index, gain ->
                     val frequency = formatGraphicFrequency(frequenciesHz[index])
                     val bandDescription = when (uiLanguage) {
-                        "fa" -> "باند \${index + 1}، $frequency، بهره \${String.format(Locale.ROOT, "%+.1f", gain)} دسی‌بل"
-                        "ru" -> "Полоса \${index + 1}, $frequency, усиление \${String.format(Locale.ROOT, "%+.1f", gain)} дБ"
-                        "ar" -> "النطاق \${index + 1}، $frequency، الكسب \${String.format(Locale.ROOT, "%+.1f", gain)} ديسيبل"
-                        else -> "Band \${index + 1}, $frequency, gain \${String.format(Locale.ROOT, "%+.1f", gain)} dB"
+                        "fa" -> "باند ${index + 1}، $frequency، بهره ${String.format(Locale.ROOT, "%+.1f", gain)} دسی‌بل"
+                        "ru" -> "Полоса ${index + 1}, $frequency, усиление ${String.format(Locale.ROOT, "%+.1f", gain)} дБ"
+                        "ar" -> "النطاق ${index + 1}، $frequency، الكسب ${String.format(Locale.ROOT, "%+.1f", gain)} ديسيبل"
+                        else -> "Band ${index + 1}, $frequency, gain ${String.format(Locale.ROOT, "%+.1f", gain)} dB"
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth().height(42.dp),
