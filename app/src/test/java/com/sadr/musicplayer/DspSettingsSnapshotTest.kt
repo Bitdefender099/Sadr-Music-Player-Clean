@@ -31,6 +31,42 @@ class DspSettingsSnapshotTest {
     }
 
     @Test
+    fun roundTripsAllFilterTypesAndEnabledFlags() {
+        val original = sample().copy(
+            bands = sample().bands.mapIndexed { index, band ->
+                band.copy(
+                    filterType = EqFilterType.values()[index % EqFilterType.values().size],
+                    enabled = index % 2 == 0
+                )
+            }
+        )
+        assertEquals(original, DspSettingsSnapshot.decode(original.encode(), 64))
+    }
+
+    @Test
+    fun readsLegacyDsp2SnapshotAsEnabledPeakingFilters() {
+        val original = sample()
+        val legacyBands = original.bands.joinToString(";") { "${it.frequencyHz},${it.gainDb},${it.q}" }
+        val legacy = listOf(
+            "dsp2",
+            if (original.eqEnabled) "1" else "0",
+            original.preampDb.toString(),
+            if (original.compressorEnabled) "1" else "0",
+            original.compressorThresholdDb.toString(),
+            original.compressorRatio.toString(),
+            if (original.limiterEnabled) "1" else "0",
+            original.limiterCeilingDb.toString(),
+            original.selectedPreset,
+            legacyBands
+        ).joinToString("|")
+        val decoded = DspSettingsSnapshot.decode(legacy, 64)!!
+        assertEquals(
+            original.bands.map { it.copy(filterType = EqFilterType.PEAKING, enabled = true) },
+            decoded.bands
+        )
+    }
+
+    @Test
     fun rejectsWrongVersionMissingBandsAndPartialOrCorruptData() {
         val encoded = sample().encode()
         assertNull(DspSettingsSnapshot.decode(null, 64))
