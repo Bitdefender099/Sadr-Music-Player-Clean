@@ -1,3 +1,5 @@
+@file:OptIn(androidx.media3.common.util.UnstableApi::class)
+
 package com.sadr.musicplayer
 
 import java.nio.charset.StandardCharsets
@@ -11,7 +13,6 @@ internal data class CustomEqPreset(
     val graphicEqEnabled: Boolean? = null
 )
 
-@androidx.media3.common.util.UnstableApi
 internal object CustomEqPresetCodec {
     private const val VERSION = "eqp2"
     private const val LEGACY_VERSION = "eqp1"
