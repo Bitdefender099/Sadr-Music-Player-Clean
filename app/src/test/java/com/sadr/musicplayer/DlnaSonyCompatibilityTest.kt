@@ -9,6 +9,7 @@ import org.junit.Test
 class DlnaSonyCompatibilityTest {
     private val sonyLikeSink = listOf(
         DlnaProtocolInfo("http-get", "*", "audio/mpeg", "DLNA.ORG_PN=MP3"),
+        DlnaProtocolInfo("http-get", "*", "audio/wav", "*"),
         DlnaProtocolInfo("http-get", "*", "audio/L16;rate=44100;channels=2", "DLNA.ORG_PN=LPCM"),
         DlnaProtocolInfo("http-get", "*", "audio/L16;rate=48000;channels=2", "DLNA.ORG_PN=LPCM")
     )
