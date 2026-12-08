@@ -7,15 +7,17 @@ import org.junit.Test
 @OptIn(UnstableApi::class)
 class NovaAudioProcessorChainTest {
     @Test
-    fun dlnaTapRunsAfterDspSoReceiverGetsProcessedPcm() {
-        val dsp = ParametricEqAudioProcessor()
+    fun bothEqualizersRunBeforeVisualizerAndDlnaTap() {
+        val graphicEq = GraphicEqAudioProcessor()
+        val parametricEq = ParametricEqAudioProcessor()
         val visualizer = AmbientVisualizerAudioProcessor()
         val tap = DlnaPcmTapAudioProcessor()
 
-        val chain = createNovaAudioProcessorChain(dsp, visualizer, tap)
+        val chain = createNovaAudioProcessorChain(graphicEq, parametricEq, visualizer, tap)
 
-        assertSame(dsp, chain[0])
-        assertSame(visualizer, chain[1])
-        assertSame(tap, chain[2])
+        assertSame(graphicEq, chain[0])
+        assertSame(parametricEq, chain[1])
+        assertSame(visualizer, chain[2])
+        assertSame(tap, chain[3])
     }
 }
