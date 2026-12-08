@@ -41,7 +41,7 @@ class CustomEqPresetCodecTest {
         val name = Base64.getUrlEncoder().withoutPadding()
             .encodeToString(original.name.toByteArray(StandardCharsets.UTF_8))
         val legacyBands = original.bands.joinToString(";") {
-            "\${it.frequencyHz},\${it.gainDb},\${it.q}"
+            "${it.frequencyHz},${it.gainDb},${it.q}"
         }
         val legacy = "eqp1|$name|$legacyBands"
         val decoded = CustomEqPresetCodec.decode(legacy, 64)!!
