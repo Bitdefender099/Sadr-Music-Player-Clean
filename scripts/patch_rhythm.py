@@ -199,6 +199,7 @@ output_english_strings = [
     ("nova_output_pcm_desc", "PCM audio over local network"),
     ("nova_output_disconnect", "Disconnect DLNA"),
     ("nova_output_close", "Close"),
+    ("nova_copy_error", "Copy error details"),
 ]
 output_persian_strings = [
     ("nova_output_button_desc", "انتخاب خروجی صدا"),
@@ -211,6 +212,7 @@ output_persian_strings = [
     ("nova_output_pcm_desc", "صدای PCM از طریق شبکهٔ محلی"),
     ("nova_output_disconnect", "قطع اتصال DLNA"),
     ("nova_output_close", "بستن"),
+    ("nova_copy_error", "کپی جزئیات خطا"),
 ]
 merge_nova_output_strings(root / "app/src/main/res/values/strings.xml", output_english_strings)
 merge_nova_output_strings(root / "app/src/main/res/values-fa/strings.xml", output_persian_strings)
