@@ -47,6 +47,33 @@ class GraphicEqAudioProcessorTest {
     }
 
     @Test
+    fun promotesPcm16ToFloatSoBoostDoesNotClipBeforeTheDownstreamLimiter() {
+        val processor = GraphicEqAudioProcessor()
+        val outputFormat = processor.configure(AudioProcessor.AudioFormat(48_000, 2, C.ENCODING_PCM_16BIT))
+        assertEquals(C.ENCODING_PCM_FLOAT, outputFormat.encoding)
+        val index = (0 until 64).minBy { abs(processor.bandFrequencyHz(it) - 1_000f) }
+        val frequency = processor.bandFrequencyHz(index)
+        processor.enabled = true
+        processor.setGain(index, 12f)
+
+        val frames = 16_384
+        val input = ByteBuffer.allocateDirect(frames * 2 * Short.SIZE_BYTES)
+            .order(ByteOrder.nativeOrder())
+        repeat(frames) { frame ->
+            val sample = (sin(2.0 * PI * frequency * frame / 48_000.0) * 0.72 * 32767.0)
+                .toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+            input.putShort(sample)
+            input.putShort(sample)
+        }
+        input.flip()
+        processor.queueInput(input)
+        val output = processor.getOutput().duplicate().order(ByteOrder.nativeOrder())
+        var peak = 0f
+        while (output.remaining() >= Float.SIZE_BYTES) peak = maxOf(peak, kotlin.math.abs(output.float))
+        assertTrue("Boosted float PCM must retain headroom above 1.0 until the limiter stage", peak > 1f)
+    }
+
+    @Test
     fun enabledGraphicBandChangesRealPcmAudioAndBypassRestoresIt() {
         val processor = GraphicEqAudioProcessor()
         processor.configure(AudioProcessor.AudioFormat(48_000, 2, C.ENCODING_PCM_FLOAT))
