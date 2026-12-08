@@ -19,7 +19,7 @@ internal data class DspSettingsSnapshot(
     fun encode(): String {
         require(isValid())
         val encodedBands = bands.joinToString(";") { band ->
-            "\${band.frequencyHz},\${band.gainDb},\${band.q},\${band.filterType.name},\${flag(band.enabled)}"
+            "${band.frequencyHz},${band.gainDb},${band.q},${band.filterType.name},${flag(band.enabled)}"
         }
         return listOf(
             VERSION,
