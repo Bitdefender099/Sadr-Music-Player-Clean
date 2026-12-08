@@ -2886,7 +2886,9 @@ private fun SadrPlayer(
                                                 text = { Text("★ ${preset.name}", fontWeight = FontWeight.SemiBold) },
                                                 onClick = {
                                                     dsp.setBands(preset.bands)
-                                                    val safePreamp = (-dsp.estimateMaximumEqBoostDb()).coerceIn(-18f, 0f)
+                                                     preset.graphicGainsDb?.let { graphicEqGains = it }
+                                                     preset.graphicEqEnabled?.let { graphicEqEnabled = it }
+                                                     val safePreamp = (-dsp.estimateMaximumEqBoostDb()).coerceIn(-18f, 0f)
                                                     preampDb = safePreamp
                                                     dsp.updatePreampDb(safePreamp)
                                                     selectedEqPreset = "custom"
@@ -3267,7 +3269,9 @@ private fun SadrPlayer(
                                 } else {
                                     val preset = CustomEqPreset(
                                         name,
-                                        (0 until dsp.bandCount).map(dsp::bandSettings)
+                                        (0 until dsp.bandCount).map(dsp::bandSettings),
+                                        graphicEqGains,
+                                        graphicEqEnabled
                                     )
                                     val updated = (customEqPresets.filterNot { it.name.equals(name, ignoreCase = true) } + preset)
                                         .sortedBy { it.name.lowercase(java.util.Locale.ROOT) }
@@ -3428,7 +3432,9 @@ private fun SadrPlayer(
                                                     .apply()
                                                 personalArtistProfiles = updated
                                                 dsp.setBands(profile.bands)
-                                                val safePreamp = (-dsp.estimateMaximumEqBoostDb()).coerceIn(-18f, 0f)
+                                             profile.graphicGainsDb?.let { graphicEqGains = it }
+                                             profile.graphicEqEnabled?.let { graphicEqEnabled = it }
+                                             val safePreamp = (-dsp.estimateMaximumEqBoostDb()).coerceIn(-18f, 0f)
                                                 preampDb = safePreamp
                                                 dsp.updatePreampDb(safePreamp)
                                                 selectedEqPreset = "custom"
@@ -3450,7 +3456,9 @@ private fun SadrPlayer(
                                         Text(profile.name, color = Color.White, modifier = Modifier.weight(1f), fontSize = 12.sp)
                                         TextButton(onClick = {
                                             dsp.setBands(profile.bands)
-                                            val safePreamp = (-dsp.estimateMaximumEqBoostDb()).coerceIn(-18f, 0f)
+                                             profile.graphicGainsDb?.let { graphicEqGains = it }
+                                             profile.graphicEqEnabled?.let { graphicEqEnabled = it }
+                                             val safePreamp = (-dsp.estimateMaximumEqBoostDb()).coerceIn(-18f, 0f)
                                             preampDb = safePreamp
                                             dsp.updatePreampDb(safePreamp)
                                             selectedEqPreset = "custom"
@@ -3461,7 +3469,7 @@ private fun SadrPlayer(
                                         }) { Text(if (uiLanguage == "fa") "اعمال" else "Apply") }
                                         TextButton(onClick = {
                                             val currentBands = (0 until dsp.bandCount).map(dsp::bandSettings)
-                                            val edited = CustomEqPreset(profile.name, currentBands)
+                                            val edited = CustomEqPreset(profile.name, currentBands, graphicEqGains, graphicEqEnabled)
                                             val updated = personalArtistProfiles.map { if (it.name == profile.name) edited else it }
                                             personalArtistPreferences.edit()
                                                 .putStringSet("profiles", updated.map(CustomEqPresetCodec::encode).toSet())
