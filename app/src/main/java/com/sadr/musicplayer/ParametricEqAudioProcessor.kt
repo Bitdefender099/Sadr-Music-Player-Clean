@@ -12,10 +12,14 @@ import kotlin.math.ln
 import kotlin.math.pow
 import kotlin.math.sin
 
+enum class EqFilterType { PEAKING, LOW_SHELF, HIGH_SHELF, LOW_PASS, HIGH_PASS, NOTCH }
+
 data class EqBandSettings(
     val frequencyHz: Float,
     val gainDb: Float = 0f,
-    val q: Float = 1f
+    val q: Float = 1f,
+    val filterType: EqFilterType = EqFilterType.PEAKING,
+    val enabled: Boolean = true
 )
 
 @UnstableApi
@@ -168,6 +172,34 @@ class ParametricEqAudioProcessor : AudioProcessor {
 
     fun bandSettings(index: Int): EqBandSettings = settings[index]
 
+    fun frequencyResponseDb(frequencyHz: Float): Float {
+        val rate = sampleRate.takeIf { it > 0 }?.toDouble() ?: 48_000.0
+        val frequency = frequencyHz.toDouble().coerceIn(1.0, rate * 0.499)
+        val omega = 2.0 * PI * frequency / rate
+        var totalDb = 0.0
+        val bank = filterBank
+        for (index in bank.activeIndices) {
+            totalDb += coefficientMagnitudeDb(bank.coefficients[index], omega)
+        }
+        return totalDb.toFloat()
+    }
+
+    fun resetBand(index: Int) {
+        require(index in settings.indices)
+        setBands(settings.toMutableList().also { it[index] = createDefaultBands()[index] })
+    }
+
+    fun resetAllBands() {
+        setBands(createDefaultBands().toList())
+    }
+
+    /** Presets are peaking-EQ curves; clear specialty filter modes before applying one. */
+    fun resetFilterTypesToPeaking() {
+        settings = Array(settings.size) { index ->
+            settings[index].copy(filterType = EqFilterType.PEAKING, enabled = true)
+        }
+        rebuildCoefficients()
+    }
 
     /**
      * Estimates the maximum magnitude response of the complete cascaded EQ.
@@ -180,7 +212,7 @@ class ParametricEqAudioProcessor : AudioProcessor {
     ): Float {
         val rate = sampleRateHz.coerceAtLeast(8_000).toDouble()
         val bands = settings
-        val activeBands = bands.filter { kotlin.math.abs(it.gainDb) >= 0.0001f }
+        val activeBands = bands.filter(::isFilterActive)
         if (activeBands.isEmpty()) return 0f
 
         val minFrequency = 20.0
@@ -200,23 +232,7 @@ class ParametricEqAudioProcessor : AudioProcessor {
             candidates += (center * 1.01).coerceAtMost(maxFrequency)
         }
 
-        val coefficients = activeBands.map { band ->
-            val frequency = band.frequencyHz.toDouble().coerceIn(20.0, rate * 0.49)
-            val qValue = band.q.toDouble().coerceIn(0.1, 10.0)
-            val amplitude = 10.0.pow(band.gainDb.toDouble() / 40.0)
-            val omega = 2.0 * PI * frequency / rate
-            val alpha = sin(omega) / (2.0 * qValue)
-            val cosine = cos(omega)
-            val a0 = 1.0 + alpha / amplitude
-            Coefficients(
-                b0 = (1.0 + alpha * amplitude) / a0,
-                b1 = (-2.0 * cosine) / a0,
-                b2 = (1.0 - alpha * amplitude) / a0,
-                a1 = (-2.0 * cosine) / a0,
-                a2 = (1.0 - alpha / amplitude) / a0,
-                active = true
-            )
-        }
+        val coefficients = activeBands.map { band -> buildCoefficients(band, rate) }
 
         var maximumDb = 0.0
         for (frequency in candidates) {
@@ -227,23 +243,7 @@ class ParametricEqAudioProcessor : AudioProcessor {
             val sine2 = sin(2.0 * omega)
             var cascadeDb = 0.0
             for (coefficient in coefficients) {
-                val numeratorReal = coefficient.b0 + coefficient.b1 * cosine1 +
-                    coefficient.b2 * cosine2
-                val numeratorImaginary = -coefficient.b1 * sine1 -
-                    coefficient.b2 * sine2
-                val denominatorReal = 1.0 + coefficient.a1 * cosine1 +
-                    coefficient.a2 * cosine2
-                val denominatorImaginary = -coefficient.a1 * sine1 -
-                    coefficient.a2 * sine2
-                val numeratorMagnitudeSquared =
-                    numeratorReal * numeratorReal + numeratorImaginary * numeratorImaginary
-                val denominatorMagnitudeSquared =
-                    denominatorReal * denominatorReal + denominatorImaginary * denominatorImaginary
-                if (numeratorMagnitudeSquared > 0.0 && denominatorMagnitudeSquared > 0.0) {
-                    cascadeDb += 10.0 * kotlin.math.log10(
-                        numeratorMagnitudeSquared / denominatorMagnitudeSquared
-                    )
-                }
+                cascadeDb += coefficientMagnitudeDb(coefficient, omega)
             }
             if (cascadeDb.isFinite()) maximumDb = maxOf(maximumDb, cascadeDb)
         }
@@ -275,14 +275,23 @@ class ParametricEqAudioProcessor : AudioProcessor {
             EqBandSettings(
                 frequencyHz = band.frequencyHz.coerceIn(20f, nyquistLimit.coerceAtLeast(20f)),
                 gainDb = band.gainDb.coerceIn(-12f, 12f),
-                q = band.q.coerceIn(0.1f, 10f)
+                q = band.q.coerceIn(0.1f, 10f),
+                filterType = band.filterType,
+                enabled = band.enabled
             )
         }
         rebuildCoefficients()
     }
 
     @Synchronized
-    fun setBand(index: Int, frequencyHz: Float, gainDb: Float, q: Float) {
+    fun setBand(
+        index: Int,
+        frequencyHz: Float,
+        gainDb: Float,
+        q: Float,
+        filterType: EqFilterType = settings[index].filterType,
+        enabled: Boolean = settings[index].enabled
+    ) {
         require(index in settings.indices)
         val nyquistLimit = if (sampleRate > 0) sampleRate * 0.49f else 20000f
         val updated = settings.copyOf()
@@ -291,7 +300,9 @@ class ParametricEqAudioProcessor : AudioProcessor {
             frequencyHz = (if (frequencyHz.isFinite()) frequencyHz else previous.frequencyHz)
                 .coerceIn(20f, nyquistLimit.coerceAtLeast(20f)),
             gainDb = (if (gainDb.isFinite()) gainDb else 0f).coerceIn(-12f, 12f),
-            q = (if (q.isFinite()) q else previous.q).coerceIn(0.1f, 10f)
+            q = (if (q.isFinite()) q else previous.q).coerceIn(0.1f, 10f),
+            filterType = filterType,
+            enabled = enabled
         )
         settings = updated
         rebuildCoefficients()
@@ -632,25 +643,114 @@ class ParametricEqAudioProcessor : AudioProcessor {
     @Synchronized
     private fun rebuildCoefficients() {
         if (sampleRate <= 0) return
-        val rebuilt = settings.map { band ->
-            val frequency = band.frequencyHz.coerceIn(20f, sampleRate * 0.49f).toDouble()
-            val qValue = band.q.toDouble().coerceIn(0.1, 10.0)
-            val a = 10.0.pow(band.gainDb.toDouble() / 40.0)
-            val omega = 2.0 * PI * frequency / sampleRate
-            val alpha = sin(omega) / (2.0 * qValue)
-            val cosOmega = cos(omega)
-            val a0 = 1.0 + alpha / a
-            Coefficients(
-                b0 = (1.0 + alpha * a) / a0,
-                b1 = (-2.0 * cosOmega) / a0,
-                b2 = (1.0 - alpha * a) / a0,
-                a1 = (-2.0 * cosOmega) / a0,
-                a2 = (1.0 - alpha / a) / a0,
-                active = kotlin.math.abs(band.gainDb) >= 0.0001f
-            )
-        }.toTypedArray()
+        val rebuilt = settings.map { band -> buildCoefficients(band, sampleRate.toDouble()) }.toTypedArray()
         val activeIndices = rebuilt.indices.filter { rebuilt[it].active }.toIntArray()
         filterBank = FilterBank(rebuilt, activeIndices)
+    }
+
+    private fun isFilterActive(band: EqBandSettings): Boolean =
+        band.enabled && when (band.filterType) {
+            EqFilterType.PEAKING, EqFilterType.LOW_SHELF, EqFilterType.HIGH_SHELF ->
+                kotlin.math.abs(band.gainDb) >= 0.0001f
+            EqFilterType.LOW_PASS, EqFilterType.HIGH_PASS, EqFilterType.NOTCH -> true
+        }
+
+    private fun buildCoefficients(band: EqBandSettings, rate: Double): Coefficients {
+        if (!isFilterActive(band)) {
+            return Coefficients(1.0, 0.0, 0.0, 0.0, 0.0, false)
+        }
+        val frequency = band.frequencyHz.toDouble().coerceIn(20.0, rate * 0.49)
+        val qValue = band.q.toDouble().coerceIn(0.1, 10.0)
+        val amplitude = 10.0.pow(band.gainDb.toDouble().coerceIn(-12.0, 12.0) / 40.0)
+        val omega = 2.0 * PI * frequency / rate
+        val cosine = cos(omega)
+        val sine = sin(omega)
+        val alpha = sine / (2.0 * qValue)
+        var b0: Double
+        var b1: Double
+        var b2: Double
+        var a0: Double
+        var a1: Double
+        var a2: Double
+        when (band.filterType) {
+            EqFilterType.PEAKING -> {
+                a0 = 1.0 + alpha / amplitude
+                b0 = 1.0 + alpha * amplitude
+                b1 = -2.0 * cosine
+                b2 = 1.0 - alpha * amplitude
+                a1 = -2.0 * cosine
+                a2 = 1.0 - alpha / amplitude
+            }
+            EqFilterType.NOTCH -> {
+                a0 = 1.0 + alpha
+                b0 = 1.0
+                b1 = -2.0 * cosine
+                b2 = 1.0
+                a1 = -2.0 * cosine
+                a2 = 1.0 - alpha
+            }
+            EqFilterType.LOW_PASS -> {
+                a0 = 1.0 + alpha
+                b0 = (1.0 - cosine) / 2.0
+                b1 = 1.0 - cosine
+                b2 = (1.0 - cosine) / 2.0
+                a1 = -2.0 * cosine
+                a2 = 1.0 - alpha
+            }
+            EqFilterType.HIGH_PASS -> {
+                a0 = 1.0 + alpha
+                b0 = (1.0 + cosine) / 2.0
+                b1 = -(1.0 + cosine)
+                b2 = (1.0 + cosine) / 2.0
+                a1 = -2.0 * cosine
+                a2 = 1.0 - alpha
+            }
+            EqFilterType.LOW_SHELF, EqFilterType.HIGH_SHELF -> {
+                val shelfAlpha = sine / 2.0 * kotlin.math.sqrt(2.0)
+                val beta = 2.0 * kotlin.math.sqrt(amplitude) * shelfAlpha
+                if (band.filterType == EqFilterType.LOW_SHELF) {
+                    a0 = (amplitude + 1.0) + (amplitude - 1.0) * cosine + beta
+                    b0 = amplitude * ((amplitude + 1.0) - (amplitude - 1.0) * cosine + beta)
+                    b1 = 2.0 * amplitude * ((amplitude - 1.0) - (amplitude + 1.0) * cosine)
+                    b2 = amplitude * ((amplitude + 1.0) - (amplitude - 1.0) * cosine - beta)
+                    a1 = -2.0 * ((amplitude - 1.0) + (amplitude + 1.0) * cosine)
+                    a2 = (amplitude + 1.0) + (amplitude - 1.0) * cosine - beta
+                } else {
+                    a0 = (amplitude + 1.0) - (amplitude - 1.0) * cosine + beta
+                    b0 = amplitude * ((amplitude + 1.0) + (amplitude - 1.0) * cosine + beta)
+                    b1 = -2.0 * amplitude * ((amplitude - 1.0) + (amplitude + 1.0) * cosine)
+                    b2 = amplitude * ((amplitude + 1.0) + (amplitude - 1.0) * cosine - beta)
+                    a1 = 2.0 * ((amplitude - 1.0) - (amplitude + 1.0) * cosine)
+                    a2 = (amplitude + 1.0) - (amplitude - 1.0) * cosine - beta
+                }
+            }
+        }
+        if (!a0.isFinite() || kotlin.math.abs(a0) < 1e-12) {
+            return Coefficients(1.0, 0.0, 0.0, 0.0, 0.0, false)
+        }
+        val normalized = doubleArrayOf(b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0)
+        if (normalized.any { !it.isFinite() }) {
+            return Coefficients(1.0, 0.0, 0.0, 0.0, 0.0, false)
+        }
+        return Coefficients(
+            normalized[0], normalized[1], normalized[2], normalized[3], normalized[4], true
+        )
+    }
+
+    private fun coefficientMagnitudeDb(coefficient: Coefficients, omega: Double): Double {
+        val cosine1 = cos(omega)
+        val sine1 = sin(omega)
+        val cosine2 = cos(2.0 * omega)
+        val sine2 = sin(2.0 * omega)
+        val numeratorReal = coefficient.b0 + coefficient.b1 * cosine1 + coefficient.b2 * cosine2
+        val numeratorImaginary = -coefficient.b1 * sine1 - coefficient.b2 * sine2
+        val denominatorReal = 1.0 + coefficient.a1 * cosine1 + coefficient.a2 * cosine2
+        val denominatorImaginary = -coefficient.a1 * sine1 - coefficient.a2 * sine2
+        val numerator = numeratorReal * numeratorReal + numeratorImaginary * numeratorImaginary
+        val denominator = denominatorReal * denominatorReal + denominatorImaginary * denominatorImaginary
+        return if (numerator > 0.0 && denominator > 0.0) {
+            10.0 * kotlin.math.log10(numerator / denominator)
+        } else 0.0
     }
 
     companion object {
