@@ -177,7 +177,7 @@ class DlnaPcmHttpServer(
             "Content-Type: ${contentType()}\r\n" +
             "Connection: close\r\n" +
             "transferMode.dlna.org: Streaming\r\n" +
-            "contentFeatures.dlna.org: DLNA.ORG_OP=00;DLNA.ORG_CI=1;DLNA.ORG_FLAGS=01700000000000000000000000000000\r\n\r\n"
+"contentFeatures.dlna.org: ${dlnaContentFeatures(streamFormat)}\\r\\n\\r\\n"
         output.write(headers.toByteArray(Charsets.US_ASCII))
         output.flush()
         if (streamFormat == DlnaPcmHttpFormat.WAV) {
@@ -208,6 +208,9 @@ class DlnaPcmHttpServer(
     }
 
     private fun contentType(): String = dlnaPcmContentType(streamFormat)
+
+    private fun dlnaContentFeatures(format: DlnaPcmHttpFormat): String =
+        "DLNA.ORG_OP=00;DLNA.ORG_CI=1;DLNA.ORG_FLAGS=01700000000000000000000000000000"
 
     private fun writePcmPacket(output: OutputStream, packet: ByteArray) {
         if (streamFormat == DlnaPcmHttpFormat.L16) {
@@ -297,7 +300,7 @@ internal fun buildDlnaWavHeader(sampleRate: Int, channels: Int, pcmBytes: Long):
     return java.nio.ByteBuffer.allocate(44)
         .order(java.nio.ByteOrder.LITTLE_ENDIAN)
         .put("RIFF".toByteArray(Charsets.US_ASCII))
-        .putInt(if (pcmBytes >= 0L) (pcmBytes + 36L).toInt() else -1)
+        .putInt(if (pcmBytes >= 0L) (pcmBytes + 36L).toInt() else 0x7FFFFFFF)
         .put("WAVE".toByteArray(Charsets.US_ASCII))
         .put("fmt ".toByteArray(Charsets.US_ASCII))
         .putInt(16)
@@ -308,7 +311,7 @@ internal fun buildDlnaWavHeader(sampleRate: Int, channels: Int, pcmBytes: Long):
         .putShort(blockAlign.toShort())
         .putShort(16)
         .put("data".toByteArray(Charsets.US_ASCII))
-        .putInt(if (pcmBytes >= 0L) pcmBytes.toInt() else -1)
+        .putInt(if (pcmBytes >= 0L) pcmBytes.toInt() else 0x7FFFFFFF)
         .array()
 }
 
