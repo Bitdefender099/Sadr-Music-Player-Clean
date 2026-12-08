@@ -518,7 +518,8 @@ import com.sadr.musicplayer.DlnaActivePcmStreamSource
 import com.sadr.musicplayer.DlnaDiscovery
 import com.sadr.musicplayer.DlnaPcmHttpServer
 import com.sadr.musicplayer.DlnaPcmHttpFormat
-import com.sadr.musicplayer.DlnaRenderer""", 1)
+import com.sadr.musicplayer.DlnaRenderer
+import com.sadr.musicplayer.dlnaPcmContentType""", 1)
 field_anchor = "    private var playerSwapListener: ((Player) -> Unit)? = null"
 if "private var dlnaPcmServer:" not in service_data:
     if field_anchor not in service_data:
