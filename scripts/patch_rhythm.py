@@ -573,7 +573,8 @@ if "suspend fun connectDlnaRenderer(" not in service_data:
                 .replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
                 .replace("\\"", "&quot;").replace("'", "&apos;")
             val resourceMime = dlnaPcmContentType(streamFormat)
-            val protocolInfo = "http-get:*:" + resourceMime + ":DLNA.ORG_OP=00;DLNA.ORG_CI=1"
+            val dlnaFeatures = "DLNA.ORG_OP=00;DLNA.ORG_CI=1;DLNA.ORG_FLAGS=01700000000000000000000000000000"
+            val protocolInfo = "http-get:*:" + resourceMime + ":" + dlnaFeatures
             val metadata = \"\"\"<DIDL-Lite xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/"><item id="0" parentID="0" restricted="1"><dc:title>@@TITLE@@</dc:title><dc:creator>@@ARTIST@@</dc:creator><upnp:class>object.item.audioItem.musicTrack</upnp:class><res protocolInfo="$protocolInfo">@@MEDIA_URL@@</res></item></DIDL-Lite>\"\"\"
             DlnaDiscovery.setAvTransportUri(renderer, mediaUrl, metadata)
             DlnaDiscovery.play(renderer)
