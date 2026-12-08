@@ -19,40 +19,43 @@ class ParametricEqFilterTypesTest {
     @Test
     fun supportsAllSixIndependentBiquadFilterTypes() {
         val processor = configured()
-        val defaults = (0 until processor.bandCount).map(processor::bandSettings).toMutableList()
+        val defaults = (0 until processor.bandCount).map(processor::bandSettings)
 
-        defaults[0] = defaults[0].copy(
-            frequencyHz = 1_000f, gainDb = 6f, q = 1f,
-            filterType = EqFilterType.PEAKING, enabled = true
-        )
-        defaults[1] = defaults[1].copy(
-            frequencyHz = 1_000f, gainDb = 6f, q = 0.707f,
-            filterType = EqFilterType.LOW_SHELF, enabled = true
-        )
-        defaults[2] = defaults[2].copy(
-            frequencyHz = 5_000f, gainDb = 6f, q = 0.707f,
-            filterType = EqFilterType.HIGH_SHELF, enabled = true
-        )
-        defaults[3] = defaults[3].copy(
-            frequencyHz = 2_000f, gainDb = 0f, q = 0.707f,
-            filterType = EqFilterType.LOW_PASS, enabled = true
-        )
-        defaults[4] = defaults[4].copy(
-            frequencyHz = 2_000f, gainDb = 0f, q = 0.707f,
-            filterType = EqFilterType.HIGH_PASS, enabled = true
-        )
-        defaults[5] = defaults[5].copy(
-            frequencyHz = 1_000f, gainDb = 0f, q = 5f,
-            filterType = EqFilterType.NOTCH, enabled = true
-        )
-        processor.setBands(defaults)
+        fun responseFor(type: EqFilterType, frequency: Float, gain: Float, q: Float): (Float) -> Float {
+            val filters = defaults.map { it.copy(gainDb = 0f, enabled = false) }.toMutableList()
+            filters[0] = filters[0].copy(
+                frequencyHz = frequency,
+                gainDb = gain,
+                q = q,
+                filterType = type,
+                enabled = true
+            )
+            processor.setBands(filters)
+            return processor::frequencyResponseDb
+        }
 
-        assertTrue(processor.frequencyResponseDb(1_000f) > 5.5f)
-        assertTrue(processor.frequencyResponseDb(20f) > 5.5f)
-        assertTrue(processor.frequencyResponseDb(20_000f) > 5.5f)
-        assertTrue(processor.frequencyResponseDb(10_000f) < -20f)
-        assertTrue(processor.frequencyResponseDb(100f) < -20f)
-        assertTrue(processor.frequencyResponseDb(1_000f).isFinite())
+        assertTrue(responseFor(EqFilterType.PEAKING, 1_000f, 6f, 1f)(1_000f) > 5.5f)
+        val lowShelf = responseFor(EqFilterType.LOW_SHELF, 1_000f, 6f, 0.707f)
+        assertTrue(lowShelf(20f) > 5.5f)
+        assertTrue(kotlin.math.abs(lowShelf(20_000f)) < 0.5f)
+
+        val highShelf = responseFor(EqFilterType.HIGH_SHELF, 5_000f, 6f, 0.707f)
+        assertTrue(highShelf(20_000f) > 5.5f)
+        assertTrue(kotlin.math.abs(highShelf(20f)) < 0.5f)
+
+        val lowPass = responseFor(EqFilterType.LOW_PASS, 2_000f, 0f, 0.707f)
+        assertTrue(lowPass(100f) > -0.5f)
+        assertTrue(lowPass(2_000f) in -3.5f..-2.5f)
+        assertTrue(lowPass(10_000f) < -20f)
+
+        val highPass = responseFor(EqFilterType.HIGH_PASS, 2_000f, 0f, 0.707f)
+        assertTrue(highPass(100f) < -20f)
+        assertTrue(highPass(2_000f) in -3.5f..-2.5f)
+        assertTrue(highPass(10_000f) > -0.5f)
+
+        val notch = responseFor(EqFilterType.NOTCH, 1_000f, 0f, 5f)
+        assertTrue(notch(1_000f) < -20f)
+        assertTrue(notch(100f) > -0.5f)
         assertEquals(64, processor.bandCount)
     }
 
