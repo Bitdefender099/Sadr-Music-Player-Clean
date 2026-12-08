@@ -23,7 +23,6 @@ private const val FIRST_GET_TIMEOUT_NANOS = 30_000_000_000L
  * Streams the already-processed PCM tap as a live WAV response.
  * Queue overflow is a failed remote stream, never a reason to block local playback.
  */
-enum class DlnaPcmHttpFormat { WAV, L16 }
 
 @OptIn(UnstableApi::class)
 class DlnaPcmHttpServer(
