@@ -19,17 +19,6 @@ private const val DEFAULT_TRACK_BOUNDARY_GRACE_NANOS = 3_000_000_000L
 private const val FIRST_GET_ACCEPT_POLL_MILLIS = 1_000
 private const val FIRST_GET_TIMEOUT_NANOS = 30_000_000_000L
 
-/**
- * Streams the already-processed PCM tap as a live PCM response.
- * Queue overflow is a failed remote stream, never a reason to block local playback.
- */
-enum class DlnaPcmHttpFormat { WAV, L16 }
-
-internal fun dlnaPcmContentType(format: DlnaPcmHttpFormat): String = when (format) {
-    DlnaPcmHttpFormat.WAV -> "audio/wav"
-    DlnaPcmHttpFormat.L16 -> "audio/L16;rate=${DlnaPcmResampler.OUTPUT_SAMPLE_RATE};channels=${DlnaPcmResampler.OUTPUT_CHANNELS}"
-}
-
 @OptIn(UnstableApi::class)
 class DlnaPcmHttpServer(
     private val tap: DlnaPcmStreamSource,

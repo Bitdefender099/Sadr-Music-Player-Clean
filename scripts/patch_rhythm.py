@@ -327,6 +327,7 @@ required_dlna_sources = [
     "DlnaPcmStreamSource.kt",
     "DlnaActivePcmStreamSource.kt",
     "DlnaPcmTapAudioProcessor.kt",
+    "DlnaPcmHttpFormat.kt",
     "DlnaPcmHttpServer.kt",
     "DlnaDiscovery.kt",
 ]

@@ -63,6 +63,7 @@ jobs:
       - name: Stage active DLNA stream source for its regression test
         run: |
           mkdir -p app/src/main/java/com/sadr/musicplayer
+          cp scripts/dlna/DlnaPcmHttpFormat.kt app/src/main/java/com/sadr/musicplayer/
           cp scripts/dlna/DlnaActivePcmStreamSource.kt app/src/main/java/com/sadr/musicplayer/
 
       - name: Run debug unit tests
