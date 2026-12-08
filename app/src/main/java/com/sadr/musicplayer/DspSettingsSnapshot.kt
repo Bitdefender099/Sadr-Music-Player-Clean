@@ -2,8 +2,8 @@ package com.sadr.musicplayer
 
 /**
  * Versioned, all-or-nothing snapshot of the active DSP configuration.
- * A corrupt or partially written snapshot is rejected instead of restoring
- * only some EQ bands and silently creating a hybrid curve.
+ * dsp2 snapshots remain readable; dsp3 also persists each filter's type and
+ * enabled state so the 64-filter parametric bank survives upgrades.
  */
 internal data class DspSettingsSnapshot(
     val eqEnabled: Boolean,
@@ -19,7 +19,7 @@ internal data class DspSettingsSnapshot(
     fun encode(): String {
         require(isValid())
         val encodedBands = bands.joinToString(";") { band ->
-            "${band.frequencyHz},${band.gainDb},${band.q}"
+            "\${band.frequencyHz},\${band.gainDb},\${band.q},\${band.filterType.name},\${flag(band.enabled)}"
         }
         return listOf(
             VERSION,
@@ -44,7 +44,8 @@ internal data class DspSettingsSnapshot(
             bands.isNotEmpty() && bands.all(::isValidBand)
 
     companion object {
-        private const val VERSION = "dsp2"
+        private const val VERSION = "dsp3"
+        private const val LEGACY_VERSION = "dsp2"
 
         private fun flag(value: Boolean) = if (value) "1" else "0"
 
@@ -63,7 +64,7 @@ internal data class DspSettingsSnapshot(
             if (encoded.isNullOrBlank() || expectedBandCount <= 0) return null
             return runCatching {
                 val parts = encoded.split('|')
-                require(parts.size == 10 && parts[0] == VERSION)
+                require(parts.size == 10 && parts[0] in setOf(VERSION, LEGACY_VERSION))
                 val bands = decodeBands(parts[9], expectedBandCount) ?: error("Invalid EQ bands")
                 DspSettingsSnapshot(
                     eqEnabled = parseFlag(parts[1]) ?: error("Invalid EQ switch"),
@@ -79,7 +80,7 @@ internal data class DspSettingsSnapshot(
             }.getOrNull()
         }
 
-        /** Reads the previous delimiter format only when every band is valid. */
+        /** Reads previous three-field band data and new five-field data atomically. */
         fun decodeLegacyBands(encoded: String?, expectedBandCount: Int): List<EqBandSettings>? {
             if (encoded.isNullOrBlank() || expectedBandCount <= 0) return null
             return decodeBands(encoded, expectedBandCount)
@@ -91,11 +92,17 @@ internal data class DspSettingsSnapshot(
                 require(entries.size == expectedBandCount)
                 entries.map { entry ->
                     val values = entry.split(',')
-                    require(values.size == 3)
+                    require(values.size == 3 || values.size == 5)
+                    val type = if (values.size == 5) EqFilterType.valueOf(values[3]) else EqFilterType.PEAKING
+                    val enabled = if (values.size == 5) {
+                        parseFlag(values[4]) ?: error("Invalid filter switch")
+                    } else true
                     EqBandSettings(
                         frequencyHz = values[0].toFloat(),
                         gainDb = values[1].toFloat(),
-                        q = values[2].toFloat()
+                        q = values[2].toFloat(),
+                        filterType = type,
+                        enabled = enabled
                     ).also { require(isValidBand(it)) }
                 }
             }.getOrNull()
