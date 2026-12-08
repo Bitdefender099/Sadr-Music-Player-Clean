@@ -37,11 +37,6 @@ jobs:
         with:
           gradle-version: '8.11.1'
 
-      - name: Stage DLNA runtime sources
-        run: |
-          mkdir -p app/src/main/java/com/sadr/musicplayer
-          cp scripts/dlna/*.kt app/src/main/java/com/sadr/musicplayer/
-
       - name: Compile debug Kotlin
         run: gradle :app:compileDebugKotlin --stacktrace
 
@@ -64,11 +59,6 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11.1'
-
-      - name: Stage DLNA runtime sources
-        run: |
-          mkdir -p app/src/main/java/com/sadr/musicplayer
-          cp scripts/dlna/*.kt app/src/main/java/com/sadr/musicplayer/
 
       - name: Run debug unit tests
         run: gradle :app:testDebugUnitTest --stacktrace
