@@ -20,10 +20,15 @@ private const val FIRST_GET_ACCEPT_POLL_MILLIS = 1_000
 private const val FIRST_GET_TIMEOUT_NANOS = 30_000_000_000L
 
 /**
- * Streams the already-processed PCM tap as a live WAV response.
+ * Streams the already-processed PCM tap as a live PCM response.
  * Queue overflow is a failed remote stream, never a reason to block local playback.
  */
 enum class DlnaPcmHttpFormat { WAV, L16 }
+
+internal fun dlnaPcmContentType(format: DlnaPcmHttpFormat): String = when (format) {
+    DlnaPcmHttpFormat.WAV -> "audio/wav"
+    DlnaPcmHttpFormat.L16 -> "audio/L16;rate=${DlnaPcmResampler.OUTPUT_SAMPLE_RATE};channels=${DlnaPcmResampler.OUTPUT_CHANNELS}"
+}
 
 @OptIn(UnstableApi::class)
 class DlnaPcmHttpServer(
@@ -213,10 +218,7 @@ class DlnaPcmHttpServer(
         return if (running.get()) StreamResult.COMPLETED else StreamResult.FAILED
     }
 
-    private fun contentType(): String = when (streamFormat) {
-        DlnaPcmHttpFormat.WAV -> "audio/wav"
-        DlnaPcmHttpFormat.L16 -> "audio/L16;rate=${DlnaPcmResampler.OUTPUT_SAMPLE_RATE};channels=${DlnaPcmResampler.OUTPUT_CHANNELS}"
-    }
+    private fun contentType(): String = dlnaPcmContentType(streamFormat)
 
     private fun writePcmPacket(output: OutputStream, packet: ByteArray) {
         if (streamFormat == DlnaPcmHttpFormat.L16) {
