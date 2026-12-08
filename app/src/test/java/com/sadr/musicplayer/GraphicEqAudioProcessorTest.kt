@@ -38,7 +38,7 @@ class GraphicEqAudioProcessorTest {
             processor.setGain(index, 6f)
             val center = processor.bandFrequencyHz(index)
             assertTrue(
-                "Band \${index + 1} at \${center} Hz must affect its own center frequency",
+                "Band ${index + 1} at ${center} Hz must affect its own center frequency",
                 processor.frequencyResponseDb(center) > 5.5f
             )
             processor.setGain(index, 0f)
