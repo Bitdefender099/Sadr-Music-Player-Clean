@@ -22,6 +22,8 @@ import androidx.media3.session.MediaSessionService
  */
 @UnstableApi
 class NovaPlaybackService : MediaSessionService() {
+    lateinit var graphicEq: GraphicEqAudioProcessor
+        private set
     lateinit var dsp: ParametricEqAudioProcessor
         private set
     lateinit var dlnaPcmTap: DlnaPcmTapAudioProcessor
@@ -36,6 +38,7 @@ class NovaPlaybackService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
+        graphicEq = GraphicEqAudioProcessor()
         dsp = ParametricEqAudioProcessor()
         dlnaSessionOwner = DlnaSessionOwner()
         dlnaPcmTap = DlnaPcmTapAudioProcessor()
@@ -49,8 +52,9 @@ class NovaPlaybackService : MediaSessionService() {
                 return DefaultAudioSink.Builder(context)
                     .setEnableFloatOutput(enableFloatOutput)
                     .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-                    // EQ/dynamics run first, then the read-only visualizer, then the DLNA tap.
-                    .setAudioProcessors(createNovaAudioProcessorChain(dsp, ambientVisualizer, dlnaPcmTap))
+                    // Graphic EQ -> Parametric EQ/dynamics -> visualizer -> DLNA tap.
+                    // Both local playback and DLNA receive the same processed PCM.
+                    .setAudioProcessors(createNovaAudioProcessorChain(graphicEq, dsp, ambientVisualizer, dlnaPcmTap))
                     .build()
             }
         }
@@ -102,12 +106,13 @@ class NovaPlaybackService : MediaSessionService() {
 
 
 /**
- * Keep the DLNA tap after the DSP processor. Reversing this order would stream
- * unprocessed PCM to the receiver even while local playback sounds equalized.
+ * The two distinct EQ banks run before the read-only visualizer and DLNA tap.
+ * Reversing the tap position would stream unprocessed PCM to the receiver.
  */
 @UnstableApi
 internal fun createNovaAudioProcessorChain(
+    graphicEq: GraphicEqAudioProcessor,
     dsp: ParametricEqAudioProcessor,
     visualizer: AmbientVisualizerAudioProcessor,
     dlnaTap: DlnaPcmTapAudioProcessor
-): Array<androidx.media3.common.audio.AudioProcessor> = arrayOf(dsp, visualizer, dlnaTap)
+): Array<androidx.media3.common.audio.AudioProcessor> = arrayOf(graphicEq, dsp, visualizer, dlnaTap)
