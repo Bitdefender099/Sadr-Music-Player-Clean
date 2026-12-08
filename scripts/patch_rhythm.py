@@ -693,3 +693,38 @@ manifest.write_text(manifest_data)
 # Do not introduce any startup language chooser. Rhythm's existing settings switcher remains the only control.
 assert "const val MAX_FILTERS = 128" in peq_model.read_text() and "const val MAX_PARAMETRIC_FILTERS = 64" in peq_model.read_text()
 print("Nova identity, Persian language option, independent 64-band graphic + 64-filter parametric EQ applied; original Rhythm UI preserved.")
+
+
+# Nova AI animated startup wordmark. Keep the launcher icon resources unchanged.
+nova_splash_source = root / "NovaSplashBrand.kt"
+nova_splash_target = root / "app/src/main/java/chromahub/rhythm/app/activities/NovaSplashBrand.kt"
+if not nova_splash_source.exists():
+    raise SystemExit("Nova animated splash wordmark source is missing.")
+nova_splash_target.parent.mkdir(parents=True, exist_ok=True)
+nova_splash_target.write_text(nova_splash_source.read_text())
+
+main_activity = root / "app/src/main/java/chromahub/rhythm/app/activities/MainActivity.kt"
+main_data = main_activity.read_text()
+splash_start = "                                // App logo, name and tagline at the bottom (matches splash branding)"
+splash_tagline_anchor = "                                    Text(\n                                        text = stringResource(R.string.splash_tagline),"
+if "NovaSplashBrand(" not in main_data:
+    start = main_data.find(splash_start)
+    end = main_data.find(splash_tagline_anchor, start)
+    if start < 0 or end < 0:
+        raise SystemExit("Rhythm startup branding block not found; refusing unsafe splash replacement.")
+    main_data = main_data[:start] + """                                // Nova AI's animated, outward-radiating wordmark.
+                                NovaSplashBrand(modifier = Modifier.padding(horizontal = 24.dp))
+
+""" + main_data[end:]
+main_activity.write_text(main_data)
+
+# Keep the two-line brand consistent across the in-app startup screen and app resources.
+for strings_path in (root / "app/src/main/res").glob("values*/strings.xml"):
+    data = strings_path.read_text()
+    data = re.sub(r'(<string\\s+name="splash_tagline"[^>]*>).*?(</string>)',
+                  r'\\1Smart Music &amp; DLNA Player\\2', data, count=1)
+    data = re.sub(r'(<string\\s+name="cd_rhythm_logo"[^>]*>).*?(</string>)',
+                  r'\\1Nova AI logo\\2', data, count=1)
+    strings_path.write_text(data)
+
+print("Nova AI two-line branding and animated radiant startup wordmark applied; launcher icon resources preserved.")

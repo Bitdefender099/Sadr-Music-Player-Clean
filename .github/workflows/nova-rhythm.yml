@@ -36,7 +36,7 @@ jobs:
           fi
       - name: Apply Nova identity and language patch
         run: |
-          cp scripts/patch_rhythm.py scripts/NovaParametricEditor.kt scripts/NovaOutputButton.kt scripts/PreferenceStoreDelegates.graphic.patch scripts/ViperDialRow.kt upstream/
+          cp scripts/patch_rhythm.py scripts/NovaSplashBrand.kt scripts/NovaParametricEditor.kt scripts/NovaOutputButton.kt scripts/PreferenceStoreDelegates.graphic.patch scripts/ViperDialRow.kt upstream/
           cp -r scripts/dlna upstream/dlna
           mkdir -p upstream/app/src/main/java/com/sadr/musicplayer upstream/app/src/test/java/com/sadr/musicplayer
           cp scripts/dlna/*.kt upstream/app/src/main/java/com/sadr/musicplayer/
