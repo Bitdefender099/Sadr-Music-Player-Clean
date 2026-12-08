@@ -1235,7 +1235,7 @@ private fun SadrPlayer(
                 runCatching {
                     val playlistText = withContext(Dispatchers.IO) {
                         resolver.openInputStream(playlistUri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
-                            ?: error("Unable to read playlist")
+                            ?: error(if (uiLanguage == "fa") "خواندن فهرست پخش ممکن نبود" else "Unable to read playlist")
                     }
                     val available = songs.associateBy { it.uri.toString() }
                     val references = M3uPlaylistCodec.parse(playlistText)
@@ -1279,7 +1279,7 @@ private fun SadrPlayer(
                     withContext(Dispatchers.IO) {
                         resolver.openOutputStream(destination)?.bufferedWriter(Charsets.UTF_8)?.use {
                             it.write(playlist)
-                        } ?: error("Unable to create playlist file")
+                        } ?: error(if (uiLanguage == "fa") "ساخت فایل فهرست پخش ممکن نبود" else "Unable to create playlist file")
                     }
                 }.onSuccess {
                     errorMessage = null
@@ -1406,7 +1406,7 @@ private fun SadrPlayer(
                                 )
                                 Text(
                                     renderer.sinkProtocols.joinToString("\n") { "${it.protocol} / ${it.contentFormat} / ${it.additionalInfo}" }
-                                        .ifBlank { "No sink protocol details reported" },
+                                        .ifBlank { when (uiLanguage) { "fa" -> "جزئیات پروتکل Sink گزارش نشده است"; "ru" -> "Сведения о протоколе Sink отсутствуют"; "ar" -> "لا توجد تفاصيل عن بروتوكول Sink"; else -> "No sink protocol details reported" } },
                                     color = Color(0xFFB9C1D2), fontSize = 10.sp
                                 )
                             }
