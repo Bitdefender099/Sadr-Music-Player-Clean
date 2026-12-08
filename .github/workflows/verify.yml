@@ -105,6 +105,11 @@ jobs:
         with:
           gradle-version: '8.11.1'
 
+      - name: Stage DLNA format source
+        run: |
+          mkdir -p app/src/main/java/com/sadr/musicplayer
+          cp scripts/dlna/DlnaPcmHttpFormat.kt app/src/main/java/com/sadr/musicplayer/
+
       - name: Run Android lint
         run: gradle :app:lintDebug --stacktrace
 
@@ -138,6 +143,11 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11.1'
+
+      - name: Stage DLNA format source
+        run: |
+          mkdir -p app/src/main/java/com/sadr/musicplayer
+          cp scripts/dlna/DlnaPcmHttpFormat.kt app/src/main/java/com/sadr/musicplayer/
 
       - name: Assemble debug package
         run: gradle :app:assembleDebug --stacktrace
