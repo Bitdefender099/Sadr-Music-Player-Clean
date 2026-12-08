@@ -8,5 +8,5 @@
     <string name="crash_copy">Copy crash report</string>
     <string name="crash_retry">Clear report and retry</string>
     <string name="crash_clip_label">Nova AI crash report</string>
-    <string name="cast_receiver_app_id">CC1AD845</string>
+    <string name="cast_receiver_app_id" translatable="false">CC1AD845</string>
 </resources>
