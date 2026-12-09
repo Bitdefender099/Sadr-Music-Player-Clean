@@ -11,7 +11,7 @@ jobs:
     steps:
       - name: Checkout Nova customization
         uses: actions/checkout@v4
-      - name: Checkout upstream Rhythm
+      - name: Checkout upstream audio-player foundation
         uses: actions/checkout@v4
         with:
           repository: cromaguy/Rhythm
@@ -74,7 +74,7 @@ jobs:
           mono = """<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108"><path android:fillColor="#FFFFFF" android:pathData="M20,27h12l23,34 22,-34h11v54h-12v-32l-21,29 -21,-29v32h-14z"/></vector>"""
           (res / "drawable/ic_launcher_monochrome.xml").write_text(mono)
           PY
-      - name: Run upstream Rhythm unit tests
+      - name: Run upstream audio-player unit tests
         working-directory: upstream
         run: ./gradlew testGithubDebugUnitTest --stacktrace
       - name: Build branded Nova AI arm64 release APK
