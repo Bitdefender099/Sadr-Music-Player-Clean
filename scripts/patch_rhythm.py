@@ -128,10 +128,11 @@ data = re.sub(r'^.*LanguageOption\("fa"[^\n]*\n', '', data, flags=re.M)
 lang.write_text(data)
 
 locale = root / "app/src/main/res/xml/locale_config.xml"
-data = locale.read_text()
-data = re.sub(r'\s*<locale\s+android:name="fa"\s*/>', '', data)
-data = re.sub(r'(<locale\s+android:name="en"\s*/>).*', r'\\1\\n</locale-config>', data, flags=re.S)
-locale.write_text(data)
+locale.write_text("""<?xml version="1.0" encoding="utf-8"?>
+<locale-config xmlns:android="http://schemas.android.com/apk/res/android">
+    <locale android:name="en" />
+</locale-config>
+""")
 
 
 # Keep the 64 graphic bands and 64 parametric filters independently saved,
@@ -542,7 +543,7 @@ if "suspend fun connectDlnaRenderer(" not in service_data:
         require(renderer.avTransportControlUrl != null && renderer.avTransportType != null) {
             "این دستگاه سرویس پخش DLNA سازگار ندارد"
         }
-        check(::player.isInitialized && player.isPlaying) { "برای خروجی DLNA ابتدا یک آهنگ را پخش کنید" }
+        check(::player.isInitialized && player.isPlaying) { "Play a track before selecting DLNA output" }
         check(!rhythmPlayerEngine.isTransitionRunning() && (!::transitionController.isInitialized || !transitionController.isInDestructiveState())) {
             "برای اتصال خروجی، صبر کنید جابه‌جایی آهنگ تمام شود"
         }
