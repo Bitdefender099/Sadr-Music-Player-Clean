@@ -571,7 +571,19 @@ if "suspend fun connectDlnaRenderer(" not in service_data:
             tap = streamSource,
             streamFormat = streamFormat,
             onStreamCompleted = { serviceScope.launch(Dispatchers.Main.immediate) { releaseDlnaSession() } },
-            onStreamFailed = { serviceScope.launch(Dispatchers.Main.immediate) { releaseDlnaSession() } }
+            onStreamFailed = {
+                serviceScope.launch(Dispatchers.Main.immediate) {
+                    CrashReporter.recordDiagnosticError(
+                        applicationContext,
+                        "DLNA PCM HTTP stream",
+                        IllegalStateException(
+                            "The PCM HTTP server reported a failed or interrupted renderer media request. " +
+                                "Check whether the renderer requested the media URL and whether PCM packets were available."
+                        )
+                    )
+                    releaseDlnaSession()
+                }
+            }
         )
         dlnaPcmServer = server
         activeDlnaRenderer = renderer
