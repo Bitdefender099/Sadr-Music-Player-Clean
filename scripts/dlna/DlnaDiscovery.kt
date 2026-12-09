@@ -8,6 +8,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.delay
 import org.xmlpull.v1.XmlPullParser
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -317,6 +318,44 @@ object DlnaDiscovery {
         invokeTransport(renderer, "Play", "<InstanceID>0</InstanceID><Speed>1</Speed>")
     }
 
+    /**
+     * Sony and some other renderers briefly report UPnP 701 after SetAVTransportURI
+     * while their transport state is still TRANSITIONING. Wait for GetTransportInfo
+     * to settle, then retry only the transient 701 fault. Other faults remain visible.
+     */
+    suspend fun playWhenReady(renderer: DlnaRenderer) = withContext(Dispatchers.IO) {
+        var lastTransitionFault: Exception? = null
+        repeat(4) { attempt ->
+            awaitTransportReady(renderer, timeoutMs = 2_000L)
+            try {
+                invokeTransport(renderer, "Play", "<InstanceID>0</InstanceID><Speed>1</Speed>")
+                return@withContext
+            } catch (failure: Exception) {
+                if (!failure.message.orEmpty().contains("701")) throw failure
+                lastTransitionFault = failure
+                if (attempt < 3) delay(650L)
+            }
+        }
+        throw lastTransitionFault ?: IllegalStateException("DLNA Play failed after transport readiness retries")
+    }
+
+    private suspend fun awaitTransportReady(renderer: DlnaRenderer, timeoutMs: Long): String? {
+        val deadline = System.nanoTime() + timeoutMs * 1_000_000L
+        var lastState: String? = null
+        while (System.nanoTime() < deadline) {
+            val response = runCatching {
+                invokeTransport(renderer, "GetTransportInfo", "<InstanceID>0</InstanceID>")
+            }.getOrNull()
+            val state = response?.let(::parseCurrentTransportState)
+            if (!state.isNullOrBlank()) {
+                lastState = state
+                if (!state.equals("TRANSITIONING", ignoreCase = true)) return state
+            }
+            delay(300L)
+        }
+        return lastState
+    }
+
     suspend fun pause(renderer: DlnaRenderer) = withContext(Dispatchers.IO) {
         invokeTransport(renderer, "Pause", "<InstanceID>0</InstanceID>")
     }
@@ -325,7 +364,7 @@ object DlnaDiscovery {
         invokeTransport(renderer, "Stop", "<InstanceID>0</InstanceID>")
     }
 
-    private fun invokeTransport(renderer: DlnaRenderer, action: String, arguments: String) {
+    private fun invokeTransport(renderer: DlnaRenderer, action: String, arguments: String): String {
         val serviceType = renderer.avTransportType
             ?: error("این گیرنده سرویس AVTransport را اعلام نکرده است")
         val endpoint = renderer.avTransportControlUrl
@@ -333,7 +372,7 @@ object DlnaDiscovery {
         invokeSoap(endpoint, serviceType, action, arguments)
     }
 
-    private fun invokeSoap(endpoint: String, serviceType: String, action: String, arguments: String) {
+    private fun invokeSoap(endpoint: String, serviceType: String, action: String, arguments: String): String {
         val body = """<?xml version="1.0" encoding="utf-8"?>
 <s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">
 <s:Body><u:$action xmlns:u="$serviceType">$arguments</u:$action></s:Body></s:Envelope>"""
@@ -358,6 +397,7 @@ object DlnaDiscovery {
             describeSoapFault(response)?.let { fault ->
                 error("DLNA $action با خطای SOAP مواجه شد: $fault")
             }
+            response
         } finally {
             connection.disconnect()
         }
@@ -391,6 +431,36 @@ object DlnaDiscovery {
 }
 
 
+
+/** Read CurrentTransportState from a GetTransportInfo SOAP response. */
+internal fun parseCurrentTransportState(xml: String): String? = runCatching {
+    val factory = javax.xml.parsers.DocumentBuilderFactory.newInstance().apply {
+        isNamespaceAware = true
+        setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true)
+        setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+        setFeature("http://xml.org/sax/features/external-general-entities", false)
+        setFeature("http://xml.org/sax/features/external-parameter-entities", false)
+        runCatching { setAttribute("http://javax.xml.XMLConstants/property/accessExternalDTD", "") }
+        runCatching { setAttribute("http://javax.xml.XMLConstants/property/accessExternalSchema", "") }
+        isXIncludeAware = false
+        isExpandEntityReferences = false
+    }
+    val document = factory.newDocumentBuilder().parse(ByteArrayInputStream(xml.toByteArray(Charsets.UTF_8)))
+    val elements = document.getElementsByTagName("*")
+    for (index in 0 until elements.length) {
+        val element = elements.item(index) as? org.w3c.dom.Element ?: continue
+        val name = (element.localName ?: element.tagName.substringAfter(':'))
+            .lowercase(java.util.Locale.ROOT)
+        if (name == "currenttransportstate") {
+            return@runCatching element.textContent.orEmpty()
+                .filterNot { it.isISOControl() }
+                .trim()
+                .take(64)
+                .ifBlank { null }
+        }
+    }
+    null
+}.getOrNull()
 
 /** Return a readable UPnP SOAP Fault, or null when the response has no Fault element. */
 internal fun describeSoapFault(xml: String): String? = runCatching {
