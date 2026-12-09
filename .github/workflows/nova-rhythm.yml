@@ -122,6 +122,7 @@ jobs:
           assert "fun recordDiagnosticError(" in reporter
           assert "recordDiagnosticError(applicationContext" in service
           assert "DLNA PCM HTTP stream" in service
+          assert "DlnaDiscovery.playWhenReady(renderer)" in service, "DLNA play controls must check renderer readiness"
           assert "در Rhythm پخش کنید" not in service
           assert "ClipboardManager" in screen and "setPrimaryClip" in screen
           crash_activity = Path("app/src/main/java/chromahub/rhythm/app/activities/CrashActivity.kt").read_text()
