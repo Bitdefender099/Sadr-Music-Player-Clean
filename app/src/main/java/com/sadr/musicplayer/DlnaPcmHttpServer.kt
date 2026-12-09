@@ -45,7 +45,7 @@ class DlnaPcmHttpServer(
         check(worker?.isAlive != true) { "Previous PCM server worker is still shutting down" }
         check(running.compareAndSet(false, true)) { "PCM server is already running" }
         try {
-            val address = findLocalIpv4() ?: error("آدرس IPv4 شبکهٔ Wi-Fi پیدا نشد")
+            val address = findLocalIpv4() ?: error("No IPv4 address was found for the Wi-Fi network")
             val socket = ServerSocket().apply {
                 reuseAddress = true
                 soTimeout = FIRST_GET_ACCEPT_POLL_MILLIS
