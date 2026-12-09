@@ -136,7 +136,11 @@ jobs:
         run: ./gradlew testGithubDebugUnitTest --stacktrace
       - name: Build branded Nova AI arm64 release APK
         working-directory: upstream
-        run: ./gradlew assembleGithubRelease --stacktrace -PversionCodeOverride=575171415 -PversionNameOverride=5.7.517.1415
+        run: |
+          VERSION_CODE=$((575171415 + GITHUB_RUN_NUMBER))
+          VERSION_NAME="5.7.518.${GITHUB_RUN_NUMBER}"
+          ./gradlew assembleGithubRelease --stacktrace -PversionCodeOverride="$VERSION_CODE" -PversionNameOverride="$VERSION_NAME"
+          echo "NOVA_VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
       - name: Rename release APK to Nova AI
         working-directory: upstream
         run: |
@@ -188,8 +192,8 @@ jobs:
         if: env.NOVA_SIGNING_CONFIGURED == 'true'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v5.7.517.1415
-          name: 5.7.517.1415
+          tag_name: v${{ env.NOVA_VERSION_NAME }}
+          name: ${{ env.NOVA_VERSION_NAME }}
           body: |
             Nova AI Music Player release.
             Download the ARM64 APK from this release to update Nova AI.
