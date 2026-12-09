@@ -1005,8 +1005,8 @@ service.write_text(service_data)
 # or update endpoints are exposed in the installed application.
 about = root / "app/src/main/java/chromahub/rhythm/app/shared/presentation/screens/settings/AboutScreen.kt"
 about_data = about.read_text()
-credits_start = about_data.find('            item {\\n                Text(\\n                    text = context.getString(R.string.settings_about_credits)')
-actions_start = about_data.find('            item {\\n                val actionItems = listOf(', credits_start)
+credits_start = about_data.find('            item {\n                Text(\n                    text = context.getString(R.string.settings_about_credits)')
+actions_start = about_data.find('            item {\n                val actionItems = listOf(', credits_start)
 if credits_start < 0 or actions_start < 0:
     raise SystemExit("About credits/community block anchors not found; refusing unsafe replacement.")
 nova_about_block = """            item {
@@ -1083,8 +1083,8 @@ for legacy_row in (
 """):
     about_data = about_data.replace(legacy_row, "")
 # Remove unused upstream developer cards and all linked community-member definitions.
-developer_start = about_data.find("@Composable\\nfun DeveloperCard(")
-feature_start = about_data.find("@Composable\\nfun FeatureItem(", developer_start)
+developer_start = about_data.find("@Composable\nfun DeveloperCard(")
+feature_start = about_data.find("@Composable\nfun FeatureItem(", developer_start)
 if developer_start >= 0 and feature_start > developer_start:
     about_data = about_data[:developer_start] + about_data[feature_start:]
 for legacy in ("cromaguy/Rhythm", "rhythmweb.vercel.app", "XjPyUYPQYc", "RhythmSupport", "ko-fi.com/anjishnunandi", "Anjishnu Nandi", "IzzySoft"):
@@ -1094,17 +1094,17 @@ about.write_text(about_data)
 
 def upsert_nova_string(path, key, value):
     path.parent.mkdir(parents=True, exist_ok=True)
-    data = path.read_text() if path.exists() else '<?xml version="1.0" encoding="utf-8"?>\\n<resources>\\n</resources>\\n'
-    if re.search(r'<string\\s+name="' + re.escape(key) + r'"', data):
+    data = path.read_text() if path.exists() else '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n</resources>\n'
+    if re.search(r'<string\s+name="' + re.escape(key) + r'"', data):
         data = re.sub(
-            r'(<string\\s+name="' + re.escape(key) + r'"[^>]*>).*?(</string>)',
+            r'(<string\s+name="' + re.escape(key) + r'"[^>]*>).*?(</string>)',
             lambda match: match.group(1) + value + match.group(2),
             data,
             count=1,
             flags=re.S
         )
     else:
-        data = data.replace("</resources>", f'    <string name="{key}">{value}</string>\\n</resources>', 1)
+        data = data.replace("</resources>", f'    <string name="{key}">{value}</string>\n</resources>', 1)
     path.write_text(data)
 
 for path, values in (
@@ -1137,7 +1137,7 @@ updater_data = updater_data.replace(
 )
 # Nightly channel also reads Nova's published Releases; it never queries the upstream workflow.
 nightly_start = updater_data.find('                if (currentChannel == "nightly") {')
-nightly_else = updater_data.find('                } else {\\n                    val releasesResponse = gitHubApiService.getReleases(githubOwner, githubRepo)', nightly_start)
+nightly_else = updater_data.find('                } else {\n                    val releasesResponse = gitHubApiService.getReleases(githubOwner, githubRepo)', nightly_start)
 if nightly_start < 0 or nightly_else < 0:
     raise SystemExit("Updater nightly/release branch anchors not found; refusing unsafe replacement.")
 nova_nightly_branch = """                if (currentChannel == "nightly") {
