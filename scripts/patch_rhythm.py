@@ -1165,7 +1165,7 @@ updater_data, nova_asset_filter_count = re.subn(
     r'\1lowerName.contains("nova-ai-music-player") || lowerName.contains("githubrelease") || lowerName.contains("-github-")',
     updater_data
 )
-if nova_asset_filter_count < 1 or 'lowerName.contains("nova-ai-music-player")' not in updater_data:
+if nova_asset_filter_count < 2 or 'lowerName.contains("nova-ai-music-player")' not in updater_data:
     raise SystemExit("Nova APK asset selection filter was not updated.")
 if 'private val githubOwner = "Bitdefender099"' not in updater_data or 'private val githubRepo = "Sadr-Music-Player-Clean"' not in updater_data:
     raise SystemExit("Nova updater repository configuration failed.")
