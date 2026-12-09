@@ -544,13 +544,13 @@ if "suspend fun connectDlnaRenderer(" not in service_data:
         get() = activeDlnaRenderer != null && dlnaPcmServer != null
 
     suspend fun connectDlnaRenderer(renderer: DlnaRenderer) = withContext(Dispatchers.Main.immediate) {
-        check(::rhythmPlayerEngine.isInitialized) { "موتور پخش هنوز آماده نیست" }
+        check(::rhythmPlayerEngine.isInitialized) { "The playback engine is not ready yet" }
         require(renderer.avTransportControlUrl != null && renderer.avTransportType != null) {
-            "این دستگاه سرویس پخش DLNA سازگار ندارد"
+            "This device does not expose a compatible DLNA playback service"
         }
         check(::player.isInitialized && player.isPlaying) { "Play a track before selecting DLNA output" }
         check(!rhythmPlayerEngine.isTransitionRunning() && (!::transitionController.isInitialized || !transitionController.isInDestructiveState())) {
-            "برای اتصال خروجی، صبر کنید جابه‌جایی آهنگ تمام شود"
+            "Wait for the track transition to finish before connecting an output"
         }
         val streamFormat = selectDlnaPcmHttpFormat(renderer.sinkProtocols)
         releaseDlnaSession(rescheduleTransitions = false)
