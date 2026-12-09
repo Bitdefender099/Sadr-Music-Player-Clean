@@ -260,24 +260,29 @@ if not pref_source.exists():
     raise SystemExit("Graphic EQ preference patch source is missing.")
 pref_target.write_text(pref_source.read_text())
 
-# Install the native 64-filter editor into the existing Rhythm equalizer screen.
+# Install the native 64-band Graphic EQ and 64-filter Parametric EQ in place of
+# the inherited 10-band slider panel. Do not leave a duplicate legacy 10-band UI.
 editor_source = root / "NovaParametricEditor.kt"
 editor_target = root / "app/src/main/java/chromahub/rhythm/app/features/local/presentation/screens/NovaParametricEditor.kt"
 if not editor_source.exists():
-    raise SystemExit("Nova parametric editor source is missing.")
+    raise SystemExit("Nova 64-band EQ editor source is missing.")
 editor_target.write_text(editor_source.read_text())
 editor_data = editor_target.read_text()
-if "Rhythm settings" in editor_data:
-    raise SystemExit("Legacy Rhythm label remains in Nova parametric editor.")
+if "Rhythm settings" in editor_data or "فارسی" in editor_data:
+    raise SystemExit("Legacy brand or non-English text remains in Nova EQ editor.")
 
 equalizer_screen = root / "app/src/main/java/chromahub/rhythm/app/features/local/presentation/screens/EqualizerScreen.kt"
 screen_data = equalizer_screen.read_text()
-editor_call = "                NovaParametricEditor(viewModel)\n\n"
-anchor = "                Surface(\n                    color = MaterialTheme.colorScheme.surfaceContainer,"
-if "NovaParametricEditor(viewModel)" not in screen_data:
-    if anchor not in screen_data:
-        raise SystemExit("Equalizer screen insertion point not found.")
-    screen_data = screen_data.replace(anchor, editor_call + anchor, 1)
+frequency_start = screen_data.find("        val frequencyBandsContent: @Composable () -> Unit = {")
+audio_effects_start = screen_data.find("        val audioEffectsContent:", frequency_start)
+if frequency_start < 0 or audio_effects_start < 0:
+    raise SystemExit("Could not locate the inherited 10-band equalizer panel.")
+replacement = """        val frequencyBandsContent: @Composable () -> Unit = {
+            NovaParametricEditor(viewModel)
+        }
+
+"""
+screen_data = screen_data[:frequency_start] + replacement + screen_data[audio_effects_start:]
 equalizer_screen.write_text(screen_data)
 
 
