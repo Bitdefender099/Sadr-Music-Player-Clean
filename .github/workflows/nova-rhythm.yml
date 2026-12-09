@@ -121,6 +121,38 @@ jobs:
           APK="$(find app/build/outputs/apk/github/release -type f -name '*arm64-v8a.apk' -print -quit)"
           test -n "$APK"
           mv "$APK" app/build/outputs/apk/github/release/Nova-AI-arm64-v8a.apk
+      - name: Verify packaged APK identity and visible branding
+        working-directory: upstream
+        run: |
+          set -euo pipefail
+          APK="app/build/outputs/apk/github/release/Nova-AI-arm64-v8a.apk"
+          test -s "$APK"
+          AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+          test -n "$AAPT"
+          "$AAPT" dump badging "$APK" > /tmp/nova-apk-badging.txt
+          grep -q "package: name='com.novaai.musicplayer'" /tmp/nova-apk-badging.txt
+          grep -q "application-label:'Nova AI'" /tmp/nova-apk-badging.txt
+          python3 - "$APK" <<'PY'
+          import sys, zipfile
+          apk = sys.argv[1]
+          forbidden = (
+              b"64-bit PEQ is off in Rhythm settings",
+              b"Rhythm App Crash Log",
+              b"Rhythm App Export",
+              "در Rhythm پخش کنید".encode("utf-8"),
+          )
+          with zipfile.ZipFile(apk) as archive:
+              names = archive.namelist()
+              assert not any("leakcanary" in name.lower() for name in names), "LeakCanary class/file remains"
+              for name in names:
+                  if name.endswith((".dex", ".arsc", ".xml", ".html")):
+                      payload = archive.read(name)
+                      lower = payload.lower()
+                      assert b"leakcanary" not in lower, f"LeakCanary reference remains in {name}"
+                      for phrase in forbidden:
+                          assert phrase not in payload, f"Legacy user-facing string remains in {name}: {phrase!r}"
+          print("Packaged APK identity, visible legacy labels and LeakCanary removal verified.")
+          PY
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
