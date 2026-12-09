@@ -698,6 +698,11 @@ manifest.write_text(manifest_data)
 
 # Do not introduce any startup language chooser. Rhythm's existing settings switcher remains the only control.
 assert "const val MAX_FILTERS = 128" in peq_model.read_text() and "const val MAX_PARAMETRIC_FILTERS = 64" in peq_model.read_text()
+# Remove the last user-facing legacy name from the DLNA playback error prompt.
+service = root / "app/src/main/java/chromahub/rhythm/app/infrastructure/service/MediaPlaybackService.kt"
+service_data = service.read_text().replace("در Rhythm پخش کنید", "در Nova AI پخش کنید")
+service.write_text(service_data)
+
 print("Nova identity, Persian language option, independent 64-band graphic + 64-filter parametric EQ applied; original Rhythm UI preserved.")
 
 
