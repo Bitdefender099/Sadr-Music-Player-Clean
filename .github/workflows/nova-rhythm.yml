@@ -60,7 +60,8 @@ jobs:
           debug_strings = Path("app/src/debug/res/values/strings.xml")
           if debug_strings.exists():
               s = debug_strings.read_text()
-              s = re.sub(r'(<string\\s+name="app_name"[^>]*>).*?(</string>)', r'\\1Nova AI\\2', s, count=1)
+              s = s.replace("Rhythm (Debug)", "Nova AI (Debug)")
+              s = s.replace("Rhythm", "Nova AI")
               debug_strings.write_text(s)
           res = Path("app/src/main/res")
           (res / "drawable").mkdir(parents=True, exist_ok=True)
