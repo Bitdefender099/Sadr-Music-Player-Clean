@@ -101,7 +101,7 @@ internal fun NovaParametricEditor(viewModel: MusicViewModel) {
                     Text("Frequency, gain and Q affect playback. Positive boosts may trigger automatic negative preamp (headroom) to prevent clipping.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Text(
-                    if (peqEnabled) "64-bit PEQ active" else "64-bit PEQ is off in Rhythm settings",
+                    if (peqEnabled) "64-bit PEQ active" else "64-bit PEQ is off in Nova AI settings",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
