@@ -55,8 +55,11 @@ replace_once(scan,
             }
 """, "Per-row scan guard end")
 replace_once(scan,
-"""                        .edit { putInt("last_scan_mediastore_count", rawMediaStoreCount) }
-                Log.d(TAG, "Saved MediaStore count ($rawMediaStoreCount) to library_scan_metadata")
+"""                    .edit {
+                        putInt("last_scan_mediastore_count", rawMediaStoreCount)
+                        putInt("last_scan_library_count", scannedSongs.size)
+                    }
+                Log.d(TAG, "Saved MediaStore candidate count ($rawMediaStoreCount) and complete library count (${scannedSongs.size})")
 """,
 """                        .edit {
                             putInt("last_scan_mediastore_count", rawMediaStoreCount)
