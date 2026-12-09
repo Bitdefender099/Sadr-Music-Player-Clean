@@ -24,10 +24,10 @@ for node in patched.findall("string"):
     else:
         base.append(node)
 
+newline = chr(10)
 fa_path.write_text(
-    '<?xml version="1.0" encoding="utf-8"?>\\n'
-    + ET.tostring(base, encoding="unicode")
-    + "\\n",
+    '<?xml version="1.0" encoding="utf-8"?>' + newline
+    + ET.tostring(base, encoding="unicode") + newline,
     encoding="utf-8",
 )
 
