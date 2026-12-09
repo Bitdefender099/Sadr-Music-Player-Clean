@@ -123,14 +123,14 @@ data = lang.read_text()
 anchor = 'LanguageOption("en", "English", "English", 100),'
 if anchor not in data:
     raise SystemExit("Language list anchor not found; refusing an unsafe patch.")
-if 'LanguageOption("fa"' not in data:
-    data = data.replace(anchor, anchor + '\n        LanguageOption("fa", "Persian", "فارسی", 0),')
+# Nova ships English only. Remove any inherited Persian option and expose only English.
+data = re.sub(r'^.*LanguageOption\\("fa"[^\\n]*\\n', '', data, flags=re.M)
 lang.write_text(data)
 
 locale = root / "app/src/main/res/xml/locale_config.xml"
 data = locale.read_text()
-if '<locale android:name="fa"/>' not in data:
-    data = data.replace('<locale android:name="en"/>', '<locale android:name="en"/>\n    <locale android:name="fa"/>')
+data = re.sub(r'\\s*<locale\\s+android:name="fa"\\s*/>', '', data)
+data = re.sub(r'(<locale\\s+android:name="en"\\s*/>).*', r'\\1\\n</locale-config>', data, flags=re.S)
 locale.write_text(data)
 
 
@@ -208,19 +208,6 @@ output_english_strings = [
     ("nova_output_disconnect", "Disconnect DLNA"),
     ("nova_output_close", "Close"),
     ("nova_copy_error", "Copy error details"),
-]
-output_persian_strings = [
-    ("nova_output_button_desc", "انتخاب خروجی صدا"),
-    ("nova_output_title", "خروجی صدا"),
-    ("nova_output_cast", "کروم‌کست"),
-    ("nova_output_no_cast", "دستگاه صوتی کروم‌کست پیدا نشد"),
-    ("nova_output_dlna", "DLNA / UPnP"),
-    ("nova_output_searching", "جست‌وجو در شبکهٔ محلی…"),
-    ("nova_output_no_dlna", "گیرندهٔ DLNA پیدا نشد"),
-    ("nova_output_pcm_desc", "صدای PCM از طریق شبکهٔ محلی"),
-    ("nova_output_disconnect", "قطع اتصال DLNA"),
-    ("nova_output_close", "بستن"),
-    ("nova_copy_error", "کپی جزئیات خطا"),
 ]
 merge_nova_output_strings(root / "app/src/main/res/values/strings.xml", output_english_strings)
 merge_nova_output_strings(root / "app/src/main/res/values-fa/strings.xml", output_persian_strings)
@@ -783,26 +770,6 @@ for strings_path in (root / "app/src/main/res").glob("values*/strings.xml"):
         )
     strings_path.write_text(data)
 
-# The Persian option must have proper labels instead of falling back to English.
-fa = root / "app/src/main/res/values-fa/strings.xml"
-fa.parent.mkdir(parents=True, exist_ok=True)
-fa.write_text("""<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="app_name">Nova AI</string>
-    <string name="settings_crash_log">خطاها و گزارش‌های عیب‌یابی</string>
-    <string name="settings_crash_log_history">خطاها و گزارش‌های عیب‌یابی</string>
-    <string name="settings_crash_log_history_desc">مشاهده، کپی و ارسال جزئیات خطاها</string>
-    <string name="crash_reports">گزارش خطاها</string>
-    <string name="crash_log_title">خطا در: %1$s</string>
-    <string name="settings_crash_log_details">جزئیات خطا</string>
-    <string name="settings_copy_log">کپی خطا</string>
-    <string name="settings_log_copied">جزئیات خطا کپی شد</string>
-    <string name="settings_clear_all_logs">پاک کردن همهٔ گزارش‌ها</string>
-    <string name="settings_clear_all_logs_desc">حذف همهٔ گزارش‌های خطا و عیب‌یابی</string>
-    <string name="crashloghistorysettingsscreen_no_crashes">هنوز خطایی ثبت نشده است</string>
-</resources>
-""")
-
 # Replace the two legacy logo vectors that are still referenced by About and splash UI.
 nova_logo = """<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108"><path android:fillColor="#080B18" android:pathData="M0,0h108v108h-108z"/><path android:fillColor="#E8D8FF" android:pathData="M20,27h12l23,34 22,-34h11v54h-12v-32l-21,29 -21,-29v32h-14z"/><path android:fillColor="#8FE7FF" android:pathData="M91,39h5v30h-5zM99,31h4v46h-4z"/></vector>"""
 for logo_name in ("rhythm_logo.xml", "rhythm_splash_logo.xml"):
@@ -916,7 +883,12 @@ service_data = service_data.replace(
 )
 service.write_text(service_data)
 
-print("Nova branding sweep and persistent copyable DLNA diagnostics integration applied.")
+# Remove every Persian Android resource directory after all resource updates.
+for candidate in (root / "app/src/main/res").glob("values*"):
+    if candidate.is_dir() and re.search(r"(^|[-+])fa($|[-+])", candidate.name):
+        shutil.rmtree(candidate)
+
+print("Nova branding sweep, English-only localization, and persistent copyable DLNA diagnostics integration applied.")
 
 
 # Do not bundle LeakCanary in any build variant. Its debug process can install
@@ -1122,11 +1094,6 @@ for path, values in (
         "nova_about_description": "An independent Android music player for local audio, sound processing, and network playback.",
         "nova_about_repository": "Nova AI project repository",
     }),
-    (root / "app/src/main/res/values-fa/strings.xml", {
-        "nova_about_title": "موزیک پلیر Nova AI",
-        "nova_about_description": "یک موزیک پلیر مستقل اندروید برای پخش موسیقی محلی، پردازش صدا و پخش از طریق شبکه.",
-        "nova_about_repository": "مخزن رسمی پروژهٔ Nova AI",
-    })
 ):
     for key, value in values.items():
         upsert_nova_string(path, key, value)
