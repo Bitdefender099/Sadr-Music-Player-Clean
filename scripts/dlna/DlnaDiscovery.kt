@@ -476,7 +476,8 @@ internal enum class DlnaPlayState {
 
 internal fun classifyDlnaPlayState(state: String?): DlnaPlayState =
     when (state?.uppercase(java.util.Locale.ROOT)) {
-        null, "STOPPED", "PAUSED_PLAYBACK" -> DlnaPlayState.READY
+        "STOPPED", "PAUSED_PLAYBACK" -> DlnaPlayState.READY
+        null -> DlnaPlayState.UNSUPPORTED
         "PLAYING" -> DlnaPlayState.ALREADY_PLAYING
         "TRANSITIONING" -> DlnaPlayState.TRANSITIONING
         "NO_MEDIA_PRESENT" -> DlnaPlayState.NO_MEDIA
