@@ -806,11 +806,11 @@ diagnostic_method = """    fun recordDiagnosticError(context: Context, source: S
         }.getOrNull()
         val report = buildString {
             appendLine("=== Nova AI Diagnostic Error ===")
-            appendLine("Time: \${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", java.util.Locale.US).format(java.util.Date())}")
+            appendLine("Time: ${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", java.util.Locale.US).format(java.util.Date())}")
             appendLine("Source: $source")
-            appendLine("App: \${context.packageName}")
-            appendLine("Android: \${android.os.Build.VERSION.RELEASE} (API \${android.os.Build.VERSION.SDK_INT})")
-            appendLine("Device: \${android.os.Build.MANUFACTURER} \${android.os.Build.MODEL}")
+            appendLine("App: ${context.packageName}")
+            appendLine("Android: ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})")
+            appendLine("Device: ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}")
             appendLine()
             append(Log.getStackTraceString(throwable))
         }
