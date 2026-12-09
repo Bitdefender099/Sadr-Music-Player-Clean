@@ -943,3 +943,22 @@ for strings_path in (root / "app/src/main/res").glob("values*/strings.xml"):
     strings_path.write_text(data)
 
 print("LeakCanary and its separate debug app have been removed from all Nova build variants.")
+
+
+# Remove remaining legacy labels from share sheets and exported user files.
+for relative in (
+    "app/src/main/java/chromahub/rhythm/app/activities/CrashActivity.kt",
+    "app/src/main/java/chromahub/rhythm/app/util/AutoEQImportExport.kt",
+    "app/src/main/java/chromahub/rhythm/app/util/ProfileImportExportUtils.kt",
+    "app/src/main/java/chromahub/rhythm/app/infrastructure/network/NetworkClient.kt",
+):
+    source = root / relative
+    data = source.read_text()
+    data = data.replace("Rhythm App Crash Log", "Nova AI Diagnostic Error")
+    data = data.replace("Share Crash Log", "Share Error Report")
+    data = data.replace("Rhythm App Export", "Nova AI Export")
+    data = data.replace("rhythm_audio_devices_", "nova_ai_audio_devices_")
+    data = data.replace("RhythmApp/", "NovaAI/")
+    source.write_text(data)
+
+print("Nova identity also applied to crash sharing, exported files and network identification.")
