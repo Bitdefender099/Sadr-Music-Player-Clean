@@ -105,7 +105,7 @@ jobs:
           assert "Rhythm App Crash Log" not in crash_activity
           auto_eq_export = Path("app/src/main/java/chromahub/rhythm/app/util/AutoEQImportExport.kt").read_text()
           assert "Rhythm App Export" not in auto_eq_export
-          print("Nova branding, package ID, LeakCanary removal and copyable DLNA diagnostics verified.")
+          print("Nova branding, upgrade-compatible package ID, LeakCanary removal and copyable DLNA diagnostics verified.")
           PY
       - name: Run upstream audio-player unit tests
         working-directory: upstream
