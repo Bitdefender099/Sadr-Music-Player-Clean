@@ -57,7 +57,7 @@ jobs:
           cd upstream
           python3 patch_rhythm.py
           python3 ../scripts/finalize_nova_branding.py /tmp/nova-upstream-fa-strings.xml
-          python3 -c 'from pathlib import Path; p=Path("app/src/main/java/chromahub/rhythm/app/infrastructure/audio/peq/PeqModel.kt").read_text(); l=Path("app/src/main/java/chromahub/rhythm/app/features/local/presentation/components/settings/LanguageSwitcher.kt").read_text(); assert ("LanguageOption(" + chr(34) + "fa" + chr(34)) not in l; print("Nova patch assertions passed")'
+          python3 -c 'from pathlib import Path; p=Path("app/src/main/java/chromahub/rhythm/app/infrastructure/audio/peq/PeqModel.kt").read_text(); l=Path("app/src/main/java/chromahub/rhythm/app/features/local/presentation/components/settings/LanguageSwitcher.kt").read_text(); assert "const val MAX_FILTERS = 128" in p and "const val MAX_PARAMETRIC_FILTERS = 64" in p; assert ("LanguageOption(" + chr(34) + "fa" + chr(34)) not in l; print("Nova patch assertions passed")'
           chmod +x gradlew
       - name: Apply Nova release branding and verify no debug leak monitor
         working-directory: upstream
