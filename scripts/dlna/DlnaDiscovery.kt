@@ -323,7 +323,7 @@ object DlnaDiscovery {
      * while their transport state is still TRANSITIONING. Wait for GetTransportInfo
      * to settle, then retry only the transient 701 fault. Other faults remain visible.
      */
-    suspend fun playWhenReady(renderer: DlnaRenderer) = withContext(Dispatchers.IO) {
+    suspend fun playWhenReady(renderer: DlnaRenderer): Unit = withContext(Dispatchers.IO) {
         var lastTransitionFault: Exception? = null
         repeat(4) { attempt ->
             awaitTransportReady(renderer, timeoutMs = 2_000L)
