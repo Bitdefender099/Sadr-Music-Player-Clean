@@ -1158,10 +1158,15 @@ nova_nightly_branch = """                if (currentChannel == "nightly") {
                 } else {"""
 updater_data = updater_data[:nightly_start] + nova_nightly_branch + updater_data[nightly_else + len('                } else {'):]
 # Nova release APKs are named Nova-AI-Music-Player-arm64-v8a.apk.
-updater_data = updater_data.replace(
-    '"github" -> lowerName.contains("githubrelease") || lowerName.contains("-github-")',
-    '"github" -> lowerName.contains("nova-ai-music-player") || lowerName.contains("githubrelease") || lowerName.contains("-github-")'
+# The updater has two flavor filters: release asset selection and ZIP extraction.
+# Update both, and fail the build if either still rejects Nova's APK filename.
+updater_data, nova_asset_filter_count = re.subn(
+    r'("github"\\s*->\\s*)lowerName\\.contains\\("githubrelease"\\)\\s*\\|\\|\\s*lowerName\\.contains\\("-github-"\\)',
+    r'\\1lowerName.contains("nova-ai-music-player") || lowerName.contains("githubrelease") || lowerName.contains("-github-")',
+    updater_data
 )
+if nova_asset_filter_count < 1 or 'lowerName.contains("nova-ai-music-player")' not in updater_data:
+    raise SystemExit("Nova APK asset selection filter was not updated.")
 if 'private val githubOwner = "Bitdefender099"' not in updater_data or 'private val githubRepo = "Sadr-Music-Player-Clean"' not in updater_data:
     raise SystemExit("Nova updater repository configuration failed.")
 for legacy in ("cromaguy/Rhythm", "nightly.link/cromaguy", 'githubRepo = "Rhythm"', 'githubOwner = "cromaguy"'):
