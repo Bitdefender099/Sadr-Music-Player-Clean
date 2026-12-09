@@ -99,7 +99,12 @@ jobs:
           screen = Path("app/src/main/java/chromahub/rhythm/app/shared/presentation/screens/settings/CrashLogHistorySettingsScreen.kt").read_text()
           assert "fun recordDiagnosticError(" in reporter
           assert "recordDiagnosticError(applicationContext" in service
+          assert "DLNA PCM HTTP stream" in service
           assert "ClipboardManager" in screen and "setPrimaryClip" in screen
+          crash_activity = Path("app/src/main/java/chromahub/rhythm/app/activities/CrashActivity.kt").read_text()
+          assert "Rhythm App Crash Log" not in crash_activity
+          auto_eq_export = Path("app/src/main/java/chromahub/rhythm/app/util/AutoEQImportExport.kt").read_text()
+          assert "Rhythm App Export" not in auto_eq_export
           print("Nova branding, package ID, LeakCanary removal and copyable DLNA diagnostics verified.")
           PY
       - name: Run upstream audio-player unit tests
