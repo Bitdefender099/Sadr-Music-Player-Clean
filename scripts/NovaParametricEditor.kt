@@ -6,6 +6,8 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -196,21 +198,22 @@ internal fun NovaParametricEditor(viewModel: MusicViewModel) {
                 FilterChip(selected = mode == "Parametric", onClick = { mode = "Parametric" }, label = { Text("64-filter Parametric") })
             }
             if (mode == "Graphic") {
-                Text("Fixed-frequency graphic bands", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    itemsIndexed(graphicFilters) { index, band ->
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                            Text(String.format(java.util.Locale.ROOT, "%.0f Hz", band.frequencyHz), modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
-                            Slider(
-                                value = band.gainDb.toFloat(),
-                                onValueChange = { persistGraphicAt(index, band.copy(gainDb = it.toDouble())) },
-                                valueRange = -12f..12f,
-                                modifier = Modifier.weight(1.5f)
-                            )
-                            Text(String.format(java.util.Locale.ROOT, "%+.1f dB", band.gainDb), style = MaterialTheme.typography.labelMedium)
-                        }
+                Text("64 fixed-frequency bands • swipe horizontally to reach every fader", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    verticalAlignment = Alignment.Bottom
+                ) {
+                    graphicFilters.forEachIndexed { index, band ->
+                        NovaVerticalGraphicBand(
+                            index = index,
+                            frequencyHz = band.frequencyHz,
+                            gainDb = band.gainDb,
+                            onGainChange = { gain -> persistGraphicAt(index, band.copy(gainDb = gain.toDouble())) }
+                        )
                     }
                 }
+                Text("Band 1–64 • range −12 to +12 dB • all bands remain independently adjustable", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     OutlinedButton(onClick = { selected = (selected - 1).coerceAtLeast(0) }, enabled = selected > 0) { Text("‹") }
@@ -322,6 +325,52 @@ internal fun NovaParametricEditor(viewModel: MusicViewModel) {
                 Text("Add bands with +. Previous bands stay visible and combine in the response curve. Up to 64 bands. Changes are saved automatically.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+    }
+}
+
+@Composable
+private fun NovaVerticalGraphicBand(
+    index: Int,
+    frequencyHz: Double,
+    gainDb: Double,
+    onGainChange: (Float) -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    Column(
+        modifier = Modifier.width(38.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        Text(String.format(java.util.Locale.ROOT, "%+.0f", gainDb), style = MaterialTheme.typography.labelSmall, color = colors.primary, maxLines = 1)
+        Canvas(
+            modifier = Modifier.width(34.dp).height(148.dp).pointerInput(index) {
+                fun updateFromY(y: Float) {
+                    val top = 10.dp.toPx()
+                    val bottom = size.height - top
+                    val fraction = (1f - ((y - top) / (bottom - top))).coerceIn(0f, 1f)
+                    onGainChange(-12f + fraction * 24f)
+                }
+                detectDragGestures(
+                    onDragStart = { updateFromY(it.y) },
+                    onDrag = { change, _ -> updateFromY(change.position.y); change.consume() }
+                )
+            }
+        ) {
+            val centerX = size.width / 2f
+            val top = 10.dp.toPx()
+            val bottom = size.height - top
+            val zeroY = bottom - 0.5f * (bottom - top)
+            val thumbY = bottom - (((gainDb.toFloat() + 12f) / 24f).coerceIn(0f, 1f)) * (bottom - top)
+            drawLine(colors.outline.copy(alpha = 0.7f), Offset(centerX, top), Offset(centerX, bottom), strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
+            drawLine(colors.primary.copy(alpha = 0.45f), Offset(centerX, zeroY), Offset(centerX, thumbY), strokeWidth = 4.dp.toPx(), cap = StrokeCap.Round)
+            drawCircle(colors.primary, radius = 7.dp.toPx(), center = Offset(centerX, thumbY))
+        }
+        Text(
+            if (frequencyHz >= 1000.0) String.format(java.util.Locale.ROOT, "%.1fk", frequencyHz / 1000.0) else String.format(java.util.Locale.ROOT, "%.0f", frequencyHz),
+            style = MaterialTheme.typography.labelSmall,
+            maxLines = 1
+        )
+        Text("B${index + 1}", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, maxLines = 1)
     }
 }
 
