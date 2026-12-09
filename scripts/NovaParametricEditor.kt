@@ -56,7 +56,7 @@ internal fun NovaParametricEditor(viewModel: MusicViewModel) {
         }
     }
     var selected by rememberSaveable { mutableIntStateOf(0) }
-    var mode by rememberSaveable { mutableStateOf("Parametric") }
+    var mode by rememberSaveable { mutableStateOf("Graphic") }
     var showSavePreset by rememberSaveable { mutableStateOf(false) }
     var showLoadPreset by rememberSaveable { mutableStateOf(false) }
     var presetName by rememberSaveable { mutableStateOf("") }
@@ -159,8 +159,8 @@ internal fun NovaParametricEditor(viewModel: MusicViewModel) {
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = mode == "Graphic", onClick = { mode = "Graphic" }, label = { Text("4-band Graphic") })
-                FilterChip(selected = mode == "Parametric", onClick = { mode = "Parametric" }, label = { Text("Parametric") })
+                FilterChip(selected = mode == "Graphic", onClick = { mode = "Graphic" }, label = { Text("64-band Graphic") })
+                FilterChip(selected = mode == "Parametric", onClick = { mode = "Parametric" }, label = { Text("64-filter Parametric") })
             }
             if (mode == "Graphic") {
                 Text("Fixed-frequency graphic bands", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -214,7 +214,7 @@ internal fun NovaParametricEditor(viewModel: MusicViewModel) {
                 }
                 TextButton(onClick = { persist(filter.copy(gainDb = 0.0, enabled = true)) }) { Text("Reset filter") }
             }
-            Text("۶۴ فیلتر مستقل، با ذخیرهٔ خودکار تنظیمات", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("64 independent filters. Changes are saved automatically.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
