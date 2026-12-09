@@ -78,7 +78,7 @@ replace_once(repository,
             if (chromahub.rhythm.app.core.domain.scan.LibraryScanCachePolicy.needsFullRefresh(
                     cachedCount = cachedCount,
                     lastScannedLibraryCount = lastScanLibraryCount,
-                    lastScannedMediaStoreCount = lastScanCount
+                    lastScannedMediaStoreCount = lastScanCount.takeIf { it >= 0 } ?: mediaStoreCount
                 )
             ) {
                 Log.w(
