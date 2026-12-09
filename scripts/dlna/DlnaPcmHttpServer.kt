@@ -177,7 +177,6 @@ class DlnaPcmHttpServer(
             "Content-Type: ${contentType()}\r\n" +
             "Connection: close\r\n" +
             "transferMode.dlna.org: Streaming\r\n" +
-"transferMode.dlna.org: Streaming\r\n" +
             "contentFeatures.dlna.org: ${dlnaContentFeatures()}\r\n\r\n"
         output.write(headers.toByteArray(Charsets.US_ASCII))
         output.flush()
