@@ -84,7 +84,7 @@ jobs:
           from pathlib import Path
           import re
           gradle = Path("app/build.gradle.kts").read_text()
-          ids = re.findall(r'applicationId\\s*=\\s*"([^"]+)"', gradle)
+          ids = re.findall(r'applicationId\s*=\s*"([^"]+)"', gradle)
           assert ids and all(value == "com.novaai.musicplayer" for value in ids), ids
           for path in Path("app/src/main/res").glob("values*/strings.xml"):
               assert "Rhythm" not in path.read_text(), f"Legacy brand remains in {path}"
