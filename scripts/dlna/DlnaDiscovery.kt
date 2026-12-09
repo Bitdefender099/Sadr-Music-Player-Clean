@@ -362,22 +362,51 @@ object DlnaDiscovery {
     private suspend fun awaitTransportReady(renderer: DlnaRenderer, timeoutMs: Long): String? {
         if (renderer.avTransportActions.isNotEmpty() &&
             !renderer.supportsAvTransportAction("GetTransportInfo")
-        ) return null
+        ) {
+            error("گیرنده در فایل قابلیت‌های AVTransport، فرمان GetTransportInfo را اعلام نکرده است؛ پاسخ خام دستگاه برای تشخیص بیشتر لازم است.")
+        }
 
         val deadline = System.nanoTime() + timeoutMs * 1_000_000L
         var lastState: String? = null
+        var lastResponse: String? = null
         while (System.nanoTime() < deadline) {
-            val response = runCatching {
-                invokeTransport(renderer, "GetTransportInfo", "<InstanceID>0</InstanceID>")
-            }.getOrNull()
-            val state = response?.let(::parseCurrentTransportState)
+            // Do not swallow SOAP/network errors here. Converting every failure to
+            // null made the diagnostic misleadingly report UNKNOWN and hid the
+            // actual HTTP status / UPnP fault returned by the renderer.
+            val response = invokeTransport(
+                renderer,
+                "GetTransportInfo",
+                "<InstanceID>0</InstanceID>"
+            )
+            lastResponse = response
+            val state = parseCurrentTransportState(response)
             if (!state.isNullOrBlank()) {
                 lastState = state
                 if (!state.equals("TRANSITIONING", ignoreCase = true)) return state
+            } else if (lastResponse.isNotBlank()) {
+                val compact = lastResponse
+                    .replace(Regex(">\\s+<"), "><")
+                    .replace(Regex("\\s+"), " ")
+                    .trim()
+                    .take(700)
+                // Keep polling briefly in case this renderer is still preparing,
+                // but retain the actual response for a useful final diagnostic.
+                if (System.nanoTime() + 300_000_000L >= deadline) {
+                    error("پاسخ GetTransportInfo دریافت شد، اما CurrentTransportState از XML خوانده نشد. پاسخ سونی: $compact")
+                }
             }
             delay(300L)
         }
-        return lastState
+        if (lastState != null) return lastState
+        val compact = lastResponse
+            ?.replace(Regex(">\\s+<"), "><")
+            ?.replace(Regex("\\s+"), " ")
+            ?.trim()
+            ?.take(700)
+        error(
+            "گیرنده به GetTransportInfo پاسخ داد، اما CurrentTransportState پیدا نشد." +
+                (compact?.let { " پاسخ سونی: $it" } ?: "")
+        )
     }
 
     suspend fun pause(renderer: DlnaRenderer) = withContext(Dispatchers.IO) {
