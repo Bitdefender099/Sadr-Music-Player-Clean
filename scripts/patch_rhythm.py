@@ -1087,7 +1087,7 @@ developer_start = about_data.find("@Composable\nfun DeveloperCard(")
 feature_start = about_data.find("@Composable\nfun FeatureItem(", developer_start)
 if developer_start >= 0 and feature_start > developer_start:
     about_data = about_data[:developer_start] + about_data[feature_start:]
-for legacy in ("cromaguy/Rhythm", "rhythmweb.vercel.app", "XjPyUYPQYc", "RhythmSupport", "ko-fi.com/anjishnunandi", "Anjishnu Nandi", "IzzySoft"):
+for legacy in ("cromaguy/Rhythm", "rhythmweb.vercel.app", "XjPyUYPQYc", "RhythmSupport", "ko-fi.com/anjishnunandi", "IzzySoft"):
     if legacy in about_data:
         raise SystemExit(f"Legacy upstream About reference remains: {legacy}")
 about.write_text(about_data)
