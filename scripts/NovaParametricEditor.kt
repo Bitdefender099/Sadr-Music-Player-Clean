@@ -80,7 +80,8 @@ internal fun NovaParametricEditor(viewModel: MusicViewModel) {
     var frequency by remember { mutableStateOf("") }
     var gain by remember { mutableStateOf("") }
     var qValue by remember { mutableStateOf("") }
-    var showFilterTypes by remember { mutableStateOf(false) }
+    var typeDragAccumulator by remember { mutableFloatStateOf(0f) }
+    val filterTypes = PeqFilterType.values().toList()
     val filter = workingFilters[selected]
 
     LaunchedEffect(selected, filter) {
@@ -240,6 +241,21 @@ internal fun NovaParametricEditor(viewModel: MusicViewModel) {
                             persist(filter.copy(q = q))
                         }
                     )
+                    NovaRotaryControl(
+                        label = "Filter type",
+                        valueText = filter.type.name.replace("_", " "),
+                        fraction = (filterTypes.indexOf(filter.type).coerceAtLeast(0).toFloat() / (filterTypes.size - 1).coerceAtLeast(1)),
+                        modifier = Modifier.weight(1f),
+                        onDelta = { delta ->
+                            typeDragAccumulator += delta
+                            if (typeDragAccumulator >= 10f || typeDragAccumulator <= -10f) {
+                                val step = if (typeDragAccumulator > 0f) 1 else -1
+                                val nextIndex = (filterTypes.indexOf(filter.type) + step).coerceIn(0, filterTypes.lastIndex)
+                                typeDragAccumulator = 0f
+                                persist(filter.copy(type = filterTypes[nextIndex]))
+                            }
+                        }
+                    )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     NovaNumericField("Frequency Hz", frequency, Modifier.weight(1.2f)) { value ->
@@ -256,24 +272,6 @@ internal fun NovaParametricEditor(viewModel: MusicViewModel) {
                     }
                 }
 
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Filter type", style = MaterialTheme.typography.labelMedium)
-                        Text(filter.type.name.replace("_", " "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    OutlinedButton(onClick = { showFilterTypes = true }) { Text("Choose type") }
-                    DropdownMenu(expanded = showFilterTypes, onDismissRequest = { showFilterTypes = false }) {
-                        PeqFilterType.values().forEach { type ->
-                            DropdownMenuItem(
-                                text = { Text(type.name.replace("_", " ")) },
-                                onClick = {
-                                    persist(filter.copy(type = type))
-                                    showFilterTypes = false
-                                }
-                            )
-                        }
-                    }
-                }
                 Row(horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = filter.enabled, onCheckedChange = { persist(filter.copy(enabled = it)) })
