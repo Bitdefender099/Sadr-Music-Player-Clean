@@ -46,7 +46,7 @@ replace_once(scan,
                         throw e
                     } catch (e: Exception) {
                         skippedRows++
-                        Log.w(TAG, "Skipping unreadable MediaStore row $processed/$totalCount (\${e.javaClass.simpleName})", e)
+                        Log.w(TAG, "Skipping unreadable MediaStore row $processed/$totalCount (${e.javaClass.simpleName})", e)
                     }
                 }
                 if (skippedRows > 0) {
@@ -65,7 +65,7 @@ replace_once(scan,
                             putInt("last_scan_mediastore_count", rawMediaStoreCount)
                             putInt("last_scan_library_count", scannedSongs.size)
                         }
-                Log.d(TAG, "Saved MediaStore candidate count ($rawMediaStoreCount) and complete library count (\${scannedSongs.size})")
+                Log.d(TAG, "Saved MediaStore candidate count ($rawMediaStoreCount) and complete library count (${scannedSongs.size})")
 """, "Persist complete library count")
 
 repository = ROOT / "app/src/main/java/chromahub/rhythm/app/features/local/data/repository/MusicRepositoryImpl.kt"
@@ -122,7 +122,7 @@ old_empty = """        if (songs.isEmpty()) {
 """
 new_empty = """        val queueInput = if (enableShuffle == true) songs.distinctBy { it.id } else songs
         if (queueInput.size != songs.size) {
-            Log.w(TAG, "Shuffle queue removed \${songs.size - queueInput.size} duplicate song IDs")
+            Log.w(TAG, "Shuffle queue removed ${songs.size - queueInput.size} duplicate song IDs")
         }
         if (queueInput.isEmpty()) {
             Log.e(TAG, "Cannot play empty queue")
