@@ -195,7 +195,6 @@ private fun NovaOutputDialog(onDismiss: () -> Unit) {
                                 scope.launch {
                                     errorMessage = null
                                     try {
-                                        router.selectRoute(router.defaultRoute)
                                         currentService.connectDlnaRenderer(device)
                                         activeDlna = true
                                         onDismiss()
