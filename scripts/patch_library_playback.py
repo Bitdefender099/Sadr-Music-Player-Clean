@@ -225,4 +225,97 @@ replace_once(player,
                 val bottomButtonsContent = @Composable {
 """, "Always-visible player shuffle button")
 
+
+# The full-player shuffle control starts a shuffle across the entire local library,
+# even when playback was originally started from a single track.
+replace_once(
+    viewmodel,
+    """    fun playShuffledSongs() {
+        val allSongs = _songs.value
+        if (allSongs.isEmpty()) return
+        playQueue(allSongs, enableShuffle = true)
+    }
+""",
+    """    fun playShuffledSongs() {
+        val allSongs = _songs.value
+        if (allSongs.isEmpty()) return
+        playQueue(allSongs, enableShuffle = true)
+    }
+
+    fun toggleShuffleAllLibrary() {
+        if (_isShuffleEnabled.value) {
+            toggleShuffle()
+            return
+        }
+        val allSongs = _songs.value.distinctBy { it.id }
+        if (allSongs.isEmpty()) {
+            Log.w(TAG, "Cannot start library-wide shuffle: the music library is empty")
+            return
+        }
+        Log.i(TAG, "Starting library-wide shuffle with ${allSongs.size} unique tracks")
+        playQueue(allSongs, enableShuffle = true)
+    }
+""",
+    "Library-wide player shuffle action"
+)
+
+playerScreen = ROOT / "app/src/main/java/chromahub/rhythm/app/shared/presentation/screens/player/PlayerScreen.kt"
+replace_once(
+    playerScreen,
+    """    onToggleShuffle: () -> Unit = {},
+    onToggleRepeat: () -> Unit = {},
+""",
+    """    onToggleShuffle: () -> Unit = {},
+    onToggleShuffleAll: () -> Unit = onToggleShuffle,
+    onToggleRepeat: () -> Unit = {},
+""",
+    "Player screen library shuffle callback"
+)
+replace_once(
+    playerScreen,
+    """            onToggleShuffle = onToggleShuffle,
+            onToggleRepeat = onToggleRepeat,
+            onToggleLyrics = { showLyricsView = !showLyricsView },
+""",
+    """            onToggleShuffle = onToggleShuffleAll,
+            onToggleRepeat = onToggleRepeat,
+            onToggleLyrics = { showLyricsView = !showLyricsView },
+""",
+    "Expressive player library shuffle callback"
+)
+replace_once(
+    playerScreen,
+    """            onToggleShuffle = onToggleShuffle,
+            onToggleRepeat = onToggleRepeat,
+            onToggleFavorite = onToggleFavorite,
+""",
+    """            onToggleShuffle = onToggleShuffleAll,
+            onToggleRepeat = onToggleRepeat,
+            onToggleFavorite = onToggleFavorite,
+""",
+    "Material player library shuffle callback"
+)
+
+navigation = ROOT / "app/src/main/java/chromahub/rhythm/app/features/local/presentation/navigation/LocalNavigation.kt"
+replace_once(
+    navigation,
+    """                        onToggleShuffle = onToggleShuffle,
+                        onToggleRepeat = onToggleRepeat,
+                        onAddToPlaylist = { showAddToPlaylistSheet.value = true },
+""",
+    """                        onToggleShuffle = onToggleShuffle,
+                        onToggleShuffleAll = {
+                            val currentIsStreaming = currentSong?.id?.let { it in streamingSongIds } == true
+                            if (isStreamingMode || (unifiedLibraryEnabled && currentIsStreaming)) {
+                                onToggleShuffle()
+                            } else {
+                                viewModel.toggleShuffleAllLibrary()
+                            }
+                        },
+                        onToggleRepeat = onToggleRepeat,
+                        onAddToPlaylist = { showAddToPlaylistSheet.value = true },
+""",
+    "Wire player shuffle button to full local library"
+)
+
 print("Nova complete-library scan recovery, row-level scan isolation, no-repeat shuffle, and fixed player shuffle control applied.")
