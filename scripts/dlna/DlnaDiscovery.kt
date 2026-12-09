@@ -60,9 +60,9 @@ object DlnaDiscovery {
         }
         try {
             val wifiAddress = findWifiAddress()
-                ?: error("آدرس IPv4 رابط Wi-Fi پیدا نشد")
+                ?: error("No IPv4 address was found for the Wi-Fi interface")
             val wifiInterface = NetworkInterface.getByInetAddress(wifiAddress)
-                ?: error("رابط شبکهٔ Wi-Fi قابل شناسایی نیست")
+                ?: error("The Wi-Fi network interface could not be identified")
             val locations = linkedSetOf<String>()
             MulticastSocket(null).use { socket ->
                 socket.reuseAddress = true
@@ -279,9 +279,9 @@ object DlnaDiscovery {
         metadata: String = ""
     ) = withContext(Dispatchers.IO) {
         val serviceType = renderer.avTransportType
-            ?: error("این گیرنده سرویس AVTransport را اعلام نکرده است")
+            ?: error("The renderer did not advertise an AVTransport service")
         val endpoint = renderer.avTransportControlUrl
-            ?: error("نشانی کنترل AVTransport در دسترس نیست")
+            ?: error("The AVTransport control URL is unavailable")
         invokeSoap(
             endpoint,
             serviceType,
@@ -300,12 +300,12 @@ object DlnaDiscovery {
         metadata: String = ""
     ) = withContext(Dispatchers.IO) {
         check(renderer.supportsAvTransportAction("SetNextAVTransportURI")) {
-            "این گیرنده قابلیت صف‌کردن آهنگ بعدی را اعلام نکرده است"
+            "The renderer did not advertise support for queueing the next track"
         }
         val serviceType = renderer.avTransportType
-            ?: error("این گیرنده سرویس AVTransport را اعلام نکرده است")
+            ?: error("The renderer did not advertise an AVTransport service")
         val endpoint = renderer.avTransportControlUrl
-            ?: error("نشانی کنترل AVTransport در دسترس نیست")
+            ?: error("The AVTransport control URL is unavailable")
         invokeSoap(
             endpoint,
             serviceType,
@@ -331,14 +331,14 @@ object DlnaDiscovery {
             when (classifyDlnaPlayState(state)) {
                 DlnaPlayState.ALREADY_PLAYING -> return@withContext
                 DlnaPlayState.NO_MEDIA -> error(
-                    "سونی پس از SetAVTransportURI هنوز NO_MEDIA_PRESENT گزارش می‌کند؛ نشانی و جریان PCM پذیرفته نشده است."
+                    "Sony still reports NO_MEDIA_PRESENT after SetAVTransportURI; the media URI or PCM stream was not accepted."
                 )
                 DlnaPlayState.UNSUPPORTED -> error(
-                    "وضعیت AVTransport برای Play پشتیبانی نمی‌شود: ${state ?: "UNKNOWN"}"
+                    "AVTransport state does not permit Play: ${state ?: "UNKNOWN"}"
                 )
                 DlnaPlayState.TRANSITIONING -> {
                     if (attempt == 3) {
-                        error("گیرنده پس از ۸ ثانیه همچنان در وضعیت TRANSITIONING است؛ فرمان Play ارسال نشد.")
+                        error("The renderer is still TRANSITIONING after 8 seconds; Play was not sent.")
                     }
                     delay(500L)
                     return@repeat
@@ -356,14 +356,14 @@ object DlnaDiscovery {
                 }
             }
         }
-        throw last701 ?: IllegalStateException("DLNA Play پس از بررسی وضعیت گیرنده اجرا نشد.")
+        throw last701 ?: IllegalStateException("DLNA Play could not start after checking the renderer state.")
     }
 
     private suspend fun awaitTransportReady(renderer: DlnaRenderer, timeoutMs: Long): String? {
         if (renderer.avTransportActions.isNotEmpty() &&
             !renderer.supportsAvTransportAction("GetTransportInfo")
         ) {
-            error("گیرنده در فایل قابلیت‌های AVTransport، فرمان GetTransportInfo را اعلام نکرده است؛ پاسخ خام دستگاه برای تشخیص بیشتر لازم است.")
+            error("The renderer did not advertise GetTransportInfo in its AVTransport capabilities; raw device response is required for further diagnosis.")
         }
 
         val deadline = System.nanoTime() + timeoutMs * 1_000_000L
@@ -392,7 +392,7 @@ object DlnaDiscovery {
                 // Keep polling briefly in case this renderer is still preparing,
                 // but retain the actual response for a useful final diagnostic.
                 if (System.nanoTime() + 300_000_000L >= deadline) {
-                    error("پاسخ GetTransportInfo دریافت شد، اما CurrentTransportState از XML خوانده نشد. پاسخ سونی: $compact")
+                    error("GetTransportInfo returned a response, but CurrentTransportState could not be parsed from XML. Sony response: $compact")
                 }
             }
             delay(300L)
@@ -404,8 +404,8 @@ object DlnaDiscovery {
             ?.trim()
             ?.take(700)
         error(
-            "گیرنده به GetTransportInfo پاسخ داد، اما CurrentTransportState پیدا نشد." +
-                (compact?.let { " پاسخ سونی: $it" } ?: "")
+            "The renderer responded to GetTransportInfo, but CurrentTransportState was not found." +
+                (compact?.let { " Sony response: $it" } ?: "")
         )
     }
 
@@ -419,9 +419,9 @@ object DlnaDiscovery {
 
     private fun invokeTransport(renderer: DlnaRenderer, action: String, arguments: String): String {
         val serviceType = renderer.avTransportType
-            ?: error("این گیرنده سرویس AVTransport را اعلام نکرده است")
+            ?: error("The renderer did not advertise an AVTransport service")
         val endpoint = renderer.avTransportControlUrl
-            ?: error("نشانی کنترل AVTransport در دسترس نیست")
+            ?: error("The AVTransport control URL is unavailable")
         return invokeSoap(endpoint, serviceType, action, arguments)
     }
 
@@ -491,7 +491,7 @@ internal class DlnaUpnpActionException(
     val upnpErrorCode: Int?,
     detail: String
 ) : IllegalStateException(
-    "DLNA $actionName ناموفق بود (HTTP $httpStatus): " +
+    "DLNA $actionName failed (HTTP $httpStatus): " +
         (upnpErrorCode?.let { "UPnP errorCode=$it: " } ?: "") + detail
 )
 
