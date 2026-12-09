@@ -124,13 +124,13 @@ anchor = 'LanguageOption("en", "English", "English", 100),'
 if anchor not in data:
     raise SystemExit("Language list anchor not found; refusing an unsafe patch.")
 # Nova ships English only. Remove any inherited Persian option and expose only English.
-data = re.sub(r'^.*LanguageOption\\("fa"[^\\n]*\\n', '', data, flags=re.M)
+data = re.sub(r'^.*LanguageOption\("fa"[^\n]*\n', '', data, flags=re.M)
 lang.write_text(data)
 
 locale = root / "app/src/main/res/xml/locale_config.xml"
 data = locale.read_text()
-data = re.sub(r'\\s*<locale\\s+android:name="fa"\\s*/>', '', data)
-data = re.sub(r'(<locale\\s+android:name="en"\\s*/>).*', r'\\1\\n</locale-config>', data, flags=re.S)
+data = re.sub(r'\s*<locale\s+android:name="fa"\s*/>', '', data)
+data = re.sub(r'(<locale\s+android:name="en"\s*/>).*', r'\\1\\n</locale-config>', data, flags=re.S)
 locale.write_text(data)
 
 
@@ -210,7 +210,6 @@ output_english_strings = [
     ("nova_copy_error", "Copy error details"),
 ]
 merge_nova_output_strings(root / "app/src/main/res/values/strings.xml", output_english_strings)
-merge_nova_output_strings(root / "app/src/main/res/values-fa/strings.xml", output_persian_strings)
 
 
 
@@ -699,10 +698,10 @@ manifest.write_text(manifest_data)
 assert "const val MAX_FILTERS = 128" in peq_model.read_text() and "const val MAX_PARAMETRIC_FILTERS = 64" in peq_model.read_text()
 # Remove the last user-facing legacy name from the DLNA playback error prompt.
 service = root / "app/src/main/java/chromahub/rhythm/app/infrastructure/service/MediaPlaybackService.kt"
-service_data = service.read_text().replace("در Rhythm پخش کنید", "در Nova AI پخش کنید")
+service_data = service.read_text()
 service.write_text(service_data)
 
-print("Nova identity, Persian language option, independent 64-band graphic + 64-filter parametric EQ applied; original Rhythm UI preserved.")
+print("Nova identity, English-only language configuration, independent 64-band graphic + 64-filter parametric EQ applied; original Rhythm UI preserved.")
 
 
 # Nova AI animated startup wordmark. Keep the launcher icon resources unchanged.
