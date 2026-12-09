@@ -57,7 +57,7 @@ jobs:
           gradle = Path("app/build.gradle.kts")
           data = gradle.read_text()
           ids = re.findall(r'applicationId\s*=\s*"([^"]+)"', data)
-          if not ids or any(value != "chromahub.rhythm.app" for value in ids):
+          if not ids or any(value != "com.novaai.musicplayer" for value in ids):
               raise SystemExit(f"Unexpected package ID; preserve update compatibility: {ids}")
           gradle.write_text(data)
           debug_strings = Path("app/src/debug/res/values/strings.xml")
@@ -85,7 +85,7 @@ jobs:
           import re
           gradle = Path("app/build.gradle.kts").read_text()
           ids = re.findall(r'applicationId\s*=\s*"([^"]+)"', gradle)
-          assert ids and all(value == "chromahub.rhythm.app" for value in ids), ids
+          assert ids and all(value == "com.novaai.musicplayer" for value in ids), ids
           for path in Path("app/src/main/res").glob("values*/strings.xml"):
               assert "Rhythm" not in path.read_text(), f"Legacy brand remains in {path}"
           debug_strings = Path("app/src/debug/res/values/strings.xml")
@@ -105,9 +105,9 @@ jobs:
           assert "Rhythm App Crash Log" not in crash_activity
           auto_eq_export = Path("app/src/main/java/chromahub/rhythm/app/util/AutoEQImportExport.kt").read_text()
           assert "Rhythm App Export" not in auto_eq_export
-          print("Nova branding, upgrade-compatible package ID, LeakCanary removal and copyable DLNA diagnostics verified.")
+          print("Nova branding, Nova AI package ID, LeakCanary removal and copyable DLNA diagnostics verified.")
           PY
-      - name: Run upstream audio-player unit tests with upgrade-compatible package ID
+      - name: Run upstream audio-player unit tests with Nova AI package ID
         working-directory: upstream
         run: ./gradlew testGithubDebugUnitTest --stacktrace
       - name: Build branded Nova AI arm64 release APK
