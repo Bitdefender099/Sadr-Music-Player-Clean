@@ -8,7 +8,7 @@ android {
     namespace = "com.sadr.musicplayer"
     compileSdk = 35
     defaultConfig {
-        applicationId = "chromahub.rhythm.app"
+        applicationId = "com.novaai.musicplayer"
         minSdk = 26
         targetSdk = 35
         versionCode = 2
