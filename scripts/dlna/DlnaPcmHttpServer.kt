@@ -211,7 +211,8 @@ class DlnaPcmHttpServer(
     private fun contentType(): String = dlnaPcmContentType(streamFormat)
 
     private fun dlnaContentFeatures(): String =
-        "DLNA.ORG_OP=00;DLNA.ORG_CI=1;DLNA.ORG_FLAGS=01700000000000000000000000000000"
+        (if (streamFormat == DlnaPcmHttpFormat.L16) "DLNA.ORG_PN=LPCM;" else "") +
+            "DLNA.ORG_OP=00;DLNA.ORG_CI=1;DLNA.ORG_FLAGS=01700000000000000000000000000000"
 
     private fun writePcmPacket(output: OutputStream, packet: ByteArray) {
         if (streamFormat == DlnaPcmHttpFormat.L16) {
