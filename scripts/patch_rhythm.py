@@ -729,3 +729,166 @@ for strings_path in (root / "app/src/main/res").glob("values*/strings.xml"):
     strings_path.write_text(data)
 
 print("Nova AI two-line branding and animated radiant startup wordmark applied; launcher icon resources preserved.")
+
+
+# Final product identity audit: remove every user-visible Rhythm brand string,
+# including localized app labels, notifications, About/Guard text and crash reports.
+for strings_path in (root / "app/src/main/res").glob("values*/strings.xml"):
+    data = strings_path.read_text()
+    data = data.replace("Rhythm", "Nova AI")
+    data = re.sub(r'(<string\s+name="app_name"[^>]*>).*?(</string>)',
+                  r'\1Nova AI\2', data, count=1)
+    replacements = {
+        "settings_crash_log": "Error &amp; Diagnostics",
+        "settings_crash_log_history": "Error &amp; Diagnostics",
+        "settings_crash_log_history_desc": "View, copy, and share diagnostic errors",
+        "crash_reports": "Error Reports",
+        "crash_log_title": "Error on: %1$s",
+        "settings_crash_log_details": "Diagnostic Error Details",
+        "settings_copy_log": "Copy Error",
+        "settings_log_copied": "Error details copied",
+        "settings_clear_all_logs_desc": "Remove all stored error and diagnostic reports",
+        "crashloghistorysettingsscreen_no_crashes": "No errors recorded"
+    }
+    for key, value in replacements.items():
+        data = re.sub(
+            rf'(<string\s+name="{re.escape(key)}"[^>]*>).*?(</string>)',
+            lambda m, v=value: m.group(1) + v + m.group(2),
+            data, count=1
+        )
+    strings_path.write_text(data)
+
+# The Persian option must have proper labels instead of falling back to English.
+fa = root / "app/src/main/res/values-fa/strings.xml"
+fa.parent.mkdir(parents=True, exist_ok=True)
+fa.write_text("""<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Nova AI</string>
+    <string name="settings_crash_log">خطاها و گزارش‌های عیب‌یابی</string>
+    <string name="settings_crash_log_history">خطاها و گزارش‌های عیب‌یابی</string>
+    <string name="settings_crash_log_history_desc">مشاهده، کپی و ارسال جزئیات خطاها</string>
+    <string name="crash_reports">گزارش خطاها</string>
+    <string name="crash_log_title">خطا در: %1$s</string>
+    <string name="settings_crash_log_details">جزئیات خطا</string>
+    <string name="settings_copy_log">کپی خطا</string>
+    <string name="settings_log_copied">جزئیات خطا کپی شد</string>
+    <string name="settings_clear_all_logs">پاک کردن همهٔ گزارش‌ها</string>
+    <string name="settings_clear_all_logs_desc">حذف همهٔ گزارش‌های خطا و عیب‌یابی</string>
+    <string name="crashloghistorysettingsscreen_no_crashes">هنوز خطایی ثبت نشده است</string>
+</resources>
+""")
+
+# Replace the two legacy logo vectors that are still referenced by About and splash UI.
+nova_logo = """<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108"><path android:fillColor="#080B18" android:pathData="M0,0h108v108h-108z"/><path android:fillColor="#E8D8FF" android:pathData="M20,27h12l23,34 22,-34h11v54h-12v-32l-21,29 -21,-29v32h-14z"/><path android:fillColor="#8FE7FF" android:pathData="M91,39h5v30h-5zM99,31h4v46h-4z"/></vector>"""
+for logo_name in ("rhythm_logo.xml", "rhythm_splash_logo.xml"):
+    logo = root / "app/src/main/res/drawable" / logo_name
+    if logo.exists():
+        logo.write_text(nova_logo)
+
+# Replace the remaining direct user-facing brand literals in crash and onboarding UI.
+for relative in (
+    "app/src/main/java/chromahub/rhythm/app/activities/MainActivity.kt",
+    "app/src/main/java/chromahub/rhythm/app/util/CrashReporter.kt",
+):
+    source = root / relative
+    data = source.read_text()
+    data = data.replace("Rhythm Guard", "Nova AI Guard")
+    data = data.replace("Rhythm App Crash Report", "Nova AI Diagnostic Error Report")
+    source.write_text(data)
+
+# Add ordinary transport failures to the same persistent, copyable diagnostics history.
+crash_reporter = root / "app/src/main/java/chromahub/rhythm/app/util/CrashReporter.kt"
+crash_data = crash_reporter.read_text()
+diagnostic_method = """    fun recordDiagnosticError(context: Context, source: String, throwable: Throwable) {
+        val settings = runCatching {
+            if (::appSettings.isInitialized) appSettings
+            else AppSettings.getInstance(context.applicationContext)
+        }.getOrNull()
+        val report = buildString {
+            appendLine("=== Nova AI Diagnostic Error ===")
+            appendLine("Time: \${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", java.util.Locale.US).format(java.util.Date())}")
+            appendLine("Source: $source")
+            appendLine("App: \${context.packageName}")
+            appendLine("Android: \${android.os.Build.VERSION.RELEASE} (API \${android.os.Build.VERSION.SDK_INT})")
+            appendLine("Device: \${android.os.Build.MANUFACTURER} \${android.os.Build.MODEL}")
+            appendLine()
+            append(Log.getStackTraceString(throwable))
+        }
+        Log.e(TAG, report, throwable)
+        runCatching { settings?.addCrashLogEntry(report) }
+            .onFailure { Log.e(TAG, "Could not save diagnostic report", it) }
+    }
+
+"""
+if "fun recordDiagnosticError(" not in crash_data:
+    anchor = "    fun testCrash() {"
+    if anchor not in crash_data:
+        raise SystemExit("CrashReporter insertion point not found.")
+    crash_data = crash_data.replace(anchor, diagnostic_method + anchor, 1)
+crash_reporter.write_text(crash_data)
+
+# Wire DLNA/SOAP failures into the visible Error & Diagnostics history.
+service = root / "app/src/main/java/chromahub/rhythm/app/infrastructure/service/MediaPlaybackService.kt"
+service_data = service.read_text()
+service_import_anchor = "import chromahub.rhythm.app.infrastructure.service.player.replaygain.ReplayGainCache"
+if "import chromahub.rhythm.app.util.CrashReporter" not in service_data:
+    if service_import_anchor not in service_data:
+        raise SystemExit("Diagnostic logger import anchor not found.")
+    service_data = service_data.replace(
+        service_import_anchor,
+        service_import_anchor + "\nimport chromahub.rhythm.app.util.CrashReporter",
+        1
+    )
+service_data = service_data.replace(
+    """        val streamFormat = selectDlnaPcmHttpFormat(renderer.sinkProtocols)""",
+    """        val streamFormat = try {
+            selectDlnaPcmHttpFormat(renderer.sinkProtocols)
+        } catch (failure: Exception) {
+            CrashReporter.recordDiagnosticError(applicationContext, "DLNA format negotiation", failure)
+            throw failure
+        }""",
+    1
+)
+service_data = service_data.replace(
+    """        } catch (failure: Exception) {
+            releaseDlnaSession()
+            throw failure
+        }
+    }
+
+    suspend fun disconnectDlnaRenderer()""",
+    """        } catch (failure: Exception) {
+            CrashReporter.recordDiagnosticError(applicationContext, "DLNA SetAVTransportURI / Play", failure)
+            releaseDlnaSession()
+            throw failure
+        }
+    }
+
+    suspend fun disconnectDlnaRenderer()""",
+    1
+)
+service_data = service_data.replace(
+    """        if (renderer != null) runCatching { DlnaDiscovery.stop(renderer) }""",
+    """        if (renderer != null) runCatching { DlnaDiscovery.stop(renderer) }
+            .onFailure { CrashReporter.recordDiagnosticError(applicationContext, "DLNA Stop", it) }""",
+    1
+)
+service_data = service_data.replace(
+    """        serviceScope.launch(Dispatchers.IO) { runCatching { DlnaDiscovery.pause(renderer) } }""",
+    """        serviceScope.launch(Dispatchers.IO) {
+            runCatching { DlnaDiscovery.pause(renderer) }
+                .onFailure { CrashReporter.recordDiagnosticError(applicationContext, "DLNA Pause", it) }
+        }""",
+    1
+)
+service_data = service_data.replace(
+    """        serviceScope.launch(Dispatchers.IO) { runCatching { DlnaDiscovery.play(renderer) } }""",
+    """        serviceScope.launch(Dispatchers.IO) {
+            runCatching { DlnaDiscovery.play(renderer) }
+                .onFailure { CrashReporter.recordDiagnosticError(applicationContext, "DLNA Play", it) }
+        }""",
+    1
+)
+service.write_text(service_data)
+
+print("Nova branding sweep and persistent copyable DLNA diagnostics integration applied.")
