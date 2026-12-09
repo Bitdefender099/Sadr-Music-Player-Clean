@@ -31,11 +31,20 @@ jobs:
         working-directory: upstream
         env:
           PRIVATE_PROPERTIES: ${{ secrets.PRIVATE_PROPERTIES }}
+          NOVA_SIGNING_BUNDLE_BASE64: ${{ secrets.NOVA_SIGNING_BUNDLE_BASE64 }}
         run: |
           if [ -n "$PRIVATE_PROPERTIES" ]; then
             printf '%s' "$PRIVATE_PROPERTIES" | base64 -di > ./private.properties
           else
             touch ./private.properties
+          fi
+          if [ -n "$NOVA_SIGNING_BUNDLE_BASE64" ]; then
+            printf '%s' "$NOVA_SIGNING_BUNDLE_BASE64" | base64 -d | tar -xz -C .
+            test -s .config/keystore.properties
+            echo "NOVA_SIGNING_CONFIGURED=true" >> "$GITHUB_ENV"
+          else
+            echo "NOVA_SIGNING_CONFIGURED=false" >> "$GITHUB_ENV"
+            echo "::warning::Nova release signing key is not configured; APK artifact will be built, but no in-app update release will be published."
           fi
       - name: Apply Nova identity and language patch
         run: |
@@ -173,6 +182,7 @@ jobs:
           retention-days: 14
 
       - name: Publish Nova AI release for in-app updater
+        if: env.NOVA_SIGNING_CONFIGURED == 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v5.7.517.1415
@@ -184,3 +194,8 @@ jobs:
           overwrite_files: true
           make_latest: true
           fail_on_unmatched_files: true
+      - name: Explain update release signing requirement
+        if: env.NOVA_SIGNING_CONFIGURED != 'true'
+        run: |
+          echo "The APK artifact is available for manual testing."
+          echo "Configure the NOVA_SIGNING_BUNDLE_BASE64 repository secret to publish signed, installable in-app updates."
