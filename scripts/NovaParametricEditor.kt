@@ -221,13 +221,15 @@ internal fun NovaParametricEditor(viewModel: MusicViewModel) {
                     )
                     NovaRotaryControl(
                         label = "Gain",
-                        valueText = String.format(java.util.Locale.ROOT, "%+.1f dB", filter.gainDb),
+                        valueText = if (filter.type.hasGain) String.format(java.util.Locale.ROOT, "%+.1f dB", filter.gainDb) else "N/A",
                         fraction = ((filter.gainDb + 24.0) / 48.0).toFloat(),
                         modifier = Modifier.weight(1f),
                         onDelta = { delta ->
-                            val g = (filter.gainDb + delta * 0.18).coerceIn(-24.0, 24.0)
-                            gain = String.format(java.util.Locale.ROOT, "%.1f", g)
-                            persist(filter.copy(gainDb = g))
+                            if (filter.type.hasGain) {
+                                val g = (filter.gainDb + delta * 0.18).coerceIn(-24.0, 24.0)
+                                gain = String.format(java.util.Locale.ROOT, "%.1f", g)
+                                persist(filter.copy(gainDb = g))
+                            }
                         }
                     )
                     NovaRotaryControl(
@@ -262,7 +264,7 @@ internal fun NovaParametricEditor(viewModel: MusicViewModel) {
                         frequency = value
                         value.toDoubleOrNull()?.let { persist(filter.copy(frequencyHz = it.coerceIn(20.0, 20_000.0))) }
                     }
-                    NovaNumericField("Gain dB", gain, Modifier.weight(1f)) { value ->
+                    NovaNumericField("Gain dB", gain, Modifier.weight(1f), enabled = filter.type.hasGain) { value ->
                         gain = value
                         value.toDoubleOrNull()?.let { persist(filter.copy(gainDb = it.coerceIn(-24.0, 24.0))) }
                     }
@@ -289,12 +291,13 @@ internal fun NovaParametricEditor(viewModel: MusicViewModel) {
 }
 
 @Composable
-private fun NovaNumericField(label: String, value: String, modifier: Modifier, onValueChange: (String) -> Unit) {
+private fun NovaNumericField(label: String, value: String, modifier: Modifier, enabled: Boolean = true, onValueChange: (String) -> Unit) {
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
         label = { Text(label) },
         modifier = modifier,
+        enabled = enabled,
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
     )
