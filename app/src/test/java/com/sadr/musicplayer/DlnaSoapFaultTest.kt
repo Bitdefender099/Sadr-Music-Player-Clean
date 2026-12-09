@@ -35,6 +35,26 @@ class DlnaSoapFaultTest {
     }
 
     @Test
+    fun parsesCurrentTransportStateFromGetTransportInfo() {
+        val xml = """
+            <s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/">
+              <s:Body><u:GetTransportInfoResponse xmlns:u="urn:schemas-upnp-org:service:AVTransport:1">
+                <CurrentTransportState>TRANSITIONING</CurrentTransportState>
+                <CurrentTransportStatus>OK</CurrentTransportStatus>
+                <CurrentSpeed>1</CurrentSpeed>
+              </u:GetTransportInfoResponse></s:Body>
+            </s:Envelope>
+        """.trimIndent()
+        assertEquals("TRANSITIONING", parseCurrentTransportState(xml))
+    }
+
+    @Test
+    fun rejectsDoctypeInTransportStateResponse() {
+        val xml = """<!DOCTYPE x [<!ENTITY e SYSTEM "file:///etc/passwd">]><Envelope><CurrentTransportState>&e;</CurrentTransportState></Envelope>"""
+        assertNull(parseCurrentTransportState(xml))
+    }
+
+    @Test
     fun rejectsMalformedXmlAndDoctypeDeclarations() {
         assertNull(describeSoapFault("<Envelope><Fault>"))
         val withDoctype = """<!DOCTYPE x [<!ENTITY e SYSTEM "file:///etc/passwd">]><Envelope><Fault><faultstring>&e;</faultstring></Fault></Envelope>"""
