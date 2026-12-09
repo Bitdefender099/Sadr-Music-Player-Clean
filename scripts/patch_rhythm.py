@@ -279,6 +279,9 @@ editor_target = root / "app/src/main/java/chromahub/rhythm/app/features/local/pr
 if not editor_source.exists():
     raise SystemExit("Nova parametric editor source is missing.")
 editor_target.write_text(editor_source.read_text())
+editor_data = editor_target.read_text()
+if "Rhythm settings" in editor_data:
+    raise SystemExit("Legacy Rhythm label remains in Nova parametric editor.")
 
 equalizer_screen = root / "app/src/main/java/chromahub/rhythm/app/features/local/presentation/screens/EqualizerScreen.kt"
 screen_data = equalizer_screen.read_text()
