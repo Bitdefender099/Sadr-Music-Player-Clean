@@ -1,39 +1,18 @@
 #!/usr/bin/env python3
-"""Preserve upstream Persian translations while applying Nova-specific resource overrides."""
+"""Apply Nova branding and remove the retired Persian locale resources."""
 from pathlib import Path
-import sys
+import shutil
 import xml.etree.ElementTree as ET
 
 ET.register_namespace("android", "http://schemas.android.com/apk/res/android")
 
 root = Path("app/src/main/res")
-backup = Path(sys.argv[1])
-fa_path = root / "values-fa/strings.xml"
-if not backup.is_file() or not fa_path.is_file():
-    raise SystemExit("Persian resource backup or patched resource is missing.")
+# Nova is English-only. Remove the inherited Persian resource directory entirely.
+fa_dir = root / "values-fa"
+if fa_dir.exists():
+    shutil.rmtree(fa_dir)
 
-base = ET.parse(backup).getroot()
-patched = ET.parse(fa_path).getroot()
-existing = {node.attrib.get("name"): node for node in base.findall("string")}
-for node in patched.findall("string"):
-    name = node.attrib.get("name")
-    if not name:
-        continue
-    if name in existing:
-        target = existing[name]
-        target.text = node.text
-        target.attrib.update(node.attrib)
-    else:
-        base.append(node)
-
-newline = chr(10)
-fa_path.write_text(
-    '<?xml version="1.0" encoding="utf-8"?>' + newline
-    + ET.tostring(base, encoding="unicode") + newline,
-    encoding="utf-8",
-)
-
-# Normalize localized resources without changing internal package/class names.
+# Normalize remaining localized resources without changing internal package/class names.
 for strings_path in root.glob("values*/strings.xml"):
     tree = ET.parse(strings_path)
     for node in tree.getroot().findall("string"):
@@ -73,4 +52,7 @@ for element in manifest_tree.getroot().iter():
     if label and "Rhythm" in label:
         raise SystemExit(f"Legacy manifest label remains: {label}")
 
-print("Persian translations preserved; localized resources branded Nova AI Music Player.")
+if (root / "values-fa").exists():
+    raise SystemExit("Persian locale resources must not be packaged.")
+
+print("English-only Nova resources and visible branding verified.")
