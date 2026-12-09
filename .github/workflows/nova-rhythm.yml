@@ -127,7 +127,7 @@ jobs:
         working-directory: upstream
         run: |
           set -euo pipefail
-          APK="app/build/outputs/apk/github/release/Nova-AI-arm64-v8a.apk"
+          APK="app/build/outputs/apk/github/release/Nova-AI-Music-Player-arm64-v8a.apk"
           test -s "$APK"
           AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
           test -n "$AAPT"
