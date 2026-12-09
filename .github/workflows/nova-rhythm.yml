@@ -56,9 +56,9 @@ jobs:
           import re
           gradle = Path("app/build.gradle.kts")
           data = gradle.read_text()
-          data = re.sub(r'applicationId\s*=\s*"chromahub\.rhythm\.app"', 'applicationId = "com.novaai.musicplayer"', data)
-          if 'applicationId = "com.novaai.musicplayer"' not in data:
-              raise SystemExit("Nova applicationId replacement failed")
+          ids = re.findall(r'applicationId\s*=\s*"([^"]+)"', data)
+          if not ids or any(value != "chromahub.rhythm.app" for value in ids):
+              raise SystemExit(f"Unexpected package ID; preserve update compatibility: {ids}")
           gradle.write_text(data)
           debug_strings = Path("app/src/debug/res/values/strings.xml")
           if debug_strings.exists():
@@ -85,7 +85,7 @@ jobs:
           import re
           gradle = Path("app/build.gradle.kts").read_text()
           ids = re.findall(r'applicationId\s*=\s*"([^"]+)"', gradle)
-          assert ids and all(value == "com.novaai.musicplayer" for value in ids), ids
+          assert ids and all(value == "chromahub.rhythm.app" for value in ids), ids
           for path in Path("app/src/main/res").glob("values*/strings.xml"):
               assert "Rhythm" not in path.read_text(), f"Legacy brand remains in {path}"
           debug_strings = Path("app/src/debug/res/values/strings.xml")
