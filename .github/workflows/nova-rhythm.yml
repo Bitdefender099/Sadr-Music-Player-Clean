@@ -113,7 +113,9 @@ jobs:
           assert 'githubOwner = "Bitdefender099"' in updater
           assert 'githubRepo = "Sadr-Music-Player-Clean"' in updater
           assert "cromaguy/Rhythm" not in updater
-          assert "nova-ai-music-player" in updater.lower()
+          assert "nightly.link/cromaguy" not in updater
+          assert 'https://github.com/Bitdefender099/Sadr-Music-Player-Clean/releases' in updater
+          assert 'lowerName.contains("nova-ai-music-player")' in updater, "Nova APK asset selector is missing"
           reporter = Path("app/src/main/java/chromahub/rhythm/app/util/CrashReporter.kt").read_text()
           service = Path("app/src/main/java/chromahub/rhythm/app/infrastructure/service/MediaPlaybackService.kt").read_text()
           screen = Path("app/src/main/java/chromahub/rhythm/app/shared/presentation/screens/settings/CrashLogHistorySettingsScreen.kt").read_text()
