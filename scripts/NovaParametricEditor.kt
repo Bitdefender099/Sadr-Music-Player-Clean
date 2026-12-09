@@ -390,9 +390,20 @@ private fun NovaRotaryControl(
 @Composable
 private fun NovaResponseGraph(filters: List<PeqFilter>, selectedIndex: Int, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
-    val selected = filters.getOrNull(selectedIndex)
     val totalColor = colors.primary
+    val bandColor = colors.secondary
     val selectedColor = colors.tertiary
+    val graphFrequencies = remember {
+        DoubleArray(241) { i -> 20.0 * (20_000.0 / 20.0).pow(i.toDouble() / 240.0) }
+    }
+    val bandResponses = remember(filters) {
+        filters.map { band ->
+            DoubleArray(graphFrequencies.size) { i -> PeqMath.filterDb(band, graphFrequencies[i]) }
+        }
+    }
+    val combinedResponse = remember(filters) {
+        DoubleArray(graphFrequencies.size) { i -> PeqMath.filtersDb(filters, graphFrequencies[i]) }
+    }
     Column(modifier) {
         Canvas(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(12.dp)).background(colors.surfaceVariant.copy(alpha = 0.35f))) {
             val left = 38.dp.toPx()
@@ -405,35 +416,53 @@ private fun NovaResponseGraph(filters: List<PeqFilter>, selectedIndex: Int, modi
                 val ratio = ln(frequency.coerceIn(20.0, 20_000.0) / 20.0) / ln(1000.0)
                 return left + width * ratio.toFloat()
             }
-            fun yFor(db: Double): Float = bottom - (((db.coerceIn(-24.0, 24.0) + 24.0) / 48.0).toFloat() * height)
+            fun yFor(db: Double): Float =
+                bottom - (((db.coerceIn(-24.0, 24.0) + 24.0) / 48.0).toFloat() * height)
+
             for (db in listOf(-24, -12, 0, 12, 24)) {
                 val y = yFor(db.toDouble())
-                drawLine(colors.outline.copy(alpha = if (db == 0) 0.8f else 0.28f), Offset(left, y), Offset(right, y), strokeWidth = if (db == 0) 1.5.dp.toPx() else 1.dp.toPx())
+                drawLine(
+                    colors.outline.copy(alpha = if (db == 0) 0.8f else 0.28f),
+                    Offset(left, y), Offset(right, y),
+                    strokeWidth = if (db == 0) 1.5.dp.toPx() else 1.dp.toPx()
+                )
             }
             for (hz in listOf(20.0, 100.0, 1_000.0, 10_000.0, 20_000.0)) {
                 val x = xFor(hz)
                 drawLine(colors.outline.copy(alpha = 0.25f), Offset(x, top), Offset(x, bottom), strokeWidth = 1.dp.toPx())
             }
-            val totalPath = Path()
-            val selectedPath = Path()
-            val points = 241
-            for (i in 0 until points) {
-                val f = 20.0 * (20_000.0 / 20.0).pow(i.toDouble() / (points - 1))
-                val x = xFor(f)
-                val totalDb = PeqMath.filtersDb(filters, f)
-                val bandDb = selected?.let { PeqMath.filterDb(it, f) } ?: 0.0
-                val yTotal = yFor(totalDb)
-                val ySelected = yFor(bandDb)
-                if (i == 0) {
-                    totalPath.moveTo(x, yTotal)
-                    selectedPath.moveTo(x, ySelected)
-                } else {
-                    totalPath.lineTo(x, yTotal)
-                    selectedPath.lineTo(x, ySelected)
+
+            // Keep every configured band's individual curve on screen when another band is added.
+            bandResponses.forEachIndexed { index, response ->
+                if (index != selectedIndex && filters[index].enabled) {
+                    val path = Path()
+                    response.forEachIndexed { point, db ->
+                        val x = xFor(graphFrequencies[point])
+                        val y = yFor(db)
+                        if (point == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                    }
+                    drawPath(path, bandColor.copy(alpha = 0.58f), style = Stroke(width = 1.35.dp.toPx()))
                 }
             }
-            drawPath(selectedPath, selectedColor.copy(alpha = 0.8f), style = Stroke(width = 1.5.dp.toPx()))
-            drawPath(totalPath, totalColor, style = Stroke(width = 2.6.dp.toPx()))
+
+            val selectedResponse = bandResponses.getOrNull(selectedIndex)
+            if (selectedResponse != null && filters[selectedIndex].enabled) {
+                val selectedPath = Path()
+                selectedResponse.forEachIndexed { point, db ->
+                    val x = xFor(graphFrequencies[point])
+                    val y = yFor(db)
+                    if (point == 0) selectedPath.moveTo(x, y) else selectedPath.lineTo(x, y)
+                }
+                drawPath(selectedPath, selectedColor, style = Stroke(width = 2.dp.toPx()))
+            }
+
+            val totalPath = Path()
+            combinedResponse.forEachIndexed { point, db ->
+                val x = xFor(graphFrequencies[point])
+                val y = yFor(db)
+                if (point == 0) totalPath.moveTo(x, y) else totalPath.lineTo(x, y)
+            }
+            drawPath(totalPath, totalColor, style = Stroke(width = 2.8.dp.toPx()))
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("20 Hz", style = MaterialTheme.typography.labelSmall)
@@ -444,12 +473,16 @@ private fun NovaResponseGraph(filters: List<PeqFilter>, selectedIndex: Int, modi
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Box(Modifier.size(8.dp).clip(CircleShape).background(totalColor))
-                Text("Combined response", style = MaterialTheme.typography.labelSmall)
+                Box(Modifier.size(8.dp).clip(CircleShape).background(bandColor))
+                Text("Other bands", style = MaterialTheme.typography.labelSmall)
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Box(Modifier.size(8.dp).clip(CircleShape).background(selectedColor))
-                Text("Selected filter", style = MaterialTheme.typography.labelSmall)
+                Text("Selected band", style = MaterialTheme.typography.labelSmall)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Box(Modifier.size(8.dp).clip(CircleShape).background(totalColor))
+                Text("Combined", style = MaterialTheme.typography.labelSmall)
             }
         }
     }
