@@ -572,7 +572,7 @@ if "suspend fun connectDlnaRenderer(" not in service_data:
         activeDlnaRenderer = renderer
         try {
             val mediaUrl = server.start()
-            val mediaItem = player.currentMediaItem ?: error("ابتدا یک آهنگ را در Rhythm پخش کنید")
+            val mediaItem = player.currentMediaItem ?: error("Play a track in Nova AI first")
             val title = mediaItem.mediaMetadata.title?.toString()?.take(512) ?: "Unknown"
             val artist = mediaItem.mediaMetadata.artist?.toString()?.take(512).orEmpty()
             fun xmlEscape(value: String) = value
