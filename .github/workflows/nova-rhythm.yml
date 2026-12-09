@@ -3,6 +3,9 @@ on:
   workflow_dispatch:
   push:
     branches: [ "nova/rhythm-foundation" ]
+concurrency:
+  group: nova-ai-build-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
