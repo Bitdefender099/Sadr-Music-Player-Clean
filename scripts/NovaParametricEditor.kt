@@ -1,8 +1,12 @@
 package chromahub.rhythm.app.features.local.presentation.screens
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
@@ -10,14 +14,26 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import chromahub.rhythm.app.features.local.presentation.viewmodel.MusicViewModel
 import chromahub.rhythm.app.infrastructure.audio.peq.PeqFilter
+import chromahub.rhythm.app.infrastructure.audio.peq.PeqFilterType
+import chromahub.rhythm.app.infrastructure.audio.peq.PeqMath
 import chromahub.rhythm.app.infrastructure.audio.peq.PeqSettings
 import chromahub.rhythm.app.util.GsonUtils
 import com.google.gson.reflect.TypeToken
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.ln
 import kotlin.math.pow
+import kotlin.math.sin
 
 private data class NovaEqPreset(val name: String, val graphicJson: String, val parametricJson: String)
 
@@ -55,6 +71,7 @@ internal fun NovaParametricEditor(viewModel: MusicViewModel) {
             )
         }
     }
+    var workingFilters by remember(saved) { mutableStateOf(filters) }
     var selected by rememberSaveable { mutableIntStateOf(0) }
     var mode by rememberSaveable { mutableStateOf("Graphic") }
     var showSavePreset by rememberSaveable { mutableStateOf(false) }
@@ -63,17 +80,23 @@ internal fun NovaParametricEditor(viewModel: MusicViewModel) {
     var frequency by remember { mutableStateOf("") }
     var gain by remember { mutableStateOf("") }
     var qValue by remember { mutableStateOf("") }
-    val filter = filters[selected]
+    var showFilterTypes by remember { mutableStateOf(false) }
+    val filter = workingFilters[selected]
 
-    LaunchedEffect(selected) {
-        frequency = filter.frequencyHz.toInt().toString()
+    LaunchedEffect(selected, filter) {
+        frequency = String.format(java.util.Locale.ROOT, "%.1f", filter.frequencyHz)
         gain = String.format(java.util.Locale.ROOT, "%.1f", filter.gainDb)
         qValue = String.format(java.util.Locale.ROOT, "%.2f", filter.q)
     }
 
     fun persistAt(index: Int, updated: PeqFilter) {
-        val next = filters.toMutableList().also { it[index] = updated }
-        val settings = (saved ?: PeqSettings()).copy(preampDb = 0.0, filters = next, sourceName = "Nova Custom EQ").sanitized()
+        val next = workingFilters.toMutableList().also { it[index] = updated }
+        workingFilters = next
+        val settings = (saved ?: PeqSettings()).copy(
+            preampDb = 0.0,
+            filters = next,
+            sourceName = "Nova Custom EQ"
+        ).sanitized()
         viewModel.appSettings.presetsPrefs.setParametricEqJson(PeqSettings.toJson(settings))
         viewModel.appSettings.presetsPrefs.setDoublePrecisionPeqEnabled(true)
     }
@@ -98,7 +121,7 @@ internal fun NovaParametricEditor(viewModel: MusicViewModel) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.weight(1f)) {
                     Text("Parametric EQ • 64 filters", style = MaterialTheme.typography.titleMedium)
-                    Text("Frequency, gain and Q affect playback. Positive boosts may trigger automatic negative preamp (headroom) to prevent clipping.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Edit the selected filter and watch the live frequency-response curve.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Text(
                     if (peqEnabled) "64-bit PEQ active" else "64-bit PEQ is off in Nova AI settings",
@@ -115,12 +138,7 @@ internal fun NovaParametricEditor(viewModel: MusicViewModel) {
                     onDismissRequest = { showSavePreset = false },
                     title = { Text("Save EQ preset") },
                     text = {
-                        OutlinedTextField(
-                            value = presetName,
-                            onValueChange = { presetName = it.take(48) },
-                            label = { Text("Preset name") },
-                            singleLine = true
-                        )
+                        OutlinedTextField(value = presetName, onValueChange = { presetName = it.take(48) }, label = { Text("Preset name") }, singleLine = true)
                     },
                     confirmButton = {
                         TextButton(onClick = {
@@ -179,42 +197,222 @@ internal fun NovaParametricEditor(viewModel: MusicViewModel) {
                     }
                 }
             } else {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { selected = (selected - 1).coerceAtLeast(0) }, enabled = selected > 0) { Text("‹") }
-                Text("Filter ${selected + 1} / 64", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
-                OutlinedButton(onClick = { selected = (selected + 1).coerceAtMost(63) }, enabled = selected < 63) { Text("›") }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = frequency, onValueChange = { value ->
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(onClick = { selected = (selected - 1).coerceAtLeast(0) }, enabled = selected > 0) { Text("‹") }
+                    Text("Filter ${selected + 1} / 64", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+                    OutlinedButton(onClick = { selected = (selected + 1).coerceAtMost(63) }, enabled = selected < 63) { Text("›") }
+                }
+
+                NovaResponseGraph(filters = workingFilters, selectedIndex = selected, modifier = Modifier.fillMaxWidth().height(210.dp))
+
+                Text("SELECTED FILTER", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    NovaRotaryControl(
+                        label = "Frequency",
+                        valueText = String.format(java.util.Locale.ROOT, "%.0f Hz", filter.frequencyHz),
+                        fraction = ((ln(filter.frequencyHz.coerceIn(20.0, 20_000.0) / 20.0) / ln(1000.0)).toFloat()).coerceIn(0f, 1f),
+                        modifier = Modifier.weight(1f),
+                        onDelta = { delta ->
+                            val f = (filter.frequencyHz * 2.0.pow(delta * 0.012)).coerceIn(20.0, 20_000.0)
+                            frequency = String.format(java.util.Locale.ROOT, "%.1f", f)
+                            persist(filter.copy(frequencyHz = f))
+                        }
+                    )
+                    NovaRotaryControl(
+                        label = "Gain",
+                        valueText = String.format(java.util.Locale.ROOT, "%+.1f dB", filter.gainDb),
+                        fraction = ((filter.gainDb + 24.0) / 48.0).toFloat(),
+                        modifier = Modifier.weight(1f),
+                        onDelta = { delta ->
+                            val g = (filter.gainDb + delta * 0.18).coerceIn(-24.0, 24.0)
+                            gain = String.format(java.util.Locale.ROOT, "%.1f", g)
+                            persist(filter.copy(gainDb = g))
+                        }
+                    )
+                    NovaRotaryControl(
+                        label = "Q",
+                        valueText = String.format(java.util.Locale.ROOT, "%.2f", filter.q),
+                        fraction = ((ln(filter.q.coerceIn(0.05, 16.0) / 0.05) / ln(320.0))).toFloat().coerceIn(0f, 1f),
+                        modifier = Modifier.weight(1f),
+                        onDelta = { delta ->
+                            val q = (filter.q * 2.0.pow(delta * 0.012)).coerceIn(0.05, 16.0)
+                            qValue = String.format(java.util.Locale.ROOT, "%.2f", q)
+                            persist(filter.copy(q = q))
+                        }
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    NovaNumericField("Frequency Hz", frequency, Modifier.weight(1.2f)) { value ->
                         frequency = value
-                        value.toDoubleOrNull()?.let { persist(filter.copy(frequencyHz = it.coerceIn(10.0, 24_000.0))) }
-                    }, label = { Text("Frequency Hz") }, modifier = Modifier.weight(1.2f),
-                    singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
-                )
-                OutlinedTextField(
-                    value = gain, onValueChange = { value ->
+                        value.toDoubleOrNull()?.let { persist(filter.copy(frequencyHz = it.coerceIn(20.0, 20_000.0))) }
+                    }
+                    NovaNumericField("Gain dB", gain, Modifier.weight(1f)) { value ->
                         gain = value
                         value.toDoubleOrNull()?.let { persist(filter.copy(gainDb = it.coerceIn(-24.0, 24.0))) }
-                    }, label = { Text("Gain dB") }, modifier = Modifier.weight(1f),
-                    singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
-                )
-                OutlinedTextField(
-                    value = qValue, onValueChange = { value ->
+                    }
+                    NovaNumericField("Q", qValue, Modifier.weight(0.8f)) { value ->
                         qValue = value
                         value.toDoubleOrNull()?.let { persist(filter.copy(q = it.coerceIn(0.05, 16.0))) }
-                    }, label = { Text("Q") }, modifier = Modifier.weight(0.8f),
-                    singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                    }
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Filter type", style = MaterialTheme.typography.labelMedium)
+                        Text(filter.type.name.replace("_", " "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    OutlinedButton(onClick = { showFilterTypes = true }) { Text("Choose type") }
+                    DropdownMenu(expanded = showFilterTypes, onDismissRequest = { showFilterTypes = false }) {
+                        PeqFilterType.values().forEach { type ->
+                            DropdownMenuItem(
+                                text = { Text(type.name.replace("_", " ")) },
+                                onClick = {
+                                    persist(filter.copy(type = type))
+                                    showFilterTypes = false
+                                }
+                            )
+                        }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = filter.enabled, onCheckedChange = { persist(filter.copy(enabled = it)) })
+                        Text("Filter enabled", style = MaterialTheme.typography.bodyMedium)
+                    }
+                    TextButton(onClick = {
+                        val reset = filter.copy(gainDb = 0.0, q = 1.0, enabled = true)
+                        persist(reset)
+                    }) { Text("Reset filter") }
+                }
+                Text("64 independent filters. Changes are saved automatically.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+private fun NovaNumericField(label: String, value: String, modifier: Modifier, onValueChange: (String) -> Unit) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text(label) },
+        modifier = modifier,
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+    )
+}
+
+@Composable
+private fun NovaRotaryControl(
+    label: String,
+    valueText: String,
+    fraction: Float,
+    modifier: Modifier = Modifier,
+    onDelta: (Float) -> Unit
+) {
+    var lastY by remember { mutableFloatStateOf(0f) }
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Canvas(
+            modifier = Modifier.size(76.dp).pointerInput(label) {
+                detectDragGestures(
+                    onDragStart = { lastY = it.y },
+                    onDrag = { change, _ ->
+                        val dy = lastY - change.position.y
+                        lastY = change.position.y
+                        onDelta(dy.coerceIn(-12f, 12f))
+                        change.consume()
+                    }
                 )
             }
-            Row(horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = filter.enabled, onCheckedChange = { persist(filter.copy(enabled = it)) })
-                    Text("Filter enabled", style = MaterialTheme.typography.bodyMedium)
-                }
-                TextButton(onClick = { persist(filter.copy(gainDb = 0.0, enabled = true)) }) { Text("Reset filter") }
+        ) {
+            val center = Offset(size.width / 2f, size.height / 2f)
+            val radius = size.minDimension * 0.39f
+            drawCircle(MaterialTheme.colorScheme.surfaceVariant, radius = radius, center = center)
+            drawCircle(MaterialTheme.colorScheme.outline.copy(alpha = 0.65f), radius = radius, center = center, style = Stroke(width = 2.dp.toPx()))
+            val start = 135f
+            val sweep = 270f * fraction.coerceIn(0f, 1f)
+            drawArc(
+                color = MaterialTheme.colorScheme.primary,
+                startAngle = start,
+                sweepAngle = sweep,
+                useCenter = false,
+                topLeft = Offset(center.x - radius - 5.dp.toPx(), center.y - radius - 5.dp.toPx()),
+                size = androidx.compose.ui.geometry.Size((radius + 5.dp.toPx()) * 2, (radius + 5.dp.toPx()) * 2),
+                style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
+            )
+            val angle = (135.0 + 270.0 * fraction).toDouble() * PI / 180.0
+            val needleEnd = Offset(center.x + cos(angle).toFloat() * radius * 0.68f, center.y + sin(angle).toFloat() * radius * 0.68f)
+            drawLine(MaterialTheme.colorScheme.primary, center, needleEnd, strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
+            drawCircle(MaterialTheme.colorScheme.primary, radius = 3.dp.toPx(), center = center)
+        }
+        Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+        Text(valueText, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1)
+    }
+}
+
+@Composable
+private fun NovaResponseGraph(filters: List<PeqFilter>, selectedIndex: Int, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    val selected = filters.getOrNull(selectedIndex)
+    val totalColor = colors.primary
+    val selectedColor = colors.tertiary
+    Column(modifier) {
+        Canvas(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(12.dp)).background(colors.surfaceVariant.copy(alpha = 0.35f))) {
+            val left = 38.dp.toPx()
+            val right = size.width - 10.dp.toPx()
+            val top = 10.dp.toPx()
+            val bottom = size.height - 22.dp.toPx()
+            val width = right - left
+            val height = bottom - top
+            fun xFor(frequency: Double): Float {
+                val ratio = ln(frequency.coerceIn(20.0, 20_000.0) / 20.0) / ln(1000.0)
+                return left + width * ratio.toFloat()
             }
-            Text("64 independent filters. Changes are saved automatically.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            fun yFor(db: Double): Float = bottom - (((db.coerceIn(-24.0, 24.0) + 24.0) / 48.0).toFloat() * height)
+            for (db in listOf(-24, -12, 0, 12, 24)) {
+                val y = yFor(db.toDouble())
+                drawLine(colors.outline.copy(alpha = if (db == 0) 0.8f else 0.28f), Offset(left, y), Offset(right, y), strokeWidth = if (db == 0) 1.5.dp.toPx() else 1.dp.toPx())
+            }
+            for (hz in listOf(20.0, 100.0, 1_000.0, 10_000.0, 20_000.0)) {
+                val x = xFor(hz)
+                drawLine(colors.outline.copy(alpha = 0.25f), Offset(x, top), Offset(x, bottom), strokeWidth = 1.dp.toPx())
+            }
+            val totalPath = Path()
+            val selectedPath = Path()
+            val points = 241
+            for (i in 0 until points) {
+                val f = 20.0 * (20_000.0 / 20.0).pow(i.toDouble() / (points - 1))
+                val x = xFor(f)
+                val totalDb = PeqMath.filtersDb(filters, f)
+                val bandDb = selected?.let { PeqMath.filterDb(it, f) } ?: 0.0
+                val yTotal = yFor(totalDb)
+                val ySelected = yFor(bandDb)
+                if (i == 0) {
+                    totalPath.moveTo(x, yTotal)
+                    selectedPath.moveTo(x, ySelected)
+                } else {
+                    totalPath.lineTo(x, yTotal)
+                    selectedPath.lineTo(x, ySelected)
+                }
+            }
+            drawPath(selectedPath, selectedColor.copy(alpha = 0.8f), style = Stroke(width = 1.5.dp.toPx()))
+            drawPath(totalPath, totalColor, style = Stroke(width = 2.6.dp.toPx()))
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("20 Hz", style = MaterialTheme.typography.labelSmall)
+            Text("100 Hz", style = MaterialTheme.typography.labelSmall)
+            Text("1 kHz", style = MaterialTheme.typography.labelSmall)
+            Text("10 kHz", style = MaterialTheme.typography.labelSmall)
+            Text("20 kHz", style = MaterialTheme.typography.labelSmall)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Box(Modifier.size(8.dp).clip(CircleShape).background(totalColor))
+                Text("Combined response", style = MaterialTheme.typography.labelSmall)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Box(Modifier.size(8.dp).clip(CircleShape).background(selectedColor))
+                Text("Selected filter", style = MaterialTheme.typography.labelSmall)
             }
         }
     }
