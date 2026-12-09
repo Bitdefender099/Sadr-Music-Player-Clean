@@ -30,6 +30,7 @@ import chromahub.rhythm.app.infrastructure.audio.peq.PeqSettings
 import chromahub.rhythm.app.util.GsonUtils
 import com.google.gson.reflect.TypeToken
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.ln
 import kotlin.math.pow
@@ -72,6 +73,19 @@ internal fun NovaParametricEditor(viewModel: MusicViewModel) {
         }
     }
     var workingFilters by remember(saved) { mutableStateOf(filters) }
+    var activeFilterCount by remember(saved) {
+        mutableIntStateOf(
+            (saved?.filters?.withIndex()?.lastOrNull { indexed ->
+                val i = indexed.index
+                val band = indexed.value
+                val defaultFrequency = 20.0 * (20_000.0 / 20.0).pow(i / 63.0)
+                abs(band.gainDb) > 0.001 ||
+                    abs(band.q - 1.0) > 0.001 ||
+                    abs(ln((band.frequencyHz / defaultFrequency).coerceAtLeast(0.000001))) > 0.002 ||
+                    band.type.name !in setOf("PEAK", "PEAKING", "BELL")
+            }?.index?.plus(1) ?: 1).coerceIn(1, 64)
+        )
+    }
     var selected by rememberSaveable { mutableIntStateOf(0) }
     var mode by rememberSaveable { mutableStateOf("Graphic") }
     var showSavePreset by rememberSaveable { mutableStateOf(false) }
@@ -95,7 +109,7 @@ internal fun NovaParametricEditor(viewModel: MusicViewModel) {
         workingFilters = next
         val settings = (saved ?: PeqSettings()).copy(
             preampDb = 0.0,
-            filters = next,
+            filters = next.take(activeFilterCount),
             sourceName = "Nova Custom EQ"
         ).sanitized()
         viewModel.appSettings.presetsPrefs.setParametricEqJson(PeqSettings.toJson(settings))
@@ -200,11 +214,32 @@ internal fun NovaParametricEditor(viewModel: MusicViewModel) {
             } else {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     OutlinedButton(onClick = { selected = (selected - 1).coerceAtLeast(0) }, enabled = selected > 0) { Text("‹") }
-                    Text("Filter ${selected + 1} / 64", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
-                    OutlinedButton(onClick = { selected = (selected + 1).coerceAtMost(63) }, enabled = selected < 63) { Text("›") }
+                    Text("Band ${selected + 1} / $activeFilterCount", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+                    OutlinedButton(onClick = { selected = (selected + 1).coerceAtMost(activeFilterCount - 1) }, enabled = selected < activeFilterCount - 1) { Text("›") }
+                    OutlinedButton(
+                        onClick = {
+                            if (activeFilterCount < 64) {
+                                val newIndex = activeFilterCount
+                                val previous = workingFilters[newIndex - 1]
+                                val nextFrequency = (previous.frequencyHz * 2.0).let {
+                                    if (it > 20_000.0) (previous.frequencyHz / 2.0).coerceAtLeast(20.0) else it
+                                }.coerceIn(20.0, 20_000.0)
+                                val newBand = workingFilters[newIndex].copy(
+                                    frequencyHz = nextFrequency,
+                                    gainDb = 0.0,
+                                    q = 1.0,
+                                    enabled = true
+                                )
+                                activeFilterCount = newIndex + 1
+                                persistAt(newIndex, newBand)
+                                selected = newIndex
+                            }
+                        },
+                        enabled = activeFilterCount < 64
+                    ) { Text("+") }
                 }
 
-                NovaResponseGraph(filters = workingFilters, selectedIndex = selected, modifier = Modifier.fillMaxWidth().height(210.dp))
+                NovaResponseGraph(filters = workingFilters.take(activeFilterCount), selectedIndex = selected, modifier = Modifier.fillMaxWidth().height(210.dp))
 
                 Text("SELECTED FILTER", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
@@ -284,7 +319,7 @@ internal fun NovaParametricEditor(viewModel: MusicViewModel) {
                         persist(reset)
                     }) { Text("Reset filter") }
                 }
-                Text("64 independent filters. Changes are saved automatically.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Add bands with +. Previous bands stay visible and combine in the response curve. Up to 64 bands. Changes are saved automatically.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
