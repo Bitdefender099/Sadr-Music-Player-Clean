@@ -62,6 +62,38 @@ class DlnaSoapFaultTest {
     }
 
     @Test
+    fun extractsNumericUpnpErrorCode701() {
+        val xml = """
+            <s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/">
+              <s:Body><s:Fault><detail>
+                <UPnPError xmlns="urn:schemas-upnp-org:control-1-0">
+                  <errorCode>701</errorCode>
+                  <errorDescription>Action Play failed</errorDescription>
+                </UPnPError>
+              </detail></s:Fault></s:Body>
+            </s:Envelope>
+        """.trimIndent()
+        assertEquals(701, parseUpnpErrorCode(xml))
+    }
+
+    @Test
+    fun rejectsDoctypeWhenReadingUpnpErrorCode() {
+        val xml = """<!DOCTYPE x [<!ENTITY e SYSTEM "file:///etc/passwd">]><Envelope><errorCode>&e;</errorCode></Envelope>"""
+        assertNull(parseUpnpErrorCode(xml))
+    }
+
+    @Test
+    fun playIsOnlyIssuedForValidTransportStates() {
+        assertEquals(DlnaPlayState.READY, classifyDlnaPlayState("STOPPED"))
+        assertEquals(DlnaPlayState.READY, classifyDlnaPlayState("PAUSED_PLAYBACK"))
+        assertEquals(DlnaPlayState.ALREADY_PLAYING, classifyDlnaPlayState("PLAYING"))
+        assertEquals(DlnaPlayState.TRANSITIONING, classifyDlnaPlayState("TRANSITIONING"))
+        assertEquals(DlnaPlayState.NO_MEDIA, classifyDlnaPlayState("NO_MEDIA_PRESENT"))
+        assertEquals(DlnaPlayState.UNSUPPORTED, classifyDlnaPlayState("RECORDING"))
+        assertEquals(DlnaPlayState.READY, classifyDlnaPlayState(null))
+    }
+
+    @Test
     fun boundsFaultText() {
         val xml = "<Envelope><Fault><faultstring>${"x".repeat(2000)}</faultstring></Fault></Envelope>"
         val detail = describeSoapFault(xml)

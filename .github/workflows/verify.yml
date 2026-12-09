@@ -40,7 +40,7 @@ jobs:
       - name: Stage DLNA format source for Kotlin compilation
         run: |
           mkdir -p app/src/main/java/com/sadr/musicplayer
-          cp scripts/dlna/DlnaPcmHttpFormat.kt app/src/main/java/com/sadr/musicplayer/
+          cp scripts/dlna/DlnaPcmHttpFormat.kt scripts/dlna/DlnaDiscovery.kt app/src/main/java/com/sadr/musicplayer/
 
       - name: Compile debug Kotlin
         run: gradle :app:compileDebugKotlin --stacktrace
@@ -68,8 +68,8 @@ jobs:
       - name: Stage active DLNA stream source for its regression test
         run: |
           mkdir -p app/src/main/java/com/sadr/musicplayer
-          cp scripts/dlna/DlnaPcmHttpFormat.kt app/src/main/java/com/sadr/musicplayer/
-          cp scripts/dlna/DlnaActivePcmStreamSource.kt app/src/main/java/com/sadr/musicplayer/
+          cp scripts/dlna/DlnaPcmHttpFormat.kt scripts/dlna/DlnaDiscovery.kt app/src/main/java/com/sadr/musicplayer/
+          cp scripts/dlna/DlnaActivePcmStreamSource.kt scripts/dlna/DlnaDiscovery.kt app/src/main/java/com/sadr/musicplayer/
 
       - name: Run debug unit tests
         run: gradle :app:testDebugUnitTest --stacktrace
@@ -108,7 +108,7 @@ jobs:
       - name: Stage DLNA format source
         run: |
           mkdir -p app/src/main/java/com/sadr/musicplayer
-          cp scripts/dlna/DlnaPcmHttpFormat.kt app/src/main/java/com/sadr/musicplayer/
+          cp scripts/dlna/DlnaPcmHttpFormat.kt scripts/dlna/DlnaDiscovery.kt app/src/main/java/com/sadr/musicplayer/
 
       - name: Run Android lint
         run: gradle :app:lintDebug --stacktrace
@@ -147,7 +147,7 @@ jobs:
       - name: Stage DLNA format source
         run: |
           mkdir -p app/src/main/java/com/sadr/musicplayer
-          cp scripts/dlna/DlnaPcmHttpFormat.kt app/src/main/java/com/sadr/musicplayer/
+          cp scripts/dlna/DlnaPcmHttpFormat.kt scripts/dlna/DlnaDiscovery.kt app/src/main/java/com/sadr/musicplayer/
 
       - name: Assemble debug package
         run: gradle :app:assembleDebug --stacktrace

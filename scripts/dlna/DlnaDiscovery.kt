@@ -319,27 +319,51 @@ object DlnaDiscovery {
     }
 
     /**
-     * Sony and some other renderers briefly report UPnP 701 after SetAVTransportURI
-     * while their transport state is still TRANSITIONING. Wait for GetTransportInfo
-     * to settle, then retry only the transient 701 fault. Other faults remain visible.
+     * SetAVTransportURI may leave some renderers in TRANSITIONING briefly.
+     * Poll GetTransportInfo and issue Play only in a state where playback is valid.
+     * Never send Stop blindly: it is not a safe recovery for NO_MEDIA_PRESENT or
+     * unknown renderer states. Retry only an explicit UPnP 701 response.
      */
     suspend fun playWhenReady(renderer: DlnaRenderer): Unit = withContext(Dispatchers.IO) {
-        var lastTransitionFault: Exception? = null
+        var last701: DlnaUpnpActionException? = null
         repeat(4) { attempt ->
-            awaitTransportReady(renderer, timeoutMs = 2_000L)
-            try {
-                invokeTransport(renderer, "Play", "<InstanceID>0</InstanceID><Speed>1</Speed>")
-                return@withContext
-            } catch (failure: Exception) {
-                if (!failure.message.orEmpty().contains("701")) throw failure
-                lastTransitionFault = failure
-                if (attempt < 3) delay(650L)
+            val state = awaitTransportReady(renderer, timeoutMs = 2_000L)
+            when (classifyDlnaPlayState(state)) {
+                DlnaPlayState.ALREADY_PLAYING -> return@withContext
+                DlnaPlayState.NO_MEDIA -> error(
+                    "سونی پس از SetAVTransportURI هنوز NO_MEDIA_PRESENT گزارش می‌کند؛ نشانی و جریان PCM پذیرفته نشده است."
+                )
+                DlnaPlayState.UNSUPPORTED -> error(
+                    "وضعیت AVTransport برای Play پشتیبانی نمی‌شود: ${state ?: "UNKNOWN"}"
+                )
+                DlnaPlayState.TRANSITIONING -> {
+                    if (attempt == 3) {
+                        error("گیرنده پس از ۸ ثانیه همچنان در وضعیت TRANSITIONING است؛ فرمان Play ارسال نشد.")
+                    }
+                    delay(500L)
+                    return@repeat
+                }
+                DlnaPlayState.READY -> {
+                    try {
+                        invokeTransport(renderer, "Play", "<InstanceID>0</InstanceID><Speed>1</Speed>")
+                        return@withContext
+                    } catch (failure: Exception) {
+                        val upnpFailure = failure as? DlnaUpnpActionException
+                        if (upnpFailure?.upnpErrorCode != 701) throw failure
+                        last701 = upnpFailure
+                        if (attempt < 3) delay(650L)
+                    }
+                }
             }
         }
-        throw lastTransitionFault ?: IllegalStateException("DLNA Play failed after transport readiness retries")
+        throw last701 ?: IllegalStateException("DLNA Play پس از بررسی وضعیت گیرنده اجرا نشد.")
     }
 
     private suspend fun awaitTransportReady(renderer: DlnaRenderer, timeoutMs: Long): String? {
+        if (renderer.avTransportActions.isNotEmpty() &&
+            !renderer.supportsAvTransportAction("GetTransportInfo")
+        ) return null
+
         val deadline = System.nanoTime() + timeoutMs * 1_000_000L
         var lastState: String? = null
         while (System.nanoTime() < deadline) {
@@ -369,7 +393,7 @@ object DlnaDiscovery {
             ?: error("این گیرنده سرویس AVTransport را اعلام نکرده است")
         val endpoint = renderer.avTransportControlUrl
             ?: error("نشانی کنترل AVTransport در دسترس نیست")
-        invokeSoap(endpoint, serviceType, action, arguments)
+        return invokeSoap(endpoint, serviceType, action, arguments)
     }
 
     private fun invokeSoap(endpoint: String, serviceType: String, action: String, arguments: String): String {
@@ -385,17 +409,17 @@ object DlnaDiscovery {
             setRequestProperty("Content-Type", "text/xml; charset=\"utf-8\"")
             setRequestProperty("SOAPACTION", "\"$serviceType#$action\"")
         }
-        try {
+        return try {
             connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
             val code = connection.responseCode
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
             val response = stream?.use { readBoundedUtf8(it, MAX_DESCRIPTION_BYTES) }.orEmpty()
             if (code !in 200..299) {
                 val detail = describeSoapFault(response) ?: response.take(512)
-                error("DLNA $action ناموفق بود (HTTP $code): $detail")
+                throw DlnaUpnpActionException(action, code, parseUpnpErrorCode(response), detail)
             }
             describeSoapFault(response)?.let { fault ->
-                error("DLNA $action با خطای SOAP مواجه شد: $fault")
+                throw DlnaUpnpActionException(action, code, parseUpnpErrorCode(response), fault)
             }
             response
         } finally {
@@ -431,6 +455,59 @@ object DlnaDiscovery {
 }
 
 
+
+internal class DlnaUpnpActionException(
+    val actionName: String,
+    val httpStatus: Int,
+    val upnpErrorCode: Int?,
+    detail: String
+) : IllegalStateException(
+    "DLNA $actionName ناموفق بود (HTTP $httpStatus): " +
+        (upnpErrorCode?.let { "UPnP errorCode=$it: " } ?: "") + detail
+)
+
+internal enum class DlnaPlayState {
+    READY,
+    ALREADY_PLAYING,
+    TRANSITIONING,
+    NO_MEDIA,
+    UNSUPPORTED
+}
+
+internal fun classifyDlnaPlayState(state: String?): DlnaPlayState =
+    when (state?.uppercase(java.util.Locale.ROOT)) {
+        null, "STOPPED", "PAUSED_PLAYBACK" -> DlnaPlayState.READY
+        "PLAYING" -> DlnaPlayState.ALREADY_PLAYING
+        "TRANSITIONING" -> DlnaPlayState.TRANSITIONING
+        "NO_MEDIA_PRESENT" -> DlnaPlayState.NO_MEDIA
+        else -> DlnaPlayState.UNSUPPORTED
+    }
+
+/** Extract a numeric UPnP errorCode from a SOAP Fault without resolving XML entities. */
+internal fun parseUpnpErrorCode(xml: String): Int? = runCatching {
+    val factory = javax.xml.parsers.DocumentBuilderFactory.newInstance().apply {
+        isNamespaceAware = true
+        setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true)
+        setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+        setFeature("http://xml.org/sax/features/external-general-entities", false)
+        setFeature("http://xml.org/sax/features/external-parameter-entities", false)
+        runCatching { setAttribute("http://javax.xml.XMLConstants/property/accessExternalDTD", "") }
+        runCatching { setAttribute("http://javax.xml.XMLConstants/property/accessExternalSchema", "") }
+        isXIncludeAware = false
+        isExpandEntityReferences = false
+    }
+    val document = factory.newDocumentBuilder().parse(
+        ByteArrayInputStream(xml.toByteArray(Charsets.UTF_8))
+    )
+    val elements = document.getElementsByTagName("*")
+    for (index in 0 until elements.length) {
+        val element = elements.item(index) as? org.w3c.dom.Element ?: continue
+        val name = (element.localName ?: element.tagName.substringAfter(':'))
+            .lowercase(java.util.Locale.ROOT)
+        if (name == "errorcode") return@runCatching element.textContent.trim().toIntOrNull()
+    }
+    null
+}.getOrNull()
 
 /** Read CurrentTransportState from a GetTransportInfo SOAP response. */
 internal fun parseCurrentTransportState(xml: String): String? = runCatching {
