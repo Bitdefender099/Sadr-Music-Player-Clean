@@ -539,35 +539,68 @@ internal fun parseUpnpErrorCode(xml: String): Int? = runCatching {
     null
 }.getOrNull()
 
-/** Read CurrentTransportState from a GetTransportInfo SOAP response. */
-internal fun parseCurrentTransportState(xml: String): String? = runCatching {
-    val factory = javax.xml.parsers.DocumentBuilderFactory.newInstance().apply {
-        isNamespaceAware = true
-        setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true)
-        setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
-        setFeature("http://xml.org/sax/features/external-general-entities", false)
-        setFeature("http://xml.org/sax/features/external-parameter-entities", false)
-        runCatching { setAttribute("http://javax.xml.XMLConstants/property/accessExternalDTD", "") }
-        runCatching { setAttribute("http://javax.xml.XMLConstants/property/accessExternalSchema", "") }
-        isXIncludeAware = false
-        isExpandEntityReferences = false
-    }
-    val document = factory.newDocumentBuilder().parse(ByteArrayInputStream(xml.toByteArray(Charsets.UTF_8)))
-    val elements = document.getElementsByTagName("*")
-    for (index in 0 until elements.length) {
-        val element = elements.item(index) as? org.w3c.dom.Element ?: continue
-        val name = (element.localName ?: element.tagName.substringAfter(':'))
-            .lowercase(java.util.Locale.ROOT)
-        if (name == "currenttransportstate") {
-            return@runCatching element.textContent.orEmpty()
-                .filterNot { it.isISOControl() }
-                .trim()
-                .take(64)
-                .ifBlank { null }
+/** Read CurrentTransportState from a GetTransportInfo SOAP response.
+ *
+ * Android's platform DOM implementation is not consistent across API levels.
+ * Parse with the same Android XmlPullParser used by the DLNA stack first, then
+ * retain the hardened JAXP path as a JVM-unit-test fallback.
+ */
+internal fun parseCurrentTransportState(xml: String): String? {
+    val androidResult = runCatching {
+        val parser = Xml.newPullParser()
+        parser.setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL, false)
+        parser.setInput(ByteArrayInputStream(xml.toByteArray(Charsets.UTF_8)), "UTF-8")
+        var event = parser.eventType
+        while (event != XmlPullParser.END_DOCUMENT) {
+            if (event == XmlPullParser.START_TAG &&
+                parser.name.equals("CurrentTransportState", ignoreCase = true)
+            ) {
+                return@runCatching parser.nextText()
+                    .filterNot { it.isISOControl() }
+                    .trim()
+                    .take(64)
+                    .ifBlank { null }
+            }
+            event = parser.next()
         }
-    }
-    null
-}.getOrNull()
+        null
+    }.getOrNull()
+    if (!androidResult.isNullOrBlank()) return androidResult
+
+    // Local JVM tests run with Android framework stubs, so keep a secure JAXP
+    // fallback there. Each optional parser feature is isolated because Android
+    // DOM providers may reject Xerces-specific settings.
+    return runCatching {
+        val factory = javax.xml.parsers.DocumentBuilderFactory.newInstance().apply {
+            isNamespaceAware = true
+            runCatching { setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true) }
+            runCatching { setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
+            runCatching { setFeature("http://xml.org/sax/features/external-general-entities", false) }
+            runCatching { setFeature("http://xml.org/sax/features/external-parameter-entities", false) }
+            runCatching { setAttribute("http://javax.xml.XMLConstants/property/accessExternalDTD", "") }
+            runCatching { setAttribute("http://javax.xml.XMLConstants/property/accessExternalSchema", "") }
+            runCatching { isXIncludeAware = false }
+            isExpandEntityReferences = false
+        }
+        val document = factory.newDocumentBuilder().parse(
+            ByteArrayInputStream(xml.toByteArray(Charsets.UTF_8))
+        )
+        val elements = document.getElementsByTagName("*")
+        for (index in 0 until elements.length) {
+            val element = elements.item(index) as? org.w3c.dom.Element ?: continue
+            val name = (element.localName ?: element.tagName.substringAfter(':'))
+                .lowercase(java.util.Locale.ROOT)
+            if (name == "currenttransportstate") {
+                return@runCatching element.textContent.orEmpty()
+                    .filterNot { it.isISOControl() }
+                    .trim()
+                    .take(64)
+                    .ifBlank { null }
+            }
+        }
+        null
+    }.getOrNull()
+}
 
 /** Return a readable UPnP SOAP Fault, or null when the response has no Fault element. */
 internal fun describeSoapFault(xml: String): String? = runCatching {
