@@ -36,7 +36,7 @@ internal fun selectDlnaPcmHttpFormat(sinkProtocols: List<DlnaProtocolInfo>): Dln
                 info.contentFormat.substringBefore(';').equals("audio/x-wav", true))
     }
     require(wav) {
-        "گیرندهٔ DLNA فرمت PCM سازگار با خروجی ${DlnaPcmResampler.OUTPUT_SAMPLE_RATE}Hz استریو را اعلام نکرده است"
+        "The DLNA renderer did not advertise a PCM format compatible with ${DlnaPcmResampler.OUTPUT_SAMPLE_RATE}Hz stereo output"
     }
     return DlnaPcmHttpFormat.WAV
 }
