@@ -4,6 +4,8 @@ from pathlib import Path
 import sys
 import xml.etree.ElementTree as ET
 
+ET.register_namespace("android", "http://schemas.android.com/apk/res/android")
+
 root = Path("app/src/main/res")
 backup = Path(sys.argv[1])
 fa_path = root / "values-fa/strings.xml"
