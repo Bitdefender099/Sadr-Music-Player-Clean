@@ -9,8 +9,16 @@ gradle = root / "app/build.gradle.kts"
 text = gradle.read_text()
 package_ids = re.findall(r'applicationId\s*=\s*"([^"]+)"', text)
 if not package_ids or any(value != "chromahub.rhythm.app" for value in package_ids):
-    raise SystemExit(f"Unexpected package ID; preserve update compatibility: {package_ids}")
-# Keep the existing application ID so users can install Nova AI over the current app.
+    raise SystemExit(f"Unexpected upstream package ID: {package_ids}")
+text, package_count = re.subn(
+    r'(applicationId\s*=\s*")[^"]+(")',
+    r'\1com.novaai.musicplayer\2',
+    text
+)
+if package_count != len(package_ids):
+    raise SystemExit("Nova application ID replacement count mismatch.")
+gradle.write_text(text)
+
 
 # Keep the original Rhythm UI and resources. Change only the visible app name.
 for path in (root / "app/src/main/res").glob("values*/strings.xml"):
