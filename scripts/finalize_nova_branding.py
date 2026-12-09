@@ -50,7 +50,7 @@ for strings_path in root.glob("values*/strings.xml"):
             raise SystemExit(f"Legacy user-visible branding remains in {strings_path}")
 
 # Android launcher/widget labels are also user-visible; resources alone do not cover hardcoded labels.
-manifest_path = root / "AndroidManifest.xml"
+manifest_path = root.parent / "AndroidManifest.xml"
 manifest_tree = ET.parse(manifest_path)
 android_label = "{http://schemas.android.com/apk/res/android}label"
 label_map = {
