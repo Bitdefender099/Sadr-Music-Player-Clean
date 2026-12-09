@@ -589,7 +589,7 @@ if "suspend fun connectDlnaRenderer(" not in service_data:
             val protocolInfo = "http-get:*:" + resourceMime + ":" + dlnaFeatures
             val metadata = \"\"\"<DIDL-Lite xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/"><item id="0" parentID="0" restricted="1"><dc:title>@@TITLE@@</dc:title><dc:creator>@@ARTIST@@</dc:creator><upnp:class>object.item.audioItem.musicTrack</upnp:class><res protocolInfo="$protocolInfo">@@MEDIA_URL@@</res></item></DIDL-Lite>\"\"\"
             DlnaDiscovery.setAvTransportUri(renderer, mediaUrl, metadata)
-            DlnaDiscovery.play(renderer)
+            DlnaDiscovery.playWhenReady(renderer)
         } catch (failure: Exception) {
             releaseDlnaSession()
             throw failure
@@ -999,3 +999,174 @@ if old_stream_failure in service_data:
 elif "DLNA PCM HTTP stream" not in service_data:
     raise SystemExit("DLNA HTTP stream failure callback anchor not found.")
 service.write_text(service_data)
+
+
+# Nova-owned About page and release updater. No upstream developer/community links
+# or update endpoints are exposed in the installed application.
+about = root / "app/src/main/java/chromahub/rhythm/app/shared/presentation/screens/settings/AboutScreen.kt"
+about_data = about.read_text()
+credits_start = about_data.find('            item {\\n                Text(\\n                    text = context.getString(R.string.settings_about_credits)')
+actions_start = about_data.find('            item {\\n                val actionItems = listOf(', credits_start)
+if credits_start < 0 or actions_start < 0:
+    raise SystemExit("About credits/community block anchors not found; refusing unsafe replacement.")
+nova_about_block = """            item {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 18.dp, bottom = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = stringResource(R.string.nova_about_title),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = stringResource(R.string.nova_about_description),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Button(
+                        onClick = {
+                            HapticUtils.performHapticFeedback(context, haptics, HapticType.LIGHT)
+                            openUrl("https://github.com/Bitdefender099/Sadr-Music-Player-Clean")
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(
+                            imageVector = RhythmIcons.Code,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(stringResource(R.string.nova_about_repository))
+                    }
+                }
+            }
+
+"""
+about_data = about_data[:credits_start] + nova_about_block + about_data[actions_start:]
+about_data = about_data.replace(
+    'description = "github.com/cromaguy/Rhythm/issues"',
+    'description = "github.com/Bitdefender099/Sadr-Music-Player-Clean/issues"'
+).replace(
+    'onClick = { openUrl("https://github.com/cromaguy/Rhythm/issues") }',
+    'onClick = { openUrl("https://github.com/Bitdefender099/Sadr-Music-Player-Clean/issues") }'
+)
+# Remove the old upstream Discord and Telegram contact rows entirely.
+for legacy_row in (
+"""                    toMaterial3SettingsItem(
+                        context = context,
+                        hapticFeedback = haptics,
+                        item = SettingItem(
+                            icon = MaterialSymbolIcon("chat", filled = true),
+                            title = stringResource(R.string.aboutscreen_discord_community),
+                            description = "discord.gg/XjPyUYPQYc",
+                            onClick = { openUrl("https://discord.gg/XjPyUYPQYc") }
+                        )
+                    ),
+""",
+"""                    toMaterial3SettingsItem(
+                        context = context,
+                        hapticFeedback = haptics,
+                        item = SettingItem(
+                            icon = MaterialSymbolIcon("send", filled = true),
+                            title = stringResource(R.string.cd_telegram_support),
+                            description = "t.me/RhythmSupport",
+                            onClick = { openUrl("https://t.me/RhythmSupport") }
+                        )
+                    ),
+"""):
+    about_data = about_data.replace(legacy_row, "")
+# Remove unused upstream developer cards and all linked community-member definitions.
+developer_start = about_data.find("@Composable\\nfun DeveloperCard(")
+feature_start = about_data.find("@Composable\\nfun FeatureItem(", developer_start)
+if developer_start >= 0 and feature_start > developer_start:
+    about_data = about_data[:developer_start] + about_data[feature_start:]
+for legacy in ("cromaguy/Rhythm", "rhythmweb.vercel.app", "XjPyUYPQYc", "RhythmSupport", "ko-fi.com/anjishnunandi", "Anjishnu Nandi", "IzzySoft"):
+    if legacy in about_data:
+        raise SystemExit(f"Legacy upstream About reference remains: {legacy}")
+about.write_text(about_data)
+
+def upsert_nova_string(path, key, value):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    data = path.read_text() if path.exists() else '<?xml version="1.0" encoding="utf-8"?>\\n<resources>\\n</resources>\\n'
+    if re.search(r'<string\\s+name="' + re.escape(key) + r'"', data):
+        data = re.sub(
+            r'(<string\\s+name="' + re.escape(key) + r'"[^>]*>).*?(</string>)',
+            lambda match: match.group(1) + value + match.group(2),
+            data,
+            count=1,
+            flags=re.S
+        )
+    else:
+        data = data.replace("</resources>", f'    <string name="{key}">{value}</string>\\n</resources>', 1)
+    path.write_text(data)
+
+for path, values in (
+    (root / "app/src/main/res/values/strings.xml", {
+        "nova_about_title": "Nova AI Music Player",
+        "nova_about_description": "An independent Android music player for local audio, sound processing, and network playback.",
+        "nova_about_repository": "Nova AI project repository",
+    }),
+    (root / "app/src/main/res/values-fa/strings.xml", {
+        "nova_about_title": "موزیک پلیر Nova AI",
+        "nova_about_description": "یک موزیک پلیر مستقل اندروید برای پخش موسیقی محلی، پردازش صدا و پخش از طریق شبکه.",
+        "nova_about_repository": "مخزن رسمی پروژهٔ Nova AI",
+    })
+):
+    for key, value in values.items():
+        upsert_nova_string(path, key, value)
+
+updater = root / "app/src/main/java/chromahub/rhythm/app/shared/presentation/viewmodel/AppUpdaterViewModel.kt"
+updater_data = updater.read_text()
+updater_data = updater_data.replace('private val githubOwner = "cromaguy"', 'private val githubOwner = "Bitdefender099"')
+updater_data = updater_data.replace('private val githubRepo = "Rhythm"', 'private val githubRepo = "Sadr-Music-Player-Clean"')
+updater_data = updater_data.replace('Rhythm-App/', 'Nova-AI-Music-Player/')
+updater_data = updater_data.replace(
+    'https://nightly.link/cromaguy/Rhythm/workflows/nightly.yml/main/Rhythm-Nightly-Artifacts.zip',
+    'https://github.com/Bitdefender099/Sadr-Music-Player-Clean/releases'
+).replace('apkAssetName = "Rhythm-Nightly-Artifacts.zip"', 'apkAssetName = ""')
+updater_data = updater_data.replace(
+    'https://github.com/cromaguy/Rhythm/releases',
+    'https://github.com/Bitdefender099/Sadr-Music-Player-Clean/releases'
+)
+# Nightly channel also reads Nova's published Releases; it never queries the upstream workflow.
+nightly_start = updater_data.find('                if (currentChannel == "nightly") {')
+nightly_else = updater_data.find('                } else {\\n                    val releasesResponse = gitHubApiService.getReleases(githubOwner, githubRepo)', nightly_start)
+if nightly_start < 0 or nightly_else < 0:
+    raise SystemExit("Updater nightly/release branch anchors not found; refusing unsafe replacement.")
+nova_nightly_branch = """                if (currentChannel == "nightly") {
+                    val releasesResponse = gitHubApiService.getReleases(githubOwner, githubRepo)
+                    if (releasesResponse.isSuccessful) {
+                        val allReleases = releasesResponse.body().orEmpty()
+                        val bestRelease = findLatestSuitableRelease(allReleases, "beta")
+                        if (bestRelease == null) {
+                            _error.value = "No Nova AI releases found for the selected channel"
+                            _isCheckingForUpdates.value = false
+                            return@launch
+                        }
+                        candidate = convertReleaseToAppVersion(bestRelease)
+                    } else {
+                        handleApiError(releasesResponse.code(), releasesResponse.message())
+                        return@launch
+                    }
+                } else {"""
+updater_data = updater_data[:nightly_start] + nova_nightly_branch + updater_data[nightly_else + len('                } else {'):]
+# Nova release APKs are named Nova-AI-Music-Player-arm64-v8a.apk.
+updater_data = updater_data.replace(
+    '"github" -> lowerName.contains("githubrelease") || lowerName.contains("-github-")',
+    '"github" -> lowerName.contains("nova-ai-music-player") || lowerName.contains("githubrelease") || lowerName.contains("-github-")'
+)
+if 'private val githubOwner = "Bitdefender099"' not in updater_data or 'private val githubRepo = "Sadr-Music-Player-Clean"' not in updater_data:
+    raise SystemExit("Nova updater repository configuration failed.")
+for legacy in ("cromaguy/Rhythm", "nightly.link/cromaguy", 'githubRepo = "Rhythm"', 'githubOwner = "cromaguy"'):
+    if legacy in updater_data:
+        raise SystemExit(f"Legacy updater repository reference remains: {legacy}")
+updater.write_text(updater_data)
+
+print("Nova About page, Nova-owned issue/repository links, and Nova GitHub release updater applied.")
