@@ -1,4 +1,4 @@
-name: Nova AI from Rhythm
+name: Nova AI Android Build
 on:
   workflow_dispatch:
   push:
@@ -53,7 +53,9 @@ jobs:
           import re
           gradle = Path("app/build.gradle.kts")
           data = gradle.read_text()
-          data = data.replace('applicationId = "chromahub.rhythm.app"', 'applicationId = "com.novaai.musicplayer"')
+          data = re.sub(r'applicationId\s*=\s*"chromahub\.rhythm\.app"', 'applicationId = "com.novaai.musicplayer"', data)
+          if 'applicationId = "com.novaai.musicplayer"' not in data:
+              raise SystemExit("Nova applicationId replacement failed")
           gradle.write_text(data)
           debug_strings = Path("app/src/debug/res/values/strings.xml")
           if debug_strings.exists():
@@ -77,10 +79,17 @@ jobs:
       - name: Build branded Nova AI arm64 release APK
         working-directory: upstream
         run: ./gradlew assembleGithubRelease --stacktrace
+      - name: Rename release APK to Nova AI
+        working-directory: upstream
+        run: |
+          set -euo pipefail
+          APK="$(find app/build/outputs/apk/github/release -type f -name '*arm64-v8a.apk' -print -quit)"
+          test -n "$APK"
+          mv "$APK" app/build/outputs/apk/github/release/Nova-AI-arm64-v8a.apk
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: Nova-AI-arm64-release
-          path: upstream/app/build/outputs/apk/github/release/*-arm64-v8a.apk
+          path: upstream/app/build/outputs/apk/github/release/Nova-AI-arm64-v8a.apk
           if-no-files-found: error
           retention-days: 14
