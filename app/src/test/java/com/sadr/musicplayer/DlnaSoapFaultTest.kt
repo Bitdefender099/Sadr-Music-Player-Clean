@@ -90,7 +90,7 @@ class DlnaSoapFaultTest {
         assertEquals(DlnaPlayState.TRANSITIONING, classifyDlnaPlayState("TRANSITIONING"))
         assertEquals(DlnaPlayState.NO_MEDIA, classifyDlnaPlayState("NO_MEDIA_PRESENT"))
         assertEquals(DlnaPlayState.UNSUPPORTED, classifyDlnaPlayState("RECORDING"))
-        assertEquals(DlnaPlayState.READY, classifyDlnaPlayState(null))
+        assertEquals(DlnaPlayState.UNSUPPORTED, classifyDlnaPlayState(null))
     }
 
     @Test
