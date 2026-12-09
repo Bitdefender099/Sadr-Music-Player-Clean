@@ -892,3 +892,54 @@ service_data = service_data.replace(
 service.write_text(service_data)
 
 print("Nova branding sweep and persistent copyable DLNA diagnostics integration applied.")
+
+
+# Do not bundle LeakCanary in any build variant. Its debug process can install
+# a separate "Leaks" app, which is not part of Nova AI's user-facing product.
+upstream_gradle = root / "app/build.gradle.kts"
+upstream_gradle_data = upstream_gradle.read_text()
+leakcanary_dependency = """    // LeakCanary for memory leak detection (debug builds only)
+    debugImplementation(libs.com.squareup.leakcanary.leakcanary.android)
+"""
+upstream_gradle_data = upstream_gradle_data.replace(leakcanary_dependency, "")
+if "leakcanary.android" in upstream_gradle_data:
+    raise SystemExit("LeakCanary dependency remains in the Android app build.")
+upstream_gradle.write_text(upstream_gradle_data)
+
+debug_leakcanary = root / "app/src/debug/java/chromahub/rhythm/app/debug/LeakCanaryDebugConfig.kt"
+if debug_leakcanary.exists():
+    debug_leakcanary.unlink()
+
+application_source = root / "app/src/main/java/chromahub/rhythm/app/RhythmApplication.kt"
+application_data = application_source.read_text()
+application_data = application_data.replace("""        if (BuildConfig.DEBUG) {
+            configureLeakCanary()
+        }
+""", "")
+configure_start = application_data.find("    /**\n     * Configure LeakCanary for optimal memory leak detection")
+configure_end = application_data.find("    /**\n     * Start ANR watchdog", configure_start)
+if configure_start >= 0 and configure_end > configure_start:
+    application_data = application_data[:configure_start] + application_data[configure_end:]
+application_source.write_text(application_data)
+
+licenses_source = root / "app/src/main/java/chromahub/rhythm/app/shared/presentation/components/bottomsheets/LicensesBottomSheet.kt"
+licenses_data = licenses_source.read_text()
+leakcanary_license = """            licenseItem(
+                name = "LeakCanary",
+                description = context.getString(R.string.licenses_desc_leakcanary),
+                license = "Apache License",
+                url = "https://square.github.io/leakcanary/",
+                icon = RhythmIcons.Actions.Info,
+                context = context,
+                haptic = haptic
+            ),
+"""
+licenses_data = licenses_data.replace(leakcanary_license, "")
+licenses_source.write_text(licenses_data)
+
+for strings_path in (root / "app/src/main/res").glob("values*/strings.xml"):
+    data = strings_path.read_text()
+    data = re.sub(r'\s*<string\s+name="licenses_desc_leakcanary"[^>]*>.*?</string>', '', data, count=1)
+    strings_path.write_text(data)
+
+print("LeakCanary and its separate debug app have been removed from all Nova build variants.")
