@@ -7,7 +7,7 @@ concurrency:
   group: nova-ai-build-${{ github.ref }}
   cancel-in-progress: true
 permissions:
-  contents: read
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -115,7 +115,7 @@ jobs:
         run: ./gradlew testGithubDebugUnitTest --stacktrace
       - name: Build branded Nova AI arm64 release APK
         working-directory: upstream
-        run: ./gradlew assembleGithubRelease --stacktrace
+        run: ./gradlew assembleGithubRelease --stacktrace -PversionCodeOverride=575171415 -PversionNameOverride=5.7.517.1415
       - name: Rename release APK to Nova AI
         working-directory: upstream
         run: |
@@ -162,3 +162,16 @@ jobs:
           path: upstream/app/build/outputs/apk/github/release/Nova-AI-Music-Player-arm64-v8a.apk
           if-no-files-found: error
           retention-days: 14
+
+      - name: Publish Nova AI release for in-app updater
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v5.7.517.1415
+          name: 5.7.517.1415
+          body: |
+            Nova AI Music Player release.
+            Download the ARM64 APK from this release to update Nova AI.
+          files: upstream/app/build/outputs/apk/github/release/Nova-AI-Music-Player-arm64-v8a.apk
+          overwrite_files: true
+          make_latest: true
+          fail_on_unmatched_files: true
