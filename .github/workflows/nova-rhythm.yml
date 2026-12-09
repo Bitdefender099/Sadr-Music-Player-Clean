@@ -107,7 +107,7 @@ jobs:
           assert "Rhythm App Export" not in auto_eq_export
           print("Nova branding, upgrade-compatible package ID, LeakCanary removal and copyable DLNA diagnostics verified.")
           PY
-      - name: Run upstream audio-player unit tests
+      - name: Run upstream audio-player unit tests with upgrade-compatible package ID
         working-directory: upstream
         run: ./gradlew testGithubDebugUnitTest --stacktrace
       - name: Build branded Nova AI arm64 release APK
