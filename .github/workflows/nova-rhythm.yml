@@ -96,6 +96,15 @@ jobs:
               assert "Nova AI" in debug_strings.read_text()
           assert "leakcanary.android" not in gradle
           assert not Path("app/src/debug/java/chromahub/rhythm/app/debug/LeakCanaryDebugConfig.kt").exists()
+          about = Path("app/src/main/java/chromahub/rhythm/app/shared/presentation/screens/settings/AboutScreen.kt").read_text()
+          for forbidden in ("cromaguy/Rhythm", "rhythmweb.vercel.app", "discord.gg/XjPyUYPQYc", "t.me/RhythmSupport", "ko-fi.com/anjishnunandi"):
+              assert forbidden not in about, f"Legacy upstream About contact remains: {forbidden}"
+          assert "Bitdefender099/Sadr-Music-Player-Clean" in about
+          updater = Path("app/src/main/java/chromahub/rhythm/app/shared/presentation/viewmodel/AppUpdaterViewModel.kt").read_text()
+          assert 'githubOwner = "Bitdefender099"' in updater
+          assert 'githubRepo = "Sadr-Music-Player-Clean"' in updater
+          assert "cromaguy/Rhythm" not in updater
+          assert "nova-ai-music-player" in updater.lower()
           reporter = Path("app/src/main/java/chromahub/rhythm/app/util/CrashReporter.kt").read_text()
           service = Path("app/src/main/java/chromahub/rhythm/app/infrastructure/service/MediaPlaybackService.kt").read_text()
           screen = Path("app/src/main/java/chromahub/rhythm/app/shared/presentation/screens/settings/CrashLogHistorySettingsScreen.kt").read_text()
