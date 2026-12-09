@@ -336,6 +336,7 @@ private fun NovaVerticalGraphicBand(
     onGainChange: (Float) -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
+    val currentOnGainChange by rememberUpdatedState(onGainChange)
     Column(
         modifier = Modifier.width(38.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -348,7 +349,7 @@ private fun NovaVerticalGraphicBand(
                     val top = 10.dp.toPx()
                     val bottom = size.height - top
                     val fraction = (1f - ((y - top) / (bottom - top))).coerceIn(0f, 1f)
-                    onGainChange(-12f + fraction * 24f)
+                    currentOnGainChange(-12f + fraction * 24f)
                 }
                 detectDragGestures(
                     onDragStart = { updateFromY(it.y) },
