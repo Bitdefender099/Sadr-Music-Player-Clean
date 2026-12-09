@@ -268,7 +268,7 @@ if not editor_source.exists():
     raise SystemExit("Nova 64-band EQ editor source is missing.")
 editor_target.write_text(editor_source.read_text())
 editor_data = editor_target.read_text()
-if "Rhythm settings" in editor_data or re.search(r"[\\u0600-\\u06FF]", editor_data):
+if "Rhythm settings" in editor_data or re.search(r"[\u0600-\u06FF]", editor_data):
     raise SystemExit("Legacy brand or non-English text remains in Nova EQ editor.")
 
 equalizer_screen = root / "app/src/main/java/chromahub/rhythm/app/features/local/presentation/screens/EqualizerScreen.kt"
