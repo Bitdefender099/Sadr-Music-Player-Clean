@@ -609,7 +609,7 @@ if "suspend fun connectDlnaRenderer(" not in service_data:
 
     fun requestDlnaPlay() {
         val renderer = activeDlnaRenderer ?: return
-        serviceScope.launch(Dispatchers.IO) { runCatching { DlnaDiscovery.play(renderer) } }
+        serviceScope.launch(Dispatchers.IO) { runCatching { DlnaDiscovery.playWhenReady(renderer) } }
     }
 
     fun requestDlnaStop() {
