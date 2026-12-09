@@ -1161,8 +1161,8 @@ updater_data = updater_data[:nightly_start] + nova_nightly_branch + updater_data
 # The updater has two flavor filters: release asset selection and ZIP extraction.
 # Update both, and fail the build if either still rejects Nova's APK filename.
 updater_data, nova_asset_filter_count = re.subn(
-    r'("github"\\s*->\\s*)lowerName\\.contains\\("githubrelease"\\)\\s*\\|\\|\\s*lowerName\\.contains\\("-github-"\\)',
-    r'\\1lowerName.contains("nova-ai-music-player") || lowerName.contains("githubrelease") || lowerName.contains("-github-")',
+    r'("github"\s*->\s*)lowerName\.contains\("githubrelease"\)\s*\|\|\s*lowerName\.contains\("-github-"\)',
+    r'\1lowerName.contains("nova-ai-music-player") || lowerName.contains("githubrelease") || lowerName.contains("-github-")',
     updater_data
 )
 if nova_asset_filter_count < 1 or 'lowerName.contains("nova-ai-music-player")' not in updater_data:
