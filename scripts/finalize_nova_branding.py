@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Preserve upstream Persian translations while applying Nova-specific resource overrides."""
 from pathlib import Path
-import re
 import sys
 import xml.etree.ElementTree as ET
 
@@ -26,31 +25,28 @@ for node in patched.findall("string"):
         base.append(node)
 
 fa_path.write_text(
-    '<?xml version="1.0" encoding="utf-8"?>\n'
+    '<?xml version="1.0" encoding="utf-8"?>\\n'
     + ET.tostring(base, encoding="unicode")
-    + "\n",
+    + "\\n",
     encoding="utf-8",
 )
 
-# Normalize all localized app labels and visible resource text without touching
-# Kotlin/Java package identifiers or internal source namespaces.
+# Normalize localized resources without changing internal package/class names.
 for strings_path in root.glob("values*/strings.xml"):
-    data = strings_path.read_text(encoding="utf-8")
-    data = data.replace("Rhythm", "Nova AI")
-    data = re.sub(
-        r'(<string\\s+name="app_name"[^>]*>).*?(</string>)',
-        r'\\1Nova AI Music Player\\2',
-        data,
-        count=1,
-    )
-    strings_path.write_text(data, encoding="utf-8")
+    tree = ET.parse(strings_path)
+    for node in tree.getroot().findall("string"):
+        if node.text:
+            node.text = node.text.replace("Rhythm", "Nova AI")
+        if node.attrib.get("name") == "app_name":
+            node.text = "Nova AI Music Player"
+    tree.write(strings_path, encoding="utf-8", xml_declaration=True)
 
-# Require every locale file to contain the same full application label.
 for strings_path in root.glob("values*/strings.xml"):
-    data = strings_path.read_text(encoding="utf-8")
-    if 'name="app_name"' in data and "Nova AI Music Player" not in data:
-        raise SystemExit(f"Incorrect app label in {strings_path}")
-    if "Rhythm" in data:
-        raise SystemExit(f"Legacy user-visible branding remains in {strings_path}")
+    tree = ET.parse(strings_path)
+    for node in tree.getroot().findall("string"):
+        if node.attrib.get("name") == "app_name" and node.text != "Nova AI Music Player":
+            raise SystemExit(f"Incorrect app label in {strings_path}")
+        if node.text and "Rhythm" in node.text:
+            raise SystemExit(f"Legacy user-visible branding remains in {strings_path}")
 
 print("Persian translations preserved; localized resources branded Nova AI Music Player.")
