@@ -55,19 +55,17 @@ replace_once(scan,
             }
 """, "Per-row scan guard end")
 replace_once(scan,
-"""                    .edit {
+"""                context.getSharedPreferences("library_scan_metadata", Context.MODE_PRIVATE)
+                    .edit { putInt("last_scan_mediastore_count", rawMediaStoreCount) }
+                Log.d(TAG, "Saved MediaStore count ($rawMediaStoreCount) to library_scan_metadata")
+""",
+"""                context.getSharedPreferences("library_scan_metadata", Context.MODE_PRIVATE)
+                    .edit {
                         putInt("last_scan_mediastore_count", rawMediaStoreCount)
                         putInt("last_scan_library_count", scannedSongs.size)
                     }
                 Log.d(TAG, "Saved MediaStore candidate count ($rawMediaStoreCount) and complete library count (${scannedSongs.size})")
-""",
-"""                        .edit {
-                            putInt("last_scan_mediastore_count", rawMediaStoreCount)
-                            putInt("last_scan_library_count", scannedSongs.size)
-                        }
-                Log.d(TAG, "Saved MediaStore candidate count ($rawMediaStoreCount) and complete library count (${scannedSongs.size})")
 """, "Persist complete library count")
-
 repository = ROOT / "app/src/main/java/chromahub/rhythm/app/features/local/data/repository/MusicRepositoryImpl.kt"
 replace_once(repository,
 """            val lastScanCount = libraryScanPrefs.getInt("last_scan_mediastore_count", -1)
