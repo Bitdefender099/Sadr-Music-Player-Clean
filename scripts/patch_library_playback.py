@@ -262,14 +262,16 @@ replace_once(
 playerScreen = ROOT / "app/src/main/java/chromahub/rhythm/app/shared/presentation/screens/player/PlayerScreen.kt"
 replace_once(
     playerScreen,
-    """    onToggleShuffle: () -> Unit = {},
-    onToggleRepeat: () -> Unit = {},
+    """    val playerThemeId by appSettings.playerThemeId.collectAsState()
+    var showFullScreenLyrics by remember { mutableStateOf(false) }
 """,
-    """    onToggleShuffle: () -> Unit = {},
-    onToggleShuffleAll: () -> Unit = onToggleShuffle,
-    onToggleRepeat: () -> Unit = {},
+    """    val playerThemeId by appSettings.playerThemeId.collectAsState()
+    var showFullScreenLyrics by remember { mutableStateOf(false) }
+    val onToggleShuffleAll: () -> Unit = {
+        if (isStreamingMode) onToggleShuffle() else musicViewModel.toggleShuffleAllLibrary()
+    }
 """,
-    "Player screen library shuffle callback"
+    "Player screen library-wide shuffle action"
 )
 replace_once(
     playerScreen,
@@ -294,28 +296,6 @@ replace_once(
             onToggleFavorite = onToggleFavorite,
 """,
     "Material player library shuffle callback"
-)
-
-navigation = ROOT / "app/src/main/java/chromahub/rhythm/app/features/local/presentation/navigation/LocalNavigation.kt"
-replace_once(
-    navigation,
-    """                        onToggleShuffle = onToggleShuffle,
-                        onToggleRepeat = onToggleRepeat,
-                        onAddToPlaylist = { showAddToPlaylistSheet.value = true },
-""",
-    """                        onToggleShuffle = onToggleShuffle,
-                        onToggleShuffleAll = {
-                            val currentIsStreaming = currentSong?.id?.let { it in streamingSongIds } == true
-                            if (isStreamingMode || (unifiedLibraryEnabled && currentIsStreaming)) {
-                                onToggleShuffle()
-                            } else {
-                                viewModel.toggleShuffleAllLibrary()
-                            }
-                        },
-                        onToggleRepeat = onToggleRepeat,
-                        onAddToPlaylist = { showAddToPlaylistSheet.value = true },
-""",
-    "Wire player shuffle button to full local library"
 )
 
 print("Nova complete-library scan recovery, row-level scan isolation, no-repeat shuffle, and fixed player shuffle control applied.")
