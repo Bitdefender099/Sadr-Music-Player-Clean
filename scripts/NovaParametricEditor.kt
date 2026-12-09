@@ -311,6 +311,7 @@ private fun NovaRotaryControl(
     onDelta: (Float) -> Unit
 ) {
     var lastY by remember { mutableFloatStateOf(0f) }
+    val dialColors = MaterialTheme.colorScheme
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Canvas(
             modifier = Modifier.size(76.dp).pointerInput(label) {
@@ -327,12 +328,12 @@ private fun NovaRotaryControl(
         ) {
             val center = Offset(size.width / 2f, size.height / 2f)
             val radius = size.minDimension * 0.39f
-            drawCircle(MaterialTheme.colorScheme.surfaceVariant, radius = radius, center = center)
-            drawCircle(MaterialTheme.colorScheme.outline.copy(alpha = 0.65f), radius = radius, center = center, style = Stroke(width = 2.dp.toPx()))
+            drawCircle(dialColors.surfaceVariant, radius = radius, center = center)
+            drawCircle(dialColors.outline.copy(alpha = 0.65f), radius = radius, center = center, style = Stroke(width = 2.dp.toPx()))
             val start = 135f
             val sweep = 270f * fraction.coerceIn(0f, 1f)
             drawArc(
-                color = MaterialTheme.colorScheme.primary,
+                color = dialColors.primary,
                 startAngle = start,
                 sweepAngle = sweep,
                 useCenter = false,
@@ -342,8 +343,8 @@ private fun NovaRotaryControl(
             )
             val angle = (135.0 + 270.0 * fraction).toDouble() * PI / 180.0
             val needleEnd = Offset(center.x + cos(angle).toFloat() * radius * 0.68f, center.y + sin(angle).toFloat() * radius * 0.68f)
-            drawLine(MaterialTheme.colorScheme.primary, center, needleEnd, strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
-            drawCircle(MaterialTheme.colorScheme.primary, radius = 3.dp.toPx(), center = center)
+            drawLine(dialColors.primary, center, needleEnd, strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
+            drawCircle(dialColors.primary, radius = 3.dp.toPx(), center = center)
         }
         Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1)
         Text(valueText, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1)
