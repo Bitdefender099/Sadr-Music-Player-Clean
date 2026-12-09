@@ -1,0 +1,212 @@
+#!/usr/bin/env python3
+"""Patch the pinned Rhythm sources for complete-library scans and non-repeating shuffle."""
+from pathlib import Path
+ROOT = Path(".")
+
+def replace_once(path: Path, old: str, new: str, label: str) -> None:
+    data = path.read_text()
+    count = data.count(old)
+    if count != 1:
+        raise SystemExit(f"{label}: expected exactly one anchor in {path}, found {count}")
+    path.write_text(data.replace(old, new, 1))
+
+scan = ROOT / "app/src/main/java/chromahub/rhythm/app/core/domain/scan/MediaScanEngine.kt"
+replace_once(scan,
+"""            var processed = 0
+            var lastProgressEmitTime = 0L
+
+                while (cursor.moveToNext()) {
+                    processed++
+                    val id = cursor.getLong(colId).toString()
+""",
+"""            var processed = 0
+            var lastProgressEmitTime = 0L
+            var skippedRows = 0
+
+                while (cursor.moveToNext()) {
+                    processed++
+                    try {
+                    val id = cursor.getLong(colId).toString()
+""", "Per-row scan guard start")
+replace_once(scan,
+"""                    if (nowTime - lastProgressEmitTime >= 150 || processed == totalCount) {
+                        _scanProgress.value = ScanProgress(processed, totalCount, ScanPhase.Songs, 0)
+                        lastProgressEmitTime = nowTime
+                        yield()
+                    }
+                }
+            }
+""",
+"""                    if (nowTime - lastProgressEmitTime >= 150 || processed == totalCount) {
+                        _scanProgress.value = ScanProgress(processed, totalCount, ScanPhase.Songs, 0)
+                        lastProgressEmitTime = nowTime
+                        yield()
+                    }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        skippedRows++
+                        Log.w(TAG, "Skipping unreadable MediaStore row $processed/$totalCount (\${e.javaClass.simpleName})", e)
+                    }
+                }
+                if (skippedRows > 0) {
+                    Log.w(TAG, "MediaStore scan skipped $skippedRows malformed rows; continued scanning remaining tracks")
+                }
+            }
+""", "Per-row scan guard end")
+replace_once(scan,
+"""                        .edit { putInt("last_scan_mediastore_count", rawMediaStoreCount) }
+                Log.d(TAG, "Saved MediaStore count ($rawMediaStoreCount) to library_scan_metadata")
+""",
+"""                        .edit {
+                            putInt("last_scan_mediastore_count", rawMediaStoreCount)
+                            putInt("last_scan_library_count", scannedSongs.size)
+                        }
+                Log.d(TAG, "Saved MediaStore candidate count ($rawMediaStoreCount) and complete library count (\${scannedSongs.size})")
+""", "Persist complete library count")
+
+repository = ROOT / "app/src/main/java/chromahub/rhythm/app/features/local/data/repository/MusicRepositoryImpl.kt"
+replace_once(repository,
+"""            val lastScanCount = libraryScanPrefs.getInt("last_scan_mediastore_count", -1)
+            if (lastScanCount == -1) {
+""",
+"""            val lastScanCount = libraryScanPrefs.getInt("last_scan_mediastore_count", -1)
+            val lastScanLibraryCount = libraryScanPrefs.getInt("last_scan_library_count", -1)
+            if (chromahub.rhythm.app.core.domain.scan.LibraryScanCachePolicy.needsFullRefresh(
+                    cachedCount = cachedCount,
+                    lastScannedLibraryCount = lastScanLibraryCount,
+                    lastScannedMediaStoreCount = lastScanCount
+                )
+            ) {
+                Log.w(
+                    TAG,
+                    "Staleness check: cached library is incomplete (cached=$cachedCount, lastScannedLibrary=$lastScanLibraryCount, lastMediaStore=$lastScanCount); requesting full rescan"
+                )
+                return true
+            }
+            if (lastScanCount == -1) {
+""", "Incomplete Room cache detection")
+
+viewmodel = ROOT / "app/src/main/java/chromahub/rhythm/app/features/local/presentation/viewmodel/MusicViewModel.kt"
+helper_anchor = """    fun playQueue(songs: List<Song>, enableShuffle: Boolean? = null, startIndex: Int = 0, pinStartIndex: Boolean = false) {
+"""
+helper = """    private fun enforceNoRepeatWhileShuffling(controller: MediaController) {
+        if (controller.repeatMode != Player.REPEAT_MODE_OFF) {
+            Log.i(TAG, "Shuffle enabled: disabling repeat so tracks cannot restart before the queue is exhausted")
+            controller.repeatMode = Player.REPEAT_MODE_OFF
+        }
+        _repeatMode.value = Player.REPEAT_MODE_OFF
+        if (appSettings.repeatModePersistence.value) {
+            appSettings.setSavedRepeatMode(Player.REPEAT_MODE_OFF)
+        }
+    }
+
+    fun playQueue(songs: List<Song>, enableShuffle: Boolean? = null, startIndex: Int = 0, pinStartIndex: Boolean = false) {
+"""
+replace_once(viewmodel, helper_anchor, helper, "Shuffle repeat policy helper")
+
+viewmodel_data = viewmodel.read_text()
+queue_start = viewmodel_data.index("    fun playQueue(songs: List<Song>")
+queue_end = viewmodel_data.index("\n    // Store pending queue to play when controller becomes available", queue_start)
+queue_block = viewmodel_data[queue_start:queue_end]
+old_empty = """        if (songs.isEmpty()) {
+            Log.e(TAG, "Cannot play empty queue")
+            return
+        }
+        
+        // Validate startIndex
+        val validStartIndex = startIndex.coerceIn(0, songs.size - 1)
+"""
+new_empty = """        val queueInput = if (enableShuffle == true) songs.distinctBy { it.id } else songs
+        if (queueInput.size != songs.size) {
+            Log.w(TAG, "Shuffle queue removed \${songs.size - queueInput.size} duplicate song IDs")
+        }
+        if (queueInput.isEmpty()) {
+            Log.e(TAG, "Cannot play empty queue")
+            return
+        }
+
+        // Preserve the requested starting track after duplicate IDs are removed.
+        val requestedStartId = songs.getOrNull(startIndex)?.id
+        val validStartIndex = if (enableShuffle == true && requestedStartId != null) {
+            queueInput.indexOfFirst { it.id == requestedStartId }.coerceAtLeast(0)
+        } else {
+            startIndex.coerceIn(0, queueInput.size - 1)
+        }
+"""
+if queue_block.count(old_empty) != 1:
+    raise SystemExit("Shuffle queue input anchor mismatch")
+queue_block = queue_block.replace(old_empty, new_empty, 1)
+queue_block = queue_block.replace("QueueBoard.buildShuffledQueue(songs, validStartIndex, shouldPinStart).songs", "QueueBoard.buildShuffledQueue(queueInput, validStartIndex, shouldPinStart).songs", 1)
+queue_block = queue_block.replace("""                } else {
+                    songs
+                }
+""", """                } else {
+                    queueInput
+                }
+""", 1)
+queue_block = queue_block.replace("                        controller.clearMediaItems()\n", "                        controller.clearMediaItems()\n                        if (enableShuffle == true) enforceNoRepeatWhileShuffling(controller)\n", 1)
+queue_block = queue_block.replace("queueStateHolder.saveOriginalQueueState(songs, queueStateHolder.currentQueueSourceName.value)", "queueStateHolder.saveOriginalQueueState(queueInput, queueStateHolder.currentQueueSourceName.value)", 1)
+if "QueueBoard.buildShuffledQueue(songs," in queue_block or "else {\n                    songs\n" in queue_block:
+    raise SystemExit("A non-deduplicated shuffle queue path remains")
+viewmodel_data = viewmodel.read_text()
+viewmodel.write_text(viewmodel_data[:queue_start] + queue_block + viewmodel_data[queue_end:])
+
+viewmodel_data = viewmodel.read_text()
+toggle_anchor = """            if (newShuffleMode) {
+                // Enable Shuffle
+"""
+toggle_replacement = """            if (newShuffleMode) {
+                // Shuffle always completes one pass through the queue before any track can repeat.
+                enforceNoRepeatWhileShuffling(controller)
+                // Enable Shuffle
+"""
+if viewmodel_data.count(toggle_anchor) != 1:
+    raise SystemExit("toggleShuffle repeat-off anchor mismatch")
+viewmodel.write_text(viewmodel_data.replace(toggle_anchor, toggle_replacement, 1))
+
+player = ROOT / "app/src/main/java/chromahub/rhythm/app/shared/presentation/screens/player/ExpressivePlayerScreen.kt"
+replace_once(player,
+"""                            }) {
+                                controlsCardContent()
+                            }
+                        }
+                    }
+                }
+
+                val bottomButtonsContent = @Composable {
+""",
+"""                            }) {
+                                controlsCardContent()
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                RhythmControlButton(
+                                    onClick = {
+                                        HapticUtils.performHapticFeedback(context, haptic, HapticType.LIGHT)
+                                        onToggleShuffle()
+                                    },
+                                    shape = playerControlShape,
+                                    containerColor = if (isShuffleEnabled) primaryColor.copy(alpha = 0.22f) else skipButtonContainerColor,
+                                    contentColor = if (isShuffleEnabled) primaryColor else skipButtonContentColor,
+                                    size = 44.dp
+                                ) {
+                                    Icon(
+                                        RhythmIcons.Player.Shuffle,
+                                        stringResource(R.string.action_shuffle),
+                                        Modifier.size(20.dp),
+                                        tint = if (isShuffleEnabled) primaryColor else skipButtonContentColor
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                val bottomButtonsContent = @Composable {
+""", "Always-visible player shuffle button")
+
+print("Nova complete-library scan recovery, row-level scan isolation, no-repeat shuffle, and fixed player shuffle control applied.")
