@@ -48,15 +48,19 @@ jobs:
           fi
       - name: Apply Nova identity and language patch
         run: |
-          cp scripts/patch_rhythm.py scripts/NovaSplashBrand.kt scripts/NovaParametricEditor.kt scripts/NovaOutputButton.kt scripts/PreferenceStoreDelegates.graphic.patch scripts/ViperDialRow.kt upstream/
+          cp scripts/patch_rhythm.py scripts/patch_library_playback.py scripts/NovaSplashBrand.kt scripts/NovaParametricEditor.kt scripts/NovaOutputButton.kt scripts/PreferenceStoreDelegates.graphic.patch scripts/ViperDialRow.kt upstream/
           cp -r scripts/dlna upstream/dlna
           if [ -f upstream/app/src/main/res/values-fa/strings.xml ]; then cp upstream/app/src/main/res/values-fa/strings.xml /tmp/nova-upstream-fa-strings.xml; else echo '<resources></resources>' > /tmp/nova-upstream-fa-strings.xml; fi
           mkdir -p upstream/app/src/main/java/com/sadr/musicplayer upstream/app/src/test/java/com/sadr/musicplayer
+          mkdir -p upstream/app/src/main/java/chromahub/rhythm/app/core/domain/scan upstream/app/src/test/java/chromahub/rhythm/app/core/domain/scan
+          cp app/src/main/java/chromahub/rhythm/app/core/domain/scan/LibraryScanCachePolicy.kt upstream/app/src/main/java/chromahub/rhythm/app/core/domain/scan/
+          cp app/src/test/java/chromahub/rhythm/app/core/domain/scan/LibraryScanCachePolicyTest.kt upstream/app/src/test/java/chromahub/rhythm/app/core/domain/scan/
           cp app/src/main/java/com/sadr/musicplayer/DlnaStreamFormat.kt upstream/app/src/main/java/com/sadr/musicplayer/
           cp scripts/dlna/*.kt upstream/app/src/main/java/com/sadr/musicplayer/
           cp app/src/test/java/com/sadr/musicplayer/DlnaGenerationPacketQueueTest.kt app/src/test/java/com/sadr/musicplayer/DlnaPcmResamplerTest.kt app/src/test/java/com/sadr/musicplayer/DlnaPcmTapAudioProcessorTest.kt app/src/test/java/com/sadr/musicplayer/DlnaDiscoverySafetyTest.kt app/src/test/java/com/sadr/musicplayer/DlnaServiceActionDiscoveryTest.kt app/src/test/java/com/sadr/musicplayer/DlnaSoapFaultTest.kt app/src/test/java/com/sadr/musicplayer/DlnaNetworkInterfaceSelectionTest.kt app/src/test/java/com/sadr/musicplayer/DlnaFirstGetDeadlineTest.kt app/src/test/java/com/sadr/musicplayer/DlnaStreamEndGraceTest.kt app/src/test/java/com/sadr/musicplayer/DlnaPcmHttpFormatTest.kt app/src/test/java/com/sadr/musicplayer/DlnaActivePcmStreamSourceTest.kt upstream/app/src/test/java/com/sadr/musicplayer/
           cd upstream
           python3 patch_rhythm.py
+          python3 patch_library_playback.py
           python3 ../scripts/finalize_nova_branding.py /tmp/nova-upstream-fa-strings.xml
           python3 -c 'from pathlib import Path; p=Path("app/src/main/java/chromahub/rhythm/app/infrastructure/audio/peq/PeqModel.kt").read_text(); l=Path("app/src/main/java/chromahub/rhythm/app/features/local/presentation/components/settings/LanguageSwitcher.kt").read_text(); assert "const val MAX_FILTERS = 128" in p and "const val MAX_PARAMETRIC_FILTERS = 64" in p; assert ("LanguageOption(" + chr(34) + "fa" + chr(34)) not in l; print("Nova patch assertions passed")'
           chmod +x gradlew
