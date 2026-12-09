@@ -962,3 +962,24 @@ for relative in (
     source.write_text(data)
 
 print("Nova identity also applied to crash sharing, exported files and network identification.")
+
+
+# Capture renderer-side PCM HTTP failures/timeouts as well as SOAP command failures.
+service = root / "app/src/main/java/chromahub/rhythm/app/infrastructure/service/MediaPlaybackService.kt"
+service_data = service.read_text()
+old_stream_failure = """            onStreamFailed = { serviceScope.launch(Dispatchers.Main.immediate) { releaseDlnaSession() } }"""
+new_stream_failure = """            onStreamFailed = {
+                serviceScope.launch(Dispatchers.Main.immediate) {
+                    CrashReporter.recordDiagnosticError(
+                        applicationContext,
+                        "DLNA PCM HTTP stream",
+                        IllegalStateException("The receiver stream failed, timed out, or closed before playback completed.")
+                    )
+                    releaseDlnaSession()
+                }
+            }"""
+if old_stream_failure in service_data:
+    service_data = service_data.replace(old_stream_failure, new_stream_failure, 1)
+elif "DLNA PCM HTTP stream" not in service_data:
+    raise SystemExit("DLNA HTTP stream failure callback anchor not found.")
+service.write_text(service_data)
