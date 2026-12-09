@@ -50,6 +50,7 @@ jobs:
         run: |
           cp scripts/patch_rhythm.py scripts/NovaSplashBrand.kt scripts/NovaParametricEditor.kt scripts/NovaOutputButton.kt scripts/PreferenceStoreDelegates.graphic.patch scripts/ViperDialRow.kt upstream/
           cp -r scripts/dlna upstream/dlna
+          cp app/src/main/java/com/sadr/musicplayer/DlnaStreamFormat.kt upstream/app/src/main/java/com/sadr/musicplayer/
           if [ -f upstream/app/src/main/res/values-fa/strings.xml ]; then cp upstream/app/src/main/res/values-fa/strings.xml /tmp/nova-upstream-fa-strings.xml; else echo '<resources></resources>' > /tmp/nova-upstream-fa-strings.xml; fi
           mkdir -p upstream/app/src/main/java/com/sadr/musicplayer upstream/app/src/test/java/com/sadr/musicplayer
           cp scripts/dlna/*.kt upstream/app/src/main/java/com/sadr/musicplayer/
