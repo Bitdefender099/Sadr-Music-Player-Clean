@@ -154,6 +154,21 @@ viewmodel_data = viewmodel.read_text()
 viewmodel.write_text(viewmodel_data[:queue_start] + queue_block + viewmodel_data[queue_end:])
 
 viewmodel_data = viewmodel.read_text()
+repeat_anchor = """    fun toggleRepeatMode() {
+        mediaController?.let { controller ->
+            val currentMode = controller.repeatMode
+"""
+repeat_replacement = """    fun toggleRepeatMode() {
+        mediaController?.let { controller ->
+            if (_isShuffleEnabled.value) {
+                enforceNoRepeatWhileShuffling(controller)
+                Log.i(TAG, "Repeat remains off while shuffle is active")
+                return@let
+            }
+            val currentMode = controller.repeatMode
+"""
+replace_once(viewmodel, repeat_anchor, repeat_replacement, "Prevent repeat while shuffle is active")
+
 toggle_anchor = """            if (newShuffleMode) {
                 // Enable Shuffle
 """
