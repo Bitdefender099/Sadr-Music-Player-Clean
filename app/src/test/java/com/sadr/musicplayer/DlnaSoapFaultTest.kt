@@ -49,6 +49,13 @@ class DlnaSoapFaultTest {
     }
 
     @Test
+    fun parsesExactSonyGetTransportInfoStoppedResponse() {
+        val xml = """<?xml version="1.0"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/"><s:Body><u:GetTransportInfoResponse xmlns:u="urn:schemas-upnp-org:service:AVTransport:1"><CurrentTransportState>STOPPED</CurrentTransportState><CurrentTransportStatus>OK</CurrentTransportStatus><CurrentSpeed>1</CurrentSpeed></u:GetTransportInfoResponse></s:Body></s:Envelope>"""
+        assertEquals("STOPPED", parseCurrentTransportState(xml))
+        assertEquals(DlnaPlayState.READY, classifyDlnaPlayState(parseCurrentTransportState(xml)))
+    }
+
+    @Test
     fun rejectsDoctypeInTransportStateResponse() {
         val xml = """<!DOCTYPE x [<!ENTITY e SYSTEM "file:///etc/passwd">]><Envelope><CurrentTransportState>&e;</CurrentTransportState></Envelope>"""
         assertNull(parseCurrentTransportState(xml))
