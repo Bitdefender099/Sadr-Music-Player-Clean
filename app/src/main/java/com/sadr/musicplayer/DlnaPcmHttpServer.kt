@@ -34,6 +34,7 @@ class DlnaPcmHttpServer(
     @Volatile private var servingGetRequest = false
     @Volatile private var mediaGetAccepted = false
     @Volatile private var lastRequestLine = ""
+    @Volatile private var lastClientAddress = "unknown"
     @Volatile private var lastHttpStatus = "not requested"
     @Volatile private var pcmPacketsWritten = 0L
     @Volatile private var pcmBytesWritten = 0L
@@ -59,6 +60,7 @@ class DlnaPcmHttpServer(
                     try {
                         val result = socket.accept().use { client ->
                             activeClient = client
+                            lastClientAddress = client.inetAddress?.hostAddress ?: "unknown"
                             servingGetRequest = false
                             try { serve(client) } finally { activeClient = null }
                         }
@@ -250,7 +252,7 @@ class DlnaPcmHttpServer(
         append(reason)
         append(" | request=").append(lastRequestLine.ifBlank { "none" })
         append(" | http=").append(lastHttpStatus)
-        append(" | client=").append(activeClient?.inetAddress?.hostAddress ?: "unknown")
+        append(" | client=").append(lastClientAddress)
         append(" | pcmPackets=").append(pcmPacketsWritten)
         append(" | pcmBytes=").append(pcmBytesWritten)
         append(" | tapFormat=").append(tap.currentFormat()?.let { "${it.sampleRate}Hz/${it.channelCount}ch" } ?: "unavailable")
