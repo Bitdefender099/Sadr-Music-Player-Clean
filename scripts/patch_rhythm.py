@@ -565,10 +565,20 @@ if "suspend fun connectDlnaRenderer(" not in service_data:
             onStreamCompleted = { serviceScope.launch(Dispatchers.Main.immediate) { releaseDlnaSession() } },
             onStreamFailed = { failureDetails ->
                 serviceScope.launch(Dispatchers.Main.immediate) {
+                    val sinkSummary = renderer.sinkProtocols.joinToString(" || ") { info ->
+                        listOf(info.protocol, info.network, info.contentFormat, info.additionalInfo)
+                            .joinToString(":")
+                            .replace(Regex("\\s+"), " ")
+                            .take(256)
+                    }.ifBlank { "<empty Sink protocol list>" }.take(2048)
                     CrashReporter.recordDiagnosticError(
                         applicationContext,
                         "DLNA PCM HTTP stream",
-                        IllegalStateException(failureDetails)
+                        IllegalStateException(
+                            "$failureDetails | renderer=${renderer.friendlyName.take(128)}" +
+                                " | selectedFormat=${dlnaPcmContentType(streamFormat)}" +
+                                " | sinkProtocols=$sinkSummary"
+                        )
                     )
                     releaseDlnaSession()
                 }
