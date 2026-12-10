@@ -17,6 +17,8 @@ class DlnaActivePcmStreamSource(
     override fun hasOverflowed(): Boolean =
         activeTap().hasOverflowed()
 
+    override fun diagnosticSummary(): String = activeTap().diagnosticSummary()
+
     override fun isStreamEnded(): Boolean =
         activeTap().isStreamEnded()
 }
