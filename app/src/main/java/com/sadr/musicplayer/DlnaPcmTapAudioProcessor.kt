@@ -76,6 +76,17 @@ class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor, DlnaT
 
     override fun hasOverflowed(): Boolean = overflowed.get()
 
+    fun diagnosticSummary(): String {
+        val stats = packets.snapshot()
+        return "queueDepth=${stats.depth}/${stats.capacity}" +
+            " | queueHighWater=${stats.highWaterMark}" +
+            " | offeredPackets=${stats.offeredPackets}" +
+            " | consumedPackets=${stats.consumedPackets}" +
+            " | preRollDroppedPackets=${stats.preRollDroppedPackets}" +
+            " | fullQueueEvents=${stats.fullQueueEvents}" +
+            " | overflowed=${overflowed.get()}"
+    }
+
     fun clearStream() {
         packets.clear(resetConsumerStarted = true)
         overflowed.set(false)
