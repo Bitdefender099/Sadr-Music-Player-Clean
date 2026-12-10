@@ -258,6 +258,7 @@ class DlnaPcmHttpServer(
         append(" | tapFormat=").append(tap.currentFormat()?.let { "${it.sampleRate}Hz/${it.channelCount}ch" } ?: "unavailable")
         append(" | streamEnded=").append(tap.isStreamEnded())
         append(" | overflowed=").append(tap.hasOverflowed())
+        append(" | tapDiagnostics=").append(tap.diagnosticSummary())
     }
 
     private fun contentType(): String = dlnaPcmContentType(streamFormat)
