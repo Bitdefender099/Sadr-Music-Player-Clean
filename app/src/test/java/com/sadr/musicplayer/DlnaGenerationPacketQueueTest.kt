@@ -123,6 +123,26 @@ class DlnaGenerationPacketQueueTest {
     }
 
     @Test
+    fun queueSnapshotTracksPreRollDropsConsumptionAndBackpressure() {
+        val queue = DlnaGenerationPacketQueue(capacity = 1)
+        val generation = queue.currentGeneration()
+        queue.offer(byteArrayOf(1), generation)
+        queue.replaceOldestAndOffer(byteArrayOf(2), generation)
+        queue.markConsumerStarted()
+        queue.offer(byteArrayOf(3), generation)
+        queue.poll(0)
+
+        val stats = queue.snapshot()
+        assertEquals(0, stats.depth)
+        assertEquals(1, stats.capacity)
+        assertEquals(1, stats.highWaterMark)
+        assertEquals(2L, stats.offeredPackets)
+        assertEquals(1L, stats.consumedPackets)
+        assertEquals(1L, stats.preRollDroppedPackets)
+        assertEquals(1L, stats.fullQueueEvents)
+    }
+
+    @Test
     fun generationPinnedReaderCannotConsumeNextTracksPacket() {
         val queue = DlnaGenerationPacketQueue(capacity = 2)
         val oldGeneration = queue.currentGeneration()
