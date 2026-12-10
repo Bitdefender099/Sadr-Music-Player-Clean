@@ -13,6 +13,8 @@ import kotlin.concurrent.withLock
  * lock. A reader pinned to an old generation is woken by clear() and cannot
  * accidentally dequeue the first packet belonging to the next track.
  */
+internal data class DlnaGenerationQueueStats(val depth: Int, val capacity: Int, val highWaterMark: Int, val offeredPackets: Long, val consumedPackets: Long, val preRollDroppedPackets: Long, val fullQueueEvents: Long)
+
 internal class DlnaGenerationPacketQueue(capacity: Int) {
     internal enum class OfferResult { ACCEPTED, STALE, FULL }
 
@@ -30,12 +32,19 @@ internal class DlnaGenerationPacketQueue(capacity: Int) {
     private val lock = ReentrantLock()
     private val changed = lock.newCondition()
     private var consumerStarted = false
+    private var highWaterMark = 0
+    private var offeredPackets = 0L
+    private var consumedPackets = 0L
+    private var preRollDroppedPackets = 0L
+    private var fullQueueEvents = 0L
 
     init {
         require(capacity > 0) { "Queue capacity must be positive" }
     }
 
     fun currentGeneration(): Long = current.get()
+
+    fun snapshot(): DlnaGenerationQueueStats = lock.withLock { DlnaGenerationQueueStats(queue.size, queueCapacity, highWaterMark, offeredPackets, consumedPackets, preRollDroppedPackets, fullQueueEvents) }
 
     fun clear(resetConsumerStarted: Boolean = false) = lock.withLock {
         current.incrementAndGet()
@@ -50,8 +59,10 @@ internal class DlnaGenerationPacketQueue(capacity: Int) {
 
     fun offer(bytes: ByteArray, expectedGeneration: Long): OfferResult = lock.withLock {
         if (expectedGeneration != current.get()) return OfferResult.STALE
-        if (queue.size >= queueCapacity) return OfferResult.FULL
+        if (queue.size >= queueCapacity) { fullQueueEvents++; return OfferResult.FULL }
         queue.addLast(QueuedPacket(expectedGeneration, bytes))
+        offeredPackets++
+        highWaterMark = maxOf(highWaterMark, queue.size)
         changed.signal()
         OfferResult.ACCEPTED
     }
@@ -60,10 +71,12 @@ internal class DlnaGenerationPacketQueue(capacity: Int) {
     fun replaceOldestAndOffer(bytes: ByteArray, expectedGeneration: Long): OfferResult =
         lock.withLock {
             if (expectedGeneration != current.get()) return OfferResult.STALE
-            if (consumerStarted) return OfferResult.FULL
-            if (queue.isNotEmpty()) queue.removeFirst()
-            if (queue.size >= queueCapacity) return OfferResult.FULL
+            if (consumerStarted) { fullQueueEvents++; return OfferResult.FULL }
+            if (queue.isNotEmpty()) { queue.removeFirst(); preRollDroppedPackets++ }
+            if (queue.size >= queueCapacity) { fullQueueEvents++; return OfferResult.FULL }
             queue.addLast(QueuedPacket(expectedGeneration, bytes))
+            offeredPackets++
+            highWaterMark = maxOf(highWaterMark, queue.size)
             changed.signal()
             OfferResult.ACCEPTED
         }
@@ -104,6 +117,7 @@ internal class DlnaGenerationPacketQueue(capacity: Int) {
                     if (packet.generation == current.get() &&
                         (expectedGeneration == null || packet.generation == expectedGeneration)
                     ) {
+                        consumedPackets++
                         return GenerationPollResult.Packet(packet.bytes)
                     }
                     // A stale packet is never exposed. With all operations under
