@@ -3,6 +3,7 @@ package com.sadr.musicplayer
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DlnaPcmHttpFormatTest {
@@ -47,6 +48,16 @@ class DlnaPcmHttpFormatTest {
     fun selectsWavOnlyWhenRendererExplicitlyAdvertisesIt() {
         val supported = listOf(DlnaProtocolInfo("http-get", "*", "audio/wav", "*"))
         assertEquals(DlnaPcmHttpFormat.WAV, selectDlnaPcmHttpFormat(supported))
+    }
+
+    @Test
+    fun unsupportedFormatErrorIncludesParsedSinkCapabilities() {
+        val failure = assertThrows(IllegalArgumentException::class.java) {
+            selectDlnaPcmHttpFormat(listOf(
+                DlnaProtocolInfo("http-get", "*", "audio/mpeg", "*")
+            ))
+        }
+        assertTrue(failure.message.orEmpty().contains("audio/mpeg"))
     }
 
     @Test
