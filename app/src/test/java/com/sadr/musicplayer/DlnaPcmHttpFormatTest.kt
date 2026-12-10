@@ -45,6 +45,26 @@ class DlnaPcmHttpFormatTest {
     }
 
     @Test
+    fun rejectsBareLpcmProfileAndExplainsMissingRateAndDefaultMonoChannels() {
+        val failure = assertThrows(IllegalArgumentException::class.java) {
+            selectDlnaPcmHttpFormat(listOf(
+                DlnaProtocolInfo("http-get", "*", "audio/L16", "DLNA.ORG_PN=LPCM")
+            ))
+        }
+        assertTrue(failure.message.orEmpty().contains("sample rate is not advertised"))
+        assertTrue(failure.message.orEmpty().contains("default is mono/1"))
+        assertTrue(failure.message.orEmpty().contains("DLNA.ORG_PN=LPCM"))
+    }
+
+    @Test
+    fun selectsL16WhenParametersAreExplicitEvenIfTheirOrderDiffers() {
+        val supported = listOf(DlnaProtocolInfo(
+            "http-get", "*", "audio/L16;channels=2;rate=48000", "DLNA.ORG_PN=LPCM"
+        ))
+        assertEquals(DlnaPcmHttpFormat.L16, selectDlnaPcmHttpFormat(supported))
+    }
+
+    @Test
     fun selectsWavOnlyWhenRendererExplicitlyAdvertisesIt() {
         val supported = listOf(DlnaProtocolInfo("http-get", "*", "audio/wav", "*"))
         assertEquals(DlnaPcmHttpFormat.WAV, selectDlnaPcmHttpFormat(supported))
