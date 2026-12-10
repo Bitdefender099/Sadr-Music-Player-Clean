@@ -568,7 +568,7 @@ if "suspend fun connectDlnaRenderer(" not in service_data:
                     val sinkSummary = renderer.sinkProtocols.joinToString(" || ") { info ->
                         listOf(info.protocol, info.network, info.contentFormat, info.additionalInfo)
                             .joinToString(":")
-                            .replace(Regex("\\s+"), " ")
+                            .replace(Regex("\\\\s+"), " ")
                             .take(256)
                     }.ifBlank { "<empty Sink protocol list>" }.take(2048)
                     CrashReporter.recordDiagnosticError(
