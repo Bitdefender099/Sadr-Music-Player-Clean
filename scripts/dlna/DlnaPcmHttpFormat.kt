@@ -35,8 +35,14 @@ internal fun selectDlnaPcmHttpFormat(sinkProtocols: List<DlnaProtocolInfo>): Dln
             (info.contentFormat.substringBefore(';').equals("audio/wav", true) ||
                 info.contentFormat.substringBefore(';').equals("audio/x-wav", true))
     }
+    val advertised = sinkProtocols.joinToString(" || ") { info ->
+        listOf(info.protocol, info.network, info.contentFormat, info.additionalInfo)
+            .joinToString(":")
+            .replace(Regex("\\s+"), " ")
+            .take(256)
+    }.ifBlank { "<empty Sink protocol list>" }.take(2048)
     require(wav) {
-        "The DLNA renderer did not advertise a PCM format compatible with ${DlnaPcmResampler.OUTPUT_SAMPLE_RATE}Hz stereo output"
+        "The DLNA renderer did not advertise a PCM format compatible with ${DlnaPcmResampler.OUTPUT_SAMPLE_RATE}Hz stereo output; parsed Sink entries: $advertised"
     }
     return DlnaPcmHttpFormat.WAV
 }
