@@ -124,7 +124,76 @@ object NovaEqBankPolicy {
 if "object NovaEqBankPolicy" not in peq_data:
     if policy_marker not in peq_data: raise SystemExit("EQ bank policy marker missing.")
     peq_data = peq_data.replace(policy_marker, policy_code + "\n" + policy_marker, 1)
+# Imported native AutoEQ ParametricEQ files must retain their original filters.
+# The processor has 64 parametric slots; do not collapse imported filters into the
+# legacy 10-point profile summary used by older built-in presets.
+peq_data = peq_data.replace(
+    'if (filters.size >= PeqSettings.MAX_FILTERS) break',
+    'if (filters.size >= PeqSettings.MAX_PARAMETRIC_FILTERS) break',
+    1
+)
+if 'PeqSettings.MAX_PARAMETRIC_FILTERS) break' not in peq_data:
+    raise SystemExit("Native AutoEQ parser is not capped at the 64-filter PEQ limit.")
 peq_model.write_text(peq_data)
+
+# Keep native ParametricEQ text in imported profiles. Older JSON remains compatible.
+auto_profile = root / "app/src/main/java/chromahub/rhythm/app/shared/data/model/AutoEQProfile.kt"
+auto_profile_data = auto_profile.read_text()
+profile_anchor = '    val bands: List<Float> // 10 bands for full control\n)'
+profile_replacement = '    val bands: List<Float>, // Legacy 10-point summary, separate from Nova Graphic EQ\n    val parametricEqText: String? = null\n)'
+if profile_anchor in auto_profile_data:
+    auto_profile_data = auto_profile_data.replace(profile_anchor, profile_replacement, 1)
+elif 'val parametricEqText: String? = null' not in auto_profile_data:
+    raise SystemExit("AutoEQProfile compatibility anchor missing.")
+auto_profile.write_text(auto_profile_data)
+
+# Native parametric imports keep every filter, its Q, frequency, gain and preamp.
+auto_import = root / "app/src/main/java/chromahub/rhythm/app/util/AutoEQImportExport.kt"
+auto_import_data = auto_import.read_text()
+old_profile_return = """                AutoEQProfile(
+                    name = name,
+                    brand = extractBrandFromName(name),
+                    type = "Unknown",
+                    bands = bandSums.map { it.coerceIn(-15f, 15f).round(1) }
+                )"""
+new_profile_return = """                AutoEQProfile(
+                    name = name,
+                    brand = extractBrandFromName(name),
+                    type = "Unknown",
+                    bands = bandSums.map { it.coerceIn(-15f, 15f).round(1) },
+                    parametricEqText = text
+                )"""
+if old_profile_return in auto_import_data:
+    auto_import_data = auto_import_data.replace(old_profile_return, new_profile_return, 1)
+elif 'parametricEqText = text' not in auto_import_data:
+    raise SystemExit("Native AutoEQ import preservation anchor missing.")
+old_detect = 'listOfNotNull(parseFixedBandEQ(trimmedText, name) ?: parseParametricEQ(trimmedText, name))'
+new_detect = 'listOfNotNull(parseParametricEQ(trimmedText, name) ?: parseFixedBandEQ(trimmedText, name))'
+if old_detect in auto_import_data:
+    auto_import_data = auto_import_data.replace(old_detect, new_detect, 1)
+elif new_detect not in auto_import_data:
+    raise SystemExit("AutoEQ format detection order anchor missing.")
+auto_import.write_text(auto_import_data)
+
+# Prefer lossless native ParametricEQ when no extra target shaping was requested.
+auto_manager = root / "app/src/main/java/chromahub/rhythm/app/util/AutoEQManager.kt"
+auto_manager_data = auto_manager.read_text()
+manager_anchor = """    ): PeqSettings = withContext(Dispatchers.Default) {
+        val curve = PeqFitter.curveFrom10BandProfile("""
+manager_replacement = """    ): PeqSettings = withContext(Dispatchers.Default) {
+        if (bassGainDb == 0.0 && tiltDbPerOctave == 0.0) {
+            profile.parametricEqText?.takeIf { it.isNotBlank() }?.let { nativeText ->
+                ParametricEqText.parse(nativeText, sourceName = profile.name)?.let { nativeSettings ->
+                    return@withContext nativeSettings
+                }
+            }
+        }
+        val curve = PeqFitter.curveFrom10BandProfile("""
+if manager_anchor in auto_manager_data:
+    auto_manager_data = auto_manager_data.replace(manager_anchor, manager_replacement, 1)
+elif 'profile.parametricEqText?.takeIf' not in auto_manager_data:
+    raise SystemExit("AutoEQ native-apply integration anchor missing.")
+auto_manager.write_text(auto_manager_data)
 
 # Keep engine documentation aligned with the expanded, dynamically-sized filter bank.
 peq_processor = root / "app/src/main/java/chromahub/rhythm/app/infrastructure/audio/peq/ParametricEqProcessor.kt"
