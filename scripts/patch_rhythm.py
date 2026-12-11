@@ -37,6 +37,25 @@ if old_limit in peq_data:
     peq_data = peq_data.replace(old_limit, new_limits, 1)
 elif "const val MAX_FILTERS = 128" not in peq_data or "const val MAX_PARAMETRIC_FILTERS = 64" not in peq_data:
     raise SystemExit("Expected PEQ filter limit not found; refusing an unsafe patch.")
+# Use a dense log-frequency grid for AutoPreamp so narrow, high-Q boosts
+# between the display grid points cannot escape the headroom calculation.
+coarse_grid_anchor = '    val LOG_GRID: DoubleArray = DoubleArray(121) { 20.0 * 2.0.pow(it / 12.0) }'
+if "val AUTO_PREAMP_GRID" not in peq_data:
+    if coarse_grid_anchor not in peq_data:
+        raise SystemExit("PEQ response grid anchor missing; refusing an unsafe AutoPreamp change.")
+    peq_data = peq_data.replace(
+        coarse_grid_anchor,
+        coarse_grid_anchor + '\\n\\n    /** 1/192-octave grid for reliable headroom detection with narrow high-Q filters. */\\n    val AUTO_PREAMP_GRID: DoubleArray = DoubleArray(1921) { 20.0 * 2.0.pow(it / 192.0) }',
+        1
+    )
+peq_data = peq_data.replace(
+    'fun autoPreampDb(filters: List<PeqFilter>, grid: DoubleArray = LOG_GRID)',
+    'fun autoPreampDb(filters: List<PeqFilter>, grid: DoubleArray = AUTO_PREAMP_GRID)',
+    1
+)
+if 'fun autoPreampDb(filters: List<PeqFilter>, grid: DoubleArray = AUTO_PREAMP_GRID)' not in peq_data:
+    raise SystemExit("Dense AutoPreamp grid was not applied.")
+
 # Add band-pass and notch (band-stop) filter types using RBJ biquad coefficients.
 enum_anchor = '    HIGH_PASS("HPQ", false);'
 enum_replacement = '    HIGH_PASS("HPQ", false),\n    BAND_PASS("BPQ", false),\n    NOTCH("NO", false);'
@@ -156,6 +175,24 @@ test_case = '''    @Test
 if "parametricEqEngineProcessesAll128CombinedFiltersWithoutNonFiniteSamples" not in test_data:
     if test_anchor not in test_data:
         raise SystemExit("PEQ regression-test insertion point not found; refusing unsafe patch.")
+    test_data = test_data.replace(test_anchor, test_case + test_anchor, 1)
+
+test_case = '''    @Test
+    fun autoPreampDetectsNarrowHighQBoostBetweenCoarseDisplayGridPoints() {
+        val center = 20.0 * 2.0.pow(70.5 / 12.0)
+        val narrowBoost = listOf(
+            PeqFilter(PeqFilterType.PEAKING, frequencyHz = center, gainDb = 12.0, q = 16.0)
+        )
+        val coarse = PeqMath.autoPreampDb(narrowBoost, PeqMath.LOG_GRID)
+        val dense = PeqMath.autoPreampDb(narrowBoost)
+        assertTrue("Dense AutoPreamp must catch the full narrow-band boost", dense <= -11.5)
+        assertTrue("The coarse display grid should demonstrate why headroom needs a denser grid", coarse > dense + 1.0)
+    }
+
+'''
+if "autoPreampDetectsNarrowHighQBoostBetweenCoarseDisplayGridPoints" not in test_data:
+    if test_anchor not in test_data:
+        raise SystemExit("PEQ regression-test insertion point not found for dense AutoPreamp test.")
     test_data = test_data.replace(test_anchor, test_case + test_anchor, 1)
 
 test_case = '''    @Test
