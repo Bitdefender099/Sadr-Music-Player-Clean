@@ -113,6 +113,21 @@ if "lowerName.contains(\"nova-ai-music-player\")" not in updater_data:
     updater_data = updater_data.replace(selector_anchor, selector_replacement, 1)
 updater_path.write_text(updater_data)
 
+# Replace hard-coded product labels outside Android string resources.
+for relative_path, replacements in {
+    "app/src/main/java/chromahub/rhythm/app/activities/CrashActivity.kt": {
+        "Rhythm App Crash Log": "Nova AI Crash Log",
+    },
+    "app/src/main/java/chromahub/rhythm/app/util/AutoEQImportExport.kt": {
+        "Rhythm App Export": "Nova AI Export",
+    },
+}.items():
+    target = Path(relative_path)
+    content = target.read_text()
+    for old, new in replacements.items():
+        content = content.replace(old, new)
+    target.write_text(content)
+
 # Android launcher/widget labels are also user-visible; resources alone do not cover hardcoded labels.
 manifest_path = root.parent / "AndroidManifest.xml"
 manifest_tree = ET.parse(manifest_path)
