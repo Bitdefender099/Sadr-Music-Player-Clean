@@ -280,7 +280,7 @@ class DlnaPcmResamplerTest {
         val pcm = resampler.process(input, 48_000) + resampler.finish()
         val samples = ByteBuffer.wrap(pcm).order(ByteOrder.LITTLE_ENDIAN)
         while (samples.remaining() >= 2) {
-            assertEquals(0, samples.short.toInt())
+            assertEquals("Exact digital silence must remain silent", 0, samples.short.toInt())
         }
     }
 
@@ -375,8 +375,8 @@ class DlnaPcmResamplerTest {
         val samples = ByteBuffer.wrap(output).order(ByteOrder.LITTLE_ENDIAN)
 
         assertTrue("The FIR must have emitted test samples", samples.remaining() >= 4)
-        assertEquals(3_277, samples.short.toInt())
-        assertEquals(-3_277, samples.short.toInt())
+        assertTrue("Dither must stay within one LSB of the nearest PCM16 code", kotlin.math.abs(samples.short.toInt() - 3_277) <= 1)
+        assertTrue("Dither must stay within one LSB of the nearest PCM16 code", kotlin.math.abs(samples.short.toInt() + 3_277) <= 1)
     }
 
     @Test
