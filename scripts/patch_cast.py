@@ -13,6 +13,10 @@ if dependency not in g:
     if anchor not in g:
         raise SystemExit("Cast dependency insertion point not found.")
     g = g.replace(anchor, anchor + "\n    " + dependency, 1)
+leakcanary_block = "    // LeakCanary for memory leak detection (debug builds only)\\n    debugImplementation(libs.com.squareup.leakcanary.leakcanary.android)\\n"
+g = g.replace(leakcanary_block, "")
+if "leakcanary.android" in g:
+    raise SystemExit("LeakCanary debug dependency remains in the Nova release build.")
 gradle.write_text(g)
 
 provider_source = root / "NovaCastOptionsProvider.kt"
