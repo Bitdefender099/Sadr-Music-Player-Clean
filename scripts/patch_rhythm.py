@@ -207,7 +207,8 @@ audio_processor_data = peq_audio_processor.read_text().replace(
 peq_processor.write_text(processor_data)
 peq_audio_processor.write_text(audio_processor_data)
 # Regression test: prove the actual double-precision engine processes all 64 filters.
-peq_test = root / "app/src/test/java/chromahub/rhythm/app/audio/PeqFitterTest.kt"test_data = peq_test.read_text()
+peq_test = root / "app/src/test/java/chromahub/rhythm/app/audio/PeqFitterTest.kt"
+test_data = peq_test.read_text()
 test_anchor = "    @Test\n    fun deviceAutoEqMapRoundTripPersistsBindings() {"
 if "import kotlin.math.pow" not in test_data:
     test_data = test_data.replace("import kotlin.math.sin", "import kotlin.math.sin\nimport kotlin.math.pow")
