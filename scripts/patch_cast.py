@@ -62,7 +62,7 @@ if "import com.google.android.gms.cast.framework.CastContext" not in s:
     import_match = re.search(r"(?m)^import\s+", s)
     if import_match is None:
         raise SystemExit("Kotlin import section not found for Cast integration.")
-    s = s[:import_match.start()] + cast_imports.strip() + "\\n" + s[import_match.start():]
+    s = s[:import_match.start()] + cast_imports.strip() + "\n" + s[import_match.start():]
 
 field_anchor = "    private lateinit var appSettings: AppSettings"
 cast_fields = """
