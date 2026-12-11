@@ -165,7 +165,6 @@ if "fun recordDiagnosticError(" not in crash_reporter_data:
     if diagnostic_anchor not in crash_reporter_data:
         raise SystemExit("CrashReporter diagnostic insertion anchor missing.")
     crash_reporter_data = crash_reporter_data.replace(diagnostic_anchor, diagnostic_method + diagnostic_anchor, 1)
-}
 crash_reporter.write_text(crash_reporter_data)
 
 # Keep native ParametricEQ text in imported profiles. Older JSON remains compatible.
