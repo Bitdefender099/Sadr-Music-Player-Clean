@@ -6,7 +6,6 @@ import kotlin.math.round
 import kotlin.math.sin
 import kotlin.math.cos
 import kotlin.math.ceil
-import kotlin.math.roundToInt
 
 /**
  * Stateful polyphase windowed-sinc resampler for the network-only DLNA path.
@@ -43,6 +42,12 @@ internal class DlnaPcmResampler {
     private var coefficients: FloatArray? = null
     private var coefficientSampleRate = 0
     private var step = 1.0
+    // Neutron-style TPDF dither with first-order noise shaping at the final PCM16 boundary.
+    private val ditherQuantizer = Pcm16DitherQuantizer(noiseShapingEnabled = true)
+
+    init {
+        ditherQuantizer.configure(OUTPUT_CHANNELS)
+    }
 
     fun reset() {
         ringLeft.fill(0f)
@@ -56,6 +61,7 @@ internal class DlnaPcmResampler {
         totalOutputFrames = 0L
         nextOutputFrame = 0L
         previousInputRate = 0
+        ditherQuantizer.reset()
         // Coefficients depend only on the source sample rate, not stream state.
         // Retain the last table to avoid a costly rebuild on the next session.
         step = 1.0
@@ -212,8 +218,8 @@ internal class DlnaPcmResampler {
             right += sampleRight * coefficient
         }
 
-        val leftPcm = toPcm16(left.toFloat()).toInt()
-        val rightPcm = toPcm16(right.toFloat()).toInt()
+        val leftPcm = ditherQuantizer.quantize(left, 0).toInt()
+        val rightPcm = ditherQuantizer.quantize(right, 1).toInt()
         output[outputOffset] = leftPcm.toByte()
         output[outputOffset + 1] = (leftPcm ushr 8).toByte()
         output[outputOffset + 2] = rightPcm.toByte()
@@ -256,9 +262,4 @@ internal class DlnaPcmResampler {
 
     private fun finiteSample(value: Float): Float =
         if (value.isFinite()) value.coerceIn(-1f, 1f) else 0f
-
-    private fun toPcm16(value: Float): Short {
-        val safe = finiteSample(value).coerceIn(-1f, 0.9999695f)
-        return (safe * 32768f).roundToInt().toShort()
-    }
 }
