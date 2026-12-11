@@ -45,15 +45,25 @@ class DlnaPcmHttpFormatTest {
     }
 
     @Test
-    fun rejectsBareLpcmProfileAndExplainsMissingRateAndDefaultMonoChannels() {
-        val failure = assertThrows(IllegalArgumentException::class.java) {
+    fun supportsLegacySonyAndSamsungBareLpcmProfileAs48KhzStereoCompatibilityFallback() {
+        val advertised = listOf(
+            DlnaProtocolInfo("http-get", "*", "audio/L16", "DLNA.ORG_PN=LPCM;DLNA.ORG_FLAGS=9d700000000000000000000000000000"),
+            DlnaProtocolInfo("http-get", "*", "audio/mpeg", "DLNA.ORG_PN=MP3")
+        )
+        assertEquals(DlnaPcmHttpFormat.L16, selectDlnaPcmHttpFormat(advertised))
+        assertEquals(
+            "audio/L16;rate=48000;channels=2",
+            dlnaPcmContentType(selectDlnaPcmHttpFormat(advertised))
+        )
+    }
+
+    @Test
+    fun doesNotApplyLegacyFallbackToBareL16WithoutLpcmProfile() {
+        assertThrows(IllegalArgumentException::class.java) {
             selectDlnaPcmHttpFormat(listOf(
-                DlnaProtocolInfo("http-get", "*", "audio/L16", "DLNA.ORG_PN=LPCM")
+                DlnaProtocolInfo("http-get", "*", "audio/L16", "*")
             ))
         }
-        assertTrue(failure.message.orEmpty().contains("sample rate is not advertised"))
-        assertTrue(failure.message.orEmpty().contains("default is mono/1"))
-        assertTrue(failure.message.orEmpty().contains("DLNA.ORG_PN=LPCM"))
     }
 
     @Test
