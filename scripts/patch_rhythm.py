@@ -45,7 +45,7 @@ if "val AUTO_PREAMP_GRID" not in peq_data:
         raise SystemExit("PEQ response grid anchor missing; refusing an unsafe AutoPreamp change.")
     peq_data = peq_data.replace(
         coarse_grid_anchor,
-        coarse_grid_anchor + '\\n\\n    /** 1/192-octave grid for reliable headroom detection with narrow high-Q filters. */\\n    val AUTO_PREAMP_GRID: DoubleArray = DoubleArray(1921) { 20.0 * 2.0.pow(it / 192.0) }',
+        coarse_grid_anchor + '\n\n    /** 1/192-octave grid for reliable headroom detection with narrow high-Q filters. */\n    val AUTO_PREAMP_GRID: DoubleArray = DoubleArray(1921) { 20.0 * 2.0.pow(it / 192.0) }',
         1
     )
 peq_data = peq_data.replace(
