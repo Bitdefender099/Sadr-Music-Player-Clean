@@ -154,6 +154,40 @@ jobs:
           VERSION_NAME="5.7.518.${GITHUB_RUN_NUMBER}"
           ./gradlew assembleGithubRelease --stacktrace -PversionCodeOverride="$VERSION_CODE" -PversionNameOverride="$VERSION_NAME"
           echo "NOVA_VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
+      - name: Launch release APK on Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          script: |
+            set -euo pipefail
+            APK="$(find upstream/app/build/outputs/apk/github/release -type f -iname '*universal*.apk' -print -quit)"
+            if [ -z "$APK" ]; then
+              APK="$(find upstream/app/build/outputs/apk/github/release -type f -iname '*x86_64*.apk' -print -quit)"
+            fi
+            test -n "$APK" || { echo "No universal/x86_64 APK available for runtime launch test"; exit 1; }
+            adb install "$APK"
+            adb shell am force-stop com.novaai.musicplayer
+            adb shell monkey -p com.novaai.musicplayer 1
+            for attempt in $(seq 1 30); do
+              if adb shell pidof -s com.novaai.musicplayer >/dev/null 2>&1; then
+                break
+              fi
+              sleep 1
+            done
+            adb shell pidof -s com.novaai.musicplayer >/dev/null || {
+              adb logcat -d -t 6000
+              echo "Nova AI process did not survive launch"
+              exit 1
+            }
+            adb shell dumpsys activity activities | grep -q "com.novaai.musicplayer" || {
+              adb logcat -d -t 6000
+              echo "Nova AI launcher activity did not remain active"
+              exit 1
+            }
+            echo "Nova AI release APK installed and remained running after launcher start."
       - name: Rename release APK to Nova AI
         working-directory: upstream
         run: |
