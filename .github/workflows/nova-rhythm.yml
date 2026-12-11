@@ -158,8 +158,12 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
+          target: aosp_atd
           arch: x86_64
           profile: pixel_2
+          ram-size: 2048M
+          heap-size: 512M
+          emulator-boot-timeout: 900
           disable-animations: true
           script: |
             set -euo pipefail
@@ -168,26 +172,28 @@ jobs:
               APK="$(find upstream/app/build/outputs/apk/github/release -type f -iname '*x86_64*.apk' -print -quit)"
             fi
             test -n "$APK" || { echo "No universal/x86_64 APK available for runtime launch test"; exit 1; }
+            adb logcat -c
             adb install "$APK"
             adb shell am force-stop com.novaai.musicplayer
             adb shell monkey -p com.novaai.musicplayer 1
-            for attempt in $(seq 1 30); do
-              if adb shell pidof -s com.novaai.musicplayer >/dev/null 2>&1; then
-                break
-              fi
-              sleep 1
-            done
+            sleep 20
+            adb logcat -d -v time > /tmp/nova-launch-logcat.txt
+            if grep -E "FATAL EXCEPTION|Process: com\\.novaai\\.musicplayer|Fatal signal" /tmp/nova-launch-logcat.txt; then
+              cat /tmp/nova-launch-logcat.txt
+              echo "Nova AI reported a fatal startup error"
+              exit 1
+            fi
             adb shell pidof -s com.novaai.musicplayer >/dev/null || {
-              adb logcat -d -t 6000
+              cat /tmp/nova-launch-logcat.txt
               echo "Nova AI process did not survive launch"
               exit 1
             }
             adb shell dumpsys activity activities | grep -q "com.novaai.musicplayer" || {
-              adb logcat -d -t 6000
+              cat /tmp/nova-launch-logcat.txt
               echo "Nova AI launcher activity did not remain active"
               exit 1
             }
-            echo "Nova AI release APK installed and remained running after launcher start."
+            echo "Nova AI release APK installed, stayed active for 20 seconds, and emitted no fatal startup error."
       - name: Rename release APK to Nova AI
         working-directory: upstream
         run: |
