@@ -53,7 +53,7 @@ import com.google.android.gms.cast.framework.SessionManagerListener
 if "import com.google.android.gms.cast.framework.CastContext" not in s:
     # Insert before the first import. This remains robust when the upstream
     # Kotlin file has file annotations or a nonstandard package header.
-    import_match = re.search(r"(?m)^import\\s+", s)
+    import_match = re.search(r"(?m)^import\s+", s)
     if import_match is None:
         raise SystemExit("Kotlin import section not found for Cast integration.")
     s = s[:import_match.start()] + cast_imports.strip() + "\\n" + s[import_match.start():]
