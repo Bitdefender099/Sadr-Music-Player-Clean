@@ -210,6 +210,25 @@ class DlnaPcmTapAudioProcessorTest {
     }
 
     @Test
+    fun defaultQueueRetainsObservedSizeBurstWithoutPrematureDlnaFailure() {
+        val tap = configuredTap()
+        fun inputBlock(): ByteBuffer = ByteBuffer.allocateDirect(2_048 * 4)
+            .order(ByteOrder.nativeOrder())
+            .apply { repeat(2_048) { putShort(1_000).putShort((-1_000).toShort()) } }
+            .apply { flip() }
+
+        // The reported Android receiver fell behind by about 213 packets before
+        // the old 192-packet queue failed. Keep a larger burst without a reader.
+        repeat(300) {
+            tap.queueInput(inputBlock())
+            tap.getOutput().apply { position(limit()) }
+        }
+
+        assertFalse("A 300-packet startup/network burst must fit the 512-packet default queue", tap.hasOverflowed())
+        assertTrue(tap.diagnosticSummary().contains("queueDepth=300/512"))
+    }
+
+    @Test
     fun fullNetworkQueueFailsDlnaWithoutBlockingOrDroppingLocalPcm() {
         val tap = DlnaPcmTapAudioProcessor(queueCapacity = 1).apply {
             configure(AudioProcessor.AudioFormat(48_000, 2, C.ENCODING_PCM_16BIT))
