@@ -426,10 +426,10 @@ locale.write_text("""<?xml version="1.0" encoding="utf-8"?>
 service = root / "app/src/main/java/chromahub/rhythm/app/infrastructure/service/MediaPlaybackService.kt"
 service_data = service.read_text()
 sync_pattern = re.compile(
-    r"        val storedPeq = chromahub\\.rhythm\\.app\\.infrastructure\\.audio\\.peq\\.PeqSettings\\.fromJson\\(\\s*"
-    r"appSettings\\.presetsPrefs\\.parametricEqJson\\.value\\s*\\)\\s*\\?: run \\{.*?"
-    r"        peq\\.updateSettings\\(storedPeq\\)\\s*"
-    r"        peq\\.setEnabled\\(eqEnabled && !storedPeq\\.isFlat\\)",
+    r"        val storedPeq = chromahub\.rhythm\.app\.infrastructure\.audio\.peq\.PeqSettings\.fromJson\(\s*"
+    r"appSettings\.presetsPrefs\.parametricEqJson\.value\s*\)\s*\?: run \{.*?"
+    r"        peq\.updateSettings\(storedPeq\)\s*"
+    r"        peq\.setEnabled\(eqEnabled && !storedPeq\.isFlat\)",
     re.DOTALL
 )
 new_sync = """        val graphicEnabled = appSettings.presetsPrefs.graphicEqEnabled.value
