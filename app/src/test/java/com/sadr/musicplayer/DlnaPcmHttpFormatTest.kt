@@ -45,7 +45,7 @@ class DlnaPcmHttpFormatTest {
     }
 
     @Test
-    fun supportsLegacySonyAndSamsungBareLpcmProfileAs48KhzStereoCompatibilityFallback() {
+    fun supportsLegacyLpcmProfileAs48KhzStereoCompatibilityFallback() {
         val advertised = listOf(
             DlnaProtocolInfo("http-get", "*", "audio/L16", "DLNA.ORG_PN=LPCM;DLNA.ORG_FLAGS=9d700000000000000000000000000000"),
             DlnaProtocolInfo("http-get", "*", "audio/wav", "*"),
@@ -56,6 +56,26 @@ class DlnaPcmHttpFormatTest {
             "audio/L16;rate=48000;channels=2",
             dlnaPcmContentType(selectDlnaPcmHttpFormat(advertised))
         )
+    }
+
+    @Test
+    fun samsungReportedBareLpcmAdvertisementUsesNarrowCompatibilityFallback() {
+        // Captured Samsung Sink entry: audio/L16 with DLNA.ORG_PN=LPCM,
+        // but without rate/channels. This remains a device-compatibility heuristic.
+        val samsungSink = listOf(
+            DlnaProtocolInfo("http-get", "*", "audio/L16", "DLNA.ORG_PN=LPCM")
+        )
+        assertEquals(DlnaPcmHttpFormat.L16, selectDlnaPcmHttpFormat(samsungSink))
+        assertEquals("audio/L16;rate=48000;channels=2", dlnaPcmContentType(DlnaPcmHttpFormat.L16))
+    }
+
+    @Test
+    fun l16WithAdvertisedRateButOmittedChannelsIsNotAssumedStereo() {
+        val sink = listOf(
+            DlnaProtocolInfo("http-get", "*", "audio/L16;rate=48000", "DLNA.ORG_PN=LPCM"),
+            DlnaProtocolInfo("http-get", "*", "audio/wav", "*")
+        )
+        assertEquals(DlnaPcmHttpFormat.WAV, selectDlnaPcmHttpFormat(sink))
     }
 
     @Test
