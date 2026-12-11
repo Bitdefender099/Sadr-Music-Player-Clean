@@ -75,6 +75,7 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           import re
+          import xml.etree.ElementTree as ET
           gradle = Path("app/build.gradle.kts")
           data = gradle.read_text()
           ids = re.findall(r'applicationId\s*=\s*"([^"]+)"', data)
@@ -111,11 +112,14 @@ jobs:
           ids = re.findall(r'applicationId\s*=\s*"([^"]+)"', gradle)
           assert ids and all(value == "com.novaai.musicplayer" for value in ids), ids
           for path in Path("app/src/main/res").glob("values*/strings.xml"):
-              assert "Rhythm" not in path.read_text(), f"Legacy brand remains in {path}"
+              for node in ET.parse(path).getroot().iter():
+                  assert not node.text or "Rhythm" not in node.text, f"Legacy visible brand remains in {path}"
           debug_strings = Path("app/src/debug/res/values/strings.xml")
           if debug_strings.exists():
-              assert "Rhythm" not in debug_strings.read_text()
-              assert "Nova AI" in debug_strings.read_text()
+              debug_tree = ET.parse(debug_strings)
+              debug_text = " ".join(node.text or "" for node in debug_tree.getroot().iter())
+              assert "Rhythm" not in debug_text
+              assert "Nova AI" in debug_text
           assert "leakcanary.android" not in gradle
           assert not Path("app/src/debug/java/chromahub/rhythm/app/debug/LeakCanaryDebugConfig.kt").exists()
           about = Path("app/src/main/java/chromahub/rhythm/app/shared/presentation/screens/settings/AboutScreen.kt").read_text()
