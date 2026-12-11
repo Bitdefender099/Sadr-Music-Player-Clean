@@ -49,10 +49,9 @@ private fun l16RejectionReason(info: DlnaProtocolInfo): String? {
 }
 
 /**
- * Select only a PCM representation explicitly compatible with the renderer.
- * Do not infer stereo support from a bare audio/L16 or LPCM profile token:
- * DLNA's LPCM MIME rules default an omitted channels parameter to mono, and
- * require the sample rate to be signalled.
+ * Prefer an explicitly compatible PCM representation. For legacy renderers
+ * exposing only the LPCM profile token, use the isolated compatibility path
+ * below and declare Nova's actual 48 kHz stereo parameters in the resource MIME.
  */
 internal fun selectDlnaPcmHttpFormat(sinkProtocols: List<DlnaProtocolInfo>): DlnaPcmHttpFormat {
     val l16 = sinkProtocols.any { info ->
