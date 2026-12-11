@@ -1,5 +1,6 @@
 package com.sadr.musicplayer
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -29,6 +30,18 @@ class DlnaStreamEndGraceTest {
         val grace = DlnaStreamEndGrace(0L)
 
         assertTrue(grace.shouldFinish(streamEnded = true, nowNanos = 1L))
+    }
+
+    @Test
+    fun firstPacketGateMutesOnlyAfterSuccessfulFirstPacketAndOnlyOnce() {
+        var callbacks = 0
+        val gate = DlnaFirstPacketGate { callbacks++ }
+
+        assertEquals(0, callbacks)
+        gate.onPacketWritten()
+        assertEquals(1, callbacks)
+        gate.onPacketWritten()
+        assertEquals("Only the first successfully written PCM packet may trigger mute", 1, callbacks)
     }
 
     @Test
