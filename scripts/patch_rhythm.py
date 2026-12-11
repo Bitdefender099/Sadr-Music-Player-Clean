@@ -1531,12 +1531,12 @@ print("Nova About page, Nova-owned issue/repository links, and Nova GitHub relea
 # R8/resource shrinking is therefore disabled for this distribution build until
 # the release variant has a passing runtime smoke test on an emulator/device.
 gradle_text = gradle.read_text()
-release_match = re.search(r"(\\brelease\\s*\\{)(.*?)(\\n\\s*\\})", gradle_text, re.DOTALL)
+release_match = re.search(r"(\brelease\s*\{)(.*?)(\n\s*\})", gradle_text, re.DOTALL)
 if release_match is None:
     raise SystemExit("Release buildType block not found; refusing to change shrinker settings.")
 release_body = release_match.group(2)
-release_body, minify_count = re.subn(r"isMinifyEnabled\\s*=\\s*true", "isMinifyEnabled = false", release_body, count=1)
-release_body, shrink_count = re.subn(r"isShrinkResources\\s*=\\s*true", "isShrinkResources = false", release_body, count=1)
+release_body, minify_count = re.subn(r"isMinifyEnabled\s*=\s*true", "isMinifyEnabled = false", release_body, count=1)
+release_body, shrink_count = re.subn(r"isShrinkResources\s*=\s*true", "isShrinkResources = false", release_body, count=1)
 if minify_count != 1 or shrink_count != 1:
     raise SystemExit(f"Expected one release minify/shrink setting, found minify={minify_count}, shrink={shrink_count}.")
 gradle_text = gradle_text[:release_match.start(2)] + release_body + gradle_text[release_match.end(2):]
