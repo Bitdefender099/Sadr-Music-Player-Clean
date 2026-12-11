@@ -66,6 +66,23 @@ for strings_path in root.glob("values*/strings.xml"):
         if node.text and "Rhythm" in node.text:
             raise SystemExit(f"Legacy user-visible branding remains in {strings_path}")
 
+# Replace inherited upstream support and donation destinations with Nova's own repository.
+about_path = Path("app/src/main/java/chromahub/rhythm/app/shared/presentation/screens/settings/AboutScreen.kt")
+about_data = about_path.read_text()
+for old, new in {
+    "cromaguy/Rhythm": "Bitdefender099/Sadr-Music-Player-Clean",
+    "https://discord.gg/XjPyUYPQYc": "https://github.com/Bitdefender099/Sadr-Music-Player-Clean/issues",
+    "discord.gg/XjPyUYPQYc": "github.com/Bitdefender099/Sadr-Music-Player-Clean/issues",
+    "https://t.me/RhythmSupport": "https://github.com/Bitdefender099/Sadr-Music-Player-Clean/issues",
+    "t.me/RhythmSupport": "github.com/Bitdefender099/Sadr-Music-Player-Clean/issues",
+    "https://ko-fi.com/anjishnunandi": "https://github.com/Bitdefender099/Sadr-Music-Player-Clean",
+    "ko-fi.com/anjishnunandi": "github.com/Bitdefender099/Sadr-Music-Player-Clean",
+    "https://rhythmweb.vercel.app/": "https://github.com/Bitdefender099/Sadr-Music-Player-Clean",
+    "rhythmweb.vercel.app": "github.com/Bitdefender099/Sadr-Music-Player-Clean",
+}.items():
+    about_data = about_data.replace(old, new)
+about_path.write_text(about_data)
+
 # Android launcher/widget labels are also user-visible; resources alone do not cover hardcoded labels.
 manifest_path = root.parent / "AndroidManifest.xml"
 manifest_tree = ET.parse(manifest_path)
