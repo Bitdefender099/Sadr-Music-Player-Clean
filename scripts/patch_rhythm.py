@@ -1126,6 +1126,48 @@ elif "DLNA PCM HTTP stream" not in service_data:
     raise SystemExit("DLNA HTTP stream failure callback anchor not found.")
 service.write_text(service_data)
 
+# User-supplied Nova artwork is the fallback only when album or artist artwork is absent.
+placeholder_path = root / "app/src/main/java/chromahub/rhythm/app/shared/presentation/components/common/M3Placeholders.kt"
+placeholder_data = placeholder_path.read_text()
+if "R.drawable.nova_fallback_cover" not in placeholder_data:
+    placeholder_data = placeholder_data.replace(
+        "import androidx.compose.foundation.background",
+        "import androidx.compose.foundation.Image\\nimport androidx.compose.foundation.background",
+        1
+    )
+    placeholder_data = placeholder_data.replace(
+        "import androidx.compose.ui.graphics.Color",
+        "import androidx.compose.ui.graphics.Color\\nimport androidx.compose.ui.layout.ContentScale\\nimport androidx.compose.ui.res.painterResource\\nimport chromahub.rhythm.app.R",
+        1
+    )
+    old_placeholder_icon = """            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                modifier = Modifier.size(iconSize),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )"""
+    new_placeholder_icon = """            if (type == M3PlaceholderType.ALBUM || type == M3PlaceholderType.ARTIST || type == M3PlaceholderType.GENERAL) {
+                Image(
+                    painter = painterResource(id = R.drawable.nova_fallback_cover),
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop
+                )
+            } else {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    modifier = Modifier.size(iconSize),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }"""
+    if old_placeholder_icon not in placeholder_data:
+        raise SystemExit("Media placeholder icon anchor not found; refusing unsafe fallback artwork patch.")
+    placeholder_data = placeholder_data.replace(old_placeholder_icon, new_placeholder_icon, 1)
+placeholder_path.write_text(placeholder_data)
+
+
+
 
 # Nova-owned About page and release updater. No upstream developer/community links
 # or update endpoints are exposed in the installed application.
