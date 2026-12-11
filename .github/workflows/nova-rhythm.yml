@@ -1,4 +1,5 @@
 name: Nova AI Android Build
+# Re-run packaging verification after compiled-resource artwork check fix
 on:
   workflow_dispatch:
   push:
