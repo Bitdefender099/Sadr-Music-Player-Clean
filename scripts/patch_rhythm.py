@@ -134,6 +134,49 @@ peq_data = peq_data.replace(
 )
 if 'PeqSettings.MAX_PARAMETRIC_FILTERS) break' not in peq_data:
     raise SystemExit("Native AutoEQ parser is not capped at the 64-filter PEQ limit.")
+# Add the Neutron/Symfonium-observed band-pass and band-stop (notch) filter shapes.
+enum_anchor = '    HIGH_PASS("HPQ", false);'
+if enum_anchor in peq_data:
+    peq_data = peq_data.replace(
+        enum_anchor,
+        '    HIGH_PASS("HPQ", false),\n    BAND_PASS("BP", false),\n    BAND_STOP("BN", false);',
+        1
+    )
+elif 'BAND_PASS("BP", false)' not in peq_data or 'BAND_STOP("BN", false)' not in peq_data:
+    raise SystemExit("PEQ filter enum anchor missing; refusing an incomplete filter patch.")
+parse_anchor = '            "HP", "HPQ", "HIGHPASS" -> HIGH_PASS\n'
+if parse_anchor in peq_data:
+    peq_data = peq_data.replace(
+        parse_anchor,
+        parse_anchor + '            "BP", "BANDPASS", "BAND_PASS" -> BAND_PASS\n            "BN", "NOTCH", "BANDSTOP", "BAND_STOP" -> BAND_STOP\n',
+        1
+    )
+elif '"BP", "BANDPASS", "BAND_PASS" -> BAND_PASS' not in peq_data or '"BN", "NOTCH", "BANDSTOP", "BAND_STOP" -> BAND_STOP' not in peq_data:
+    raise SystemExit("PEQ filter parser anchor missing; refusing an incomplete filter patch.")
+coefficient_anchor = '            PeqFilterType.PEAKING -> {\n'
+coefficient_code = '''            PeqFilterType.BAND_PASS -> {
+                // RBJ constant-0-dB-peak band-pass biquad.
+                b0 = alpha
+                b1 = 0.0
+                b2 = -alpha
+                a0 = 1.0 + alpha
+                a1 = -2.0 * cs
+                a2 = 1.0 - alpha
+            }
+            PeqFilterType.BAND_STOP -> {
+                // RBJ notch (band-stop) biquad.
+                b0 = 1.0
+                b1 = -2.0 * cs
+                b2 = 1.0
+                a0 = 1.0 + alpha
+                a1 = -2.0 * cs
+                a2 = 1.0 - alpha
+            }
+'''
+if coefficient_anchor in peq_data:
+    peq_data = peq_data.replace(coefficient_anchor, coefficient_code + coefficient_anchor, 1)
+elif 'PeqFilterType.BAND_PASS -> {' not in peq_data or 'PeqFilterType.BAND_STOP -> {' not in peq_data:
+    raise SystemExit("PEQ coefficient insertion anchor missing; refusing an incomplete filter patch.")
 peq_model.write_text(peq_data)
 
 # Keep native ParametricEQ text in imported profiles. Older JSON remains compatible.
@@ -212,6 +255,36 @@ peq_test = root / "app/src/test/java/chromahub/rhythm/app/audio/PeqFitterTest.kt
 test_data = peq_test.read_text()
 if "import kotlin.math.pow" not in test_data:
     test_data = test_data.replace("import kotlin.math.sin", "import kotlin.math.sin\nimport kotlin.math.pow")
+test_case = '''    @Test
+    fun bandPassAndBandStopFiltersParseRoundTripAndShapeTheirCenterFrequency() {
+        val raw = """
+            Filter 1: ON BP Fc 1000 Hz Q 1.0
+            Filter 2: ON BN Fc 1000 Hz Q 1.0
+        """.trimIndent()
+        val parsed = ParametricEqText.parse(raw, sourceName = "Band filter test")!!
+        assertEquals(PeqFilterType.BAND_PASS, parsed.filters[0].type)
+        assertEquals(PeqFilterType.BAND_STOP, parsed.filters[1].type)
+        val reparsed = ParametricEqText.parse(ParametricEqText.format(parsed))!!
+        assertEquals(parsed.filters.map { it.type }, reparsed.filters.map { it.type })
+
+        val bandPass = parsed.filters[0]
+        val notch = parsed.filters[1]
+        assertTrue(
+            "Band-pass must pass its center frequency more than 100 Hz",
+            PeqMath.filterDb(bandPass, 1000.0) > PeqMath.filterDb(bandPass, 100.0) + 6.0
+        )
+        assertTrue(
+            "Band-stop must attenuate its center frequency by at least 20 dB",
+            PeqMath.filterDb(notch, 1000.0) < PeqMath.filterDb(notch, 100.0) - 20.0
+        )
+    }
+
+'''
+if "bandPassAndBandStopFiltersParseRoundTripAndShapeTheirCenterFrequency" not in test_data:
+    if test_anchor not in test_data:
+        raise SystemExit("PEQ regression-test insertion point not found.")
+    test_data = test_data.replace(test_anchor, test_case + test_anchor, 1)
+
 test_anchor = "    @Test\n    fun deviceAutoEqMapRoundTripPersistsBindings() {"
 test_case = '''    @Test
     fun parametricEqEngineProcessesAll128CombinedFiltersWithoutNonFiniteSamples() {
