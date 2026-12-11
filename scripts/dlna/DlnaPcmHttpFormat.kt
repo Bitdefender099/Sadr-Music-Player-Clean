@@ -65,6 +65,24 @@ internal fun selectDlnaPcmHttpFormat(sinkProtocols: List<DlnaProtocolInfo>): Dln
     }
     if (l16) return DlnaPcmHttpFormat.L16
 
+    // Some real renderers (including older Sony/Samsung firmware) expose only
+    // audio/L16:DLNA.ORG_PN=LPCM and omit the mandatory rate/channels MIME
+    // parameters. This is not a standards-complete capability declaration, so
+    // keep it as a narrow compatibility fallback for the explicit LPCM profile
+    // only. Nova still declares its actual 48 kHz stereo stream in Content-Type
+    // and DIDL-Lite metadata. Never apply this to a bare audio/L16 entry.
+    val profileOnlyL16 = sinkProtocols.any { info ->
+        info.protocol.equals("http-get", true) &&
+            info.contentFormat.substringBefore(';').equals("audio/L16", true) &&
+            parseMimeParameters(info.contentFormat).let { params ->
+                params["rate"] == null && params["channels"] == null
+            } &&
+            info.additionalInfo.split(';').any {
+                it.trim().equals("DLNA.ORG_PN=LPCM", ignoreCase = true)
+            }
+    }
+    if (profileOnlyL16) return DlnaPcmHttpFormat.L16
+
     val wav = sinkProtocols.any { info ->
         info.protocol.equals("http-get", true) &&
             (info.contentFormat.substringBefore(';').equals("audio/wav", true) ||
