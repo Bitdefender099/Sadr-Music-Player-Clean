@@ -425,18 +425,13 @@ locale.write_text("""<?xml version="1.0" encoding="utf-8"?>
 # then cascade both banks through the same Double-precision playback engine.
 service = root / "app/src/main/java/chromahub/rhythm/app/infrastructure/service/MediaPlaybackService.kt"
 service_data = service.read_text()
-old_sync = """        val storedPeq = chromahub.rhythm.app.infrastructure.audio.peq.PeqSettings.fromJson(
-            appSettings.presetsPrefs.parametricEqJson.value
-        ) ?: run {
-            val bands = appSettings.equalizerBandLevels.value                .split(",").mapNotNull { it.toFloatOrNull() }
-            if (bands.any { kotlin.math.abs(it) >= 0.01f }) {
-                chromahub.rhythm.app.infrastructure.audio.peq.PeqFitter.from10BandDirect(bands)
-            } else {
-                chromahub.rhythm.app.infrastructure.audio.peq.PeqSettings()
-            }
-        }
-        peq.updateSettings(storedPeq)
-        peq.setEnabled(eqEnabled && !storedPeq.isFlat)"""
+sync_pattern = re.compile(
+    r"        val storedPeq = chromahub\\.rhythm\\.app\\.infrastructure\\.audio\\.peq\\.PeqSettings\\.fromJson\\(\\s*"
+    r"appSettings\\.presetsPrefs\\.parametricEqJson\\.value\\s*\\)\\s*\\?: run \\{.*?"
+    r"        peq\\.updateSettings\\(storedPeq\\)\\s*"
+    r"        peq\\.setEnabled\\(eqEnabled && !storedPeq\\.isFlat\\)",
+    re.DOTALL
+)
 new_sync = """        val graphicEnabled = appSettings.presetsPrefs.graphicEqEnabled.value
         val parametricEnabled = appSettings.presetsPrefs.parametricEqEnabled.value
         val storedPeq = chromahub.rhythm.app.infrastructure.audio.peq.PeqSettings.fromJson(
@@ -458,10 +453,10 @@ new_sync = """        val graphicEnabled = appSettings.presetsPrefs.graphicEqEna
         )
         peq.updateSettings(activeSettings)
         peq.setEnabled(eqEnabled && (graphicEnabled || parametricEnabled) && !activeSettings.isFlat)"""
-if old_sync in service_data:
-    service_data = service_data.replace(old_sync, new_sync, 1)
-elif "appSettings.presetsPrefs.graphicEqJson.value" not in service_data:
-    raise SystemExit("Parametric EQ sync block not found; refusing unsafe graphic EQ integration.")
+service_data, sync_count = sync_pattern.subn(lambda _: new_sync, service_data, count=1)
+if sync_count != 1:
+    raise SystemExit(f"Parametric EQ sync block not found uniquely (matches={sync_count}); refusing unsafe graphic EQ integration.")
+
 
 collector_anchor = """        serviceScope.launch {
             kotlinx.coroutines.flow.combine(
