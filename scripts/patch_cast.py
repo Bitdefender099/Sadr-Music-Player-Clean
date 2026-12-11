@@ -95,7 +95,7 @@ register_anchor = "        appSettings = AppSettings.getInstance(applicationCont
 register_code = """
         runCatching {
             val manager = CastContext.getSharedInstance(applicationContext).sessionManager
-            manager.addSessionManagerListener(novaCastSessionListener, CastSession::class.java)
+            manager.addSessionManagerListener(novaCastSessionListener, Session::class.java)
             castSessionManager = manager
             manager.currentCastSession?.takeIf { it.isConnected }?.let(::connectCastSession)
         }.onFailure { Log.w(TAG, "Google Cast initialization is unavailable", it) }
