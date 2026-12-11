@@ -694,12 +694,12 @@ if "dlnaTap = aDlnaTap" not in engine_data:
 
 # Finish the live PCM tap wiring. The tap is deliberately after Sonic so
 # network renderers receive the same post-DSP, post-playback-rate PCM as local output.
-const_anchor = "        hapticsTapProcessor: MusicHapticsTapProcessor? = null\\n    ): ExoPlayer {"
+const_anchor = "        hapticsTapProcessor: MusicHapticsTapProcessor? = null\n    ): ExoPlayer {"
 if const_anchor not in engine_data:
     raise SystemExit("Rhythm buildPlayer signature anchor missing for post-DSP PCM tap.")
 engine_data = engine_data.replace(
     const_anchor,
-    "        hapticsTapProcessor: MusicHapticsTapProcessor? = null,\\n        dlnaTapProcessor: DlnaPcmTapAudioProcessor? = null\\n    ): ExoPlayer {",
+    "        hapticsTapProcessor: MusicHapticsTapProcessor? = null,\n        dlnaTapProcessor: DlnaPcmTapAudioProcessor? = null\n    ): ExoPlayer {",
     1
 )
 
@@ -725,7 +725,7 @@ if swap_anchor not in engine_data:
 if "playerADlnaTap = incomingDlnaTap" not in engine_data:
     engine_data = engine_data.replace(
         swap_anchor,
-        swap_anchor + "\\n        playerADlnaTap = incomingDlnaTap\\n        playerBDlnaTap = outgoingDlnaTap",
+        swap_anchor + "\n        playerADlnaTap = incomingDlnaTap\n        playerBDlnaTap = outgoingDlnaTap",
         1
     )
 tap_capture_anchor = "        val incomingHapticsTap = playerBHapticsTap"
@@ -734,7 +734,7 @@ if tap_capture_anchor not in engine_data:
 if "val incomingDlnaTap = playerBDlnaTap" not in engine_data:
     engine_data = engine_data.replace(
         tap_capture_anchor,
-        tap_capture_anchor + "\\n        val outgoingDlnaTap = playerADlnaTap\\n        val incomingDlnaTap = playerBDlnaTap",
+        tap_capture_anchor + "\n        val outgoingDlnaTap = playerADlnaTap\n        val incomingDlnaTap = playerBDlnaTap",
         1
     )
 
@@ -743,15 +743,15 @@ if rebuild_anchor not in engine_data:
     raise SystemExit("Standby player rebuild anchor missing for PCM tap.")
 engine_data = engine_data.replace(
     rebuild_anchor,
-    rebuild_anchor + "\\n            val otherDlnaTap = if (incomingReplayGain === playerAReplayGain) playerBDlnaTap else playerADlnaTap",
+    rebuild_anchor + "\n            val otherDlnaTap = if (incomingReplayGain === playerAReplayGain) playerBDlnaTap else playerADlnaTap",
     1
 )
-rebuild_call_anchor = "                hapticsTapProcessor = otherHapticsTap\\n            ).apply {"
+rebuild_call_anchor = "                hapticsTapProcessor = otherHapticsTap\n            ).apply {"
 if rebuild_call_anchor not in engine_data:
     raise SystemExit("Standby player build call missing for PCM tap.")
 engine_data = engine_data.replace(
     rebuild_call_anchor,
-    "                hapticsTapProcessor = otherHapticsTap,\\n                dlnaTapProcessor = otherDlnaTap\\n            ).apply {",
+    "                hapticsTapProcessor = otherHapticsTap,\n                dlnaTapProcessor = otherDlnaTap\n            ).apply {",
     1
 )
 
