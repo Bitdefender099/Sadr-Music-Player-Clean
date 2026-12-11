@@ -65,7 +65,7 @@ elif "BAND_PASS(" not in peq_data or "NOTCH(" not in peq_data:
     raise SystemExit("PEQ filter enum anchor missing.")
 parse_anchor = '            "HP", "HPQ", "HIGHPASS" -> HIGH_PASS'
 if parse_anchor in peq_data:
-    peq_data = peq_data.replace(parse_anchor, parse_anchor + '\n            "BP", "BPQ", "BANDPASS" -> BAND_PASS\n            "NO", "NOTCH", "BS", "BANDSTOP" -> NOTCH', 1)
+    peq_data = peq_data.replace(parse_anchor, parse_anchor + '\n            "BP", "BPQ", "BANDPASS" -> BAND_PASS\n            "NO", "BN", "NOTCH", "BS", "BANDSTOP" -> NOTCH', 1)
 coeff_anchor = """            PeqFilterType.HIGH_PASS -> {
                 b0 = (1.0 + cs) / 2.0
                 b1 = -(1.0 + cs)
@@ -263,7 +263,7 @@ test_case = '''    @Test
         """.trimIndent()
         val parsed = ParametricEqText.parse(raw, sourceName = "Band filter test")!!
         assertEquals(PeqFilterType.BAND_PASS, parsed.filters[0].type)
-        assertEquals(PeqFilterType.BAND_STOP, parsed.filters[1].type)
+        assertEquals(PeqFilterType.NOTCH, parsed.filters[1].type)
         val reparsed = ParametricEqText.parse(ParametricEqText.format(parsed))!!
         assertEquals(parsed.filters.map { it.type }, reparsed.filters.map { it.type })
 
