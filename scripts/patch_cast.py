@@ -51,9 +51,12 @@ import com.google.android.gms.cast.framework.Session
 import com.google.android.gms.cast.framework.SessionManagerListener
 """
 if "import com.google.android.gms.cast.framework.CastContext" not in s:
-    if imports_anchor not in s:
-        raise SystemExit("DLNA import block not found for Cast integration.")
-    s = s.replace(imports_anchor, imports_anchor + "\n" + cast_imports.strip(), 1)
+    # Insert at the Kotlin package boundary. The upstream service import list
+    # varies between pinned revisions and must not be tied to a DLNA helper.
+    package_match = re.search(r"(?m)^package [^\\n]+\\n", s)
+    if package_match is None:
+        raise SystemExit("Kotlin package declaration not found for Cast imports.")
+    s = s[:package_match.end()] + "\\n" + cast_imports.strip() + "\\n" + s[package_match.end():]
 
 field_anchor = "    private var activeDlnaRenderer: DlnaRenderer? = null"
 cast_fields = """
