@@ -76,6 +76,7 @@ jobs:
           from pathlib import Path
           import re
           import xml.etree.ElementTree as ET
+          import xml.etree.ElementTree as ET
           gradle = Path("app/build.gradle.kts")
           data = gradle.read_text()
           ids = re.findall(r'applicationId\s*=\s*"([^"]+)"', data)
