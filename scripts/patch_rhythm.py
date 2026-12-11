@@ -456,6 +456,12 @@ locale.write_text("""<?xml version="1.0" encoding="utf-8"?>
 # then cascade both banks through the same Double-precision playback engine.
 service = root / "app/src/main/java/chromahub/rhythm/app/infrastructure/service/MediaPlaybackService.kt"
 service_data = service.read_text()
+crash_reporter_import = "import chromahub.rhythm.app.util.CrashReporter"
+if crash_reporter_import not in service_data:
+    import_match = re.search(r"(?m)^import\\s+", service_data)
+    if import_match is None:
+        raise SystemExit("MediaPlaybackService import section missing for diagnostics.")
+    service_data = service_data[:import_match.start()] + crash_reporter_import + "\\n" + service_data[import_match.start():]
 sync_pattern = re.compile(
     r"        val storedPeq = chromahub\.rhythm\.app\.infrastructure\.audio\.peq\.PeqSettings\.fromJson\(\s*"
     r"appSettings\.presetsPrefs\.parametricEqJson\.value\s*\)\s*\?: run \{.*?"
