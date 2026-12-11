@@ -327,7 +327,52 @@ extra_tests = """
 """
 if "novaEqBankPolicyOnlyProcessesTheEnabledBankAndPreservesStoredCurves" not in test_data:
     test_data = test_data.replace(test_anchor, extra_tests + "\n" + test_anchor, 1)
+# Verify that the actual text parser accepts the full 64-filter PEQ capacity.
+native_64_test = '''    @Test
+    fun nativeAutoEqParametricTextRetainsAll64FiltersAndOriginalPreamp() {
+        val raw = buildString {
+            appendLine("Preamp: -5.3 dB")
+            repeat(64) { index ->
+                val frequency = 30 + index * 300
+                appendLine("Filter \${index + 1}: ON PK Fc $frequency Hz Gain 0.1 dB Q 1.0")
+            }
+        }
+        val parsed = ParametricEqText.parse(raw, sourceName = "Native AutoEQ")
+        assertNotNull(parsed)
+        assertEquals(64, parsed!!.filters.size)
+        assertEquals(-5.3, parsed.preampDb, 0.001)
+        assertEquals(64, parsed.filters.count { it.enabled })
+    }
+
+'''
+if "nativeAutoEqParametricTextRetainsAll64FiltersAndOriginalPreamp" not in test_data:
+    test_data = test_data.replace(test_anchor, native_64_test + test_anchor, 1)
 peq_test.write_text(test_data)
+
+# Ensure AutoEQ imports preserve the native filter file instead of flattening it to 10 points.
+auto_import_test = root / "app/src/test/java/chromahub/rhythm/app/util/AutoEQImportExportTest.kt"
+auto_import_test_data = auto_import_test.read_text()
+import_test_anchor = "    @Test\n    fun autoDetectAndParse_detectsFixedBandFormat() {"
+import_test_case = '''    @Test
+    fun nativeParametricImportPreservesOriginalFilterText() {
+        val raw = """
+            Preamp: -5.3 dB
+            Filter 1: ON LSC Fc 105 Hz Gain 3.6 dB Q 0.70
+            Filter 2: ON PK Fc 47 Hz Gain -2.2 dB Q 0.34
+            Filter 3: ON PK Fc 586 Hz Gain 1.9 dB Q 0.96
+            Filter 4: ON PK Fc 8473 Hz Gain -3.4 dB Q 2.46
+            Filter 5: ON HSC Fc 10000 Hz Gain 2.1 dB Q 0.70
+        """.trimIndent()
+        val imported = AutoEQImportExport.autoDetectAndParse(raw, "Sony Example").single()
+        assertEquals(raw, imported.parametricEqText)
+    }
+
+'''
+if "nativeParametricImportPreservesOriginalFilterText" not in auto_import_test_data:
+    if import_test_anchor not in auto_import_test_data:
+        raise SystemExit("Native AutoEQ import regression-test anchor missing.")
+    auto_import_test_data = auto_import_test_data.replace(import_test_anchor, import_test_case + import_test_anchor, 1)
+auto_import_test.write_text(auto_import_test_data)
 
 lang = root / "app/src/main/java/chromahub/rhythm/app/features/local/presentation/components/settings/LanguageSwitcher.kt"
 data = lang.read_text()
