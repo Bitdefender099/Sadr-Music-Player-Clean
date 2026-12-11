@@ -19,14 +19,6 @@ private const val DEFAULT_TRACK_BOUNDARY_GRACE_NANOS = 3_000_000_000L
 private const val FIRST_GET_ACCEPT_POLL_MILLIS = 1_000
 private const val FIRST_GET_TIMEOUT_NANOS = 30_000_000_000L
 
-/** Fires only after the first PCM packet has been successfully written to the renderer socket. */
-internal class DlnaFirstPacketGate(private val onFirstPacketWritten: () -> Unit) {
-    private val fired = AtomicBoolean(false)
-    fun onPacketWritten() {
-        if (fired.compareAndSet(false, true)) onFirstPacketWritten()
-    }
-}
-
 @OptIn(UnstableApi::class)
 class DlnaPcmHttpServer(
     private val tap: DlnaPcmStreamSource,
