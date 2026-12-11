@@ -39,6 +39,13 @@ internal class Pcm16DitherQuantizer(
         }
 
         val bounded = sample.coerceIn(-1.0, 1.0)
+        // Preserve true digital silence. Dither is valuable for low-level signal
+        // quantization, but adding noise to an exact zero stream raises the idle
+        // noise floor and makes silent/non-finite decoder output non-silent.
+        if (bounded == 0.0) {
+            errors[channel] = 0.0
+            return 0
+        }
         if (sample <= -1.0 || sample >= 1.0) {
             errors[channel] = 0.0
             return if (sample < 0.0) Short.MIN_VALUE else Short.MAX_VALUE
