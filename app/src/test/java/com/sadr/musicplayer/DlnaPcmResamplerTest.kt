@@ -18,6 +18,28 @@ class DlnaPcmResamplerTest {
     }
 
     @Test
+    fun pcm16NetworkOutputUsesTpdfDitherForSubLsbSignals() {
+        val resampler = DlnaPcmResampler()
+        val input = FloatArray(12_000 * 2) { 0.25f / 32768f }
+        val pcm = resampler.process(input, 48_000) + resampler.finish()
+        val samples = ByteBuffer.wrap(pcm).order(ByteOrder.LITTLE_ENDIAN)
+        var sum = 0L
+        var count = 0
+        var sawZero = false
+        var sawOne = false
+        while (samples.remaining() >= 2) {
+            val value = samples.short.toInt()
+            sum += value
+            count++
+            if (value == 0) sawZero = true
+            if (value == 1) sawOne = true
+        }
+        val meanLsb = sum.toDouble() / count
+        assertTrue("Sub-LSB PCM should not be quantized permanently to silence", meanLsb in 0.15..0.35)
+        assertTrue("TPDF dither should produce both adjacent quantization codes", sawZero && sawOne)
+    }
+
+    @Test
     fun converts44100HzInputToApproximately48000HzOutput() {
         val resampler = DlnaPcmResampler()
         val pcm = resampler.process(signal(4_410), 44_100)
