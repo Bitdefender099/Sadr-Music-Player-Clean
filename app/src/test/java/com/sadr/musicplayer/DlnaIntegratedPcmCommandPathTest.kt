@@ -183,7 +183,7 @@ class DlnaIntegratedPcmCommandPathTest {
                 .array()
 
             response = openGet(server.mediaUrl(resource))
-            assertPcmBody(response, expectedNetworkPcm)
+            assertDitheredPcmBody(response, expectedNetworkPcm)
         } finally {
             response?.socket?.close()
             server.close()
@@ -214,6 +214,31 @@ class DlnaIntegratedPcmCommandPathTest {
         assertEquals(44 + expectedPacket.size, body.size)
         assertEquals("RIFF", String(body, 0, 4, Charsets.US_ASCII))
         assertTrue(body.copyOfRange(44, body.size).contentEquals(expectedPacket))
+    }
+
+    /** Dither intentionally varies individual PCM16 codes by a few LSBs. */
+    private fun assertDitheredPcmBody(response: ActiveResponse, expectedPacket: ByteArray) {
+        val body = response.input.readNBytes(44 + expectedPacket.size)
+        assertEquals(44 + expectedPacket.size, body.size)
+        assertEquals("RIFF", String(body, 0, 4, Charsets.US_ASCII))
+        val expected = ByteBuffer.wrap(expectedPacket).order(ByteOrder.LITTLE_ENDIAN)
+        val actual = ByteBuffer.wrap(body, 44, expectedPacket.size).order(ByteOrder.LITTLE_ENDIAN)
+        var signedError = 0L
+        var maxAbsoluteError = 0
+        var sampleCount = 0
+        while (expected.remaining() >= 2) {
+            val expectedSample = expected.short.toInt()
+            val actualSample = actual.short.toInt()
+            val error = actualSample - expectedSample
+            signedError += error
+            maxAbsoluteError = maxOf(maxAbsoluteError, kotlin.math.abs(error))
+            sampleCount++
+        }
+        assertTrue("Dithered PCM16 samples must stay within 3 LSB of the reference", maxAbsoluteError <= 3)
+        assertTrue(
+            "Dither must preserve the signal's average level",
+            kotlin.math.abs(signedError.toDouble() / sampleCount) <= 0.5
+        )
     }
 
     private fun readHttpHeaders(input: BufferedInputStream): ByteArray {
