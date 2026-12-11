@@ -766,6 +766,161 @@ tap_api = """    fun setDlnaStreamingEnabled(enabled: Boolean) {
 if "fun getActiveDlnaTap():" not in engine_data:
     engine_data = engine_data.replace(api_anchor, tap_api + api_anchor, 1)
 
+
+# Integrate the PCM transport with the actual MediaPlaybackService. Discovery,
+# HTTP serving and AVTransport commands stay separate from the audio engine.
+service_imports = """
+import com.sadr.musicplayer.DlnaActivePcmStreamSource
+import com.sadr.musicplayer.DlnaDiscovery
+import com.sadr.musicplayer.DlnaPcmHttpFormat
+import com.sadr.musicplayer.DlnaPcmHttpServer
+import com.sadr.musicplayer.DlnaRenderer
+import com.sadr.musicplayer.selectDlnaPcmHttpFormat
+"""
+if "import com.sadr.musicplayer.DlnaDiscovery" not in service_data:
+    import_match = re.search(r"(?m)^import\\s+", service_data)
+    if import_match is None:
+        raise SystemExit("MediaPlaybackService import section missing for DLNA.")
+    service_data = service_data[:import_match.start()] + service_imports.strip() + "\\n" + service_data[import_match.start():]
+
+service_field_anchor = "    private lateinit var appSettings: AppSettings"
+dlna_fields = """
+    @Volatile private var activeDlnaRenderer: DlnaRenderer? = null
+    @Volatile private var dlnaPcmServer: DlnaPcmHttpServer? = null
+    val isDlnaOutputActive: Boolean
+        get() = activeDlnaRenderer != null && dlnaPcmServer != null
+"""
+if "private var activeDlnaRenderer:" not in service_data:
+    if service_field_anchor not in service_data:
+        raise SystemExit("MediaPlaybackService settings field missing for DLNA state.")
+    service_data = service_data.replace(service_field_anchor, service_field_anchor + "\\n" + dlna_fields, 1)
+
+dlna_methods_anchor = "    private class ServiceForwardingPlayer("
+dlna_methods = """
+    suspend fun discoverDlnaRenderers(): List<DlnaRenderer> =
+        DlnaDiscovery.discover(applicationContext)
+
+    suspend fun connectDlnaRenderer(renderer: DlnaRenderer) {
+        check(::rhythmPlayerEngine.isInitialized && ::player.isInitialized) {
+            "The audio engine is not ready for DLNA output."
+        }
+        check(player.isPlaying) {
+            "Start a track before connecting a DLNA renderer."
+        }
+        releaseDlnaSession()
+        val streamFormat = selectDlnaPcmHttpFormat(renderer.sinkProtocols)
+        rhythmPlayerEngine.setDlnaStreamingEnabled(true)
+        val server = DlnaPcmHttpServer(
+            tap = DlnaActivePcmStreamSource { rhythmPlayerEngine.getActiveDlnaTap() },
+            streamFormat = streamFormat,
+            onStreamCompleted = {
+                serviceScope.launch(Dispatchers.Main.immediate) {
+                    if (activeDlnaRenderer === renderer) releaseDlnaSession()
+                }
+            },
+            onStreamFailed = { details ->
+                serviceScope.launch(Dispatchers.Main.immediate) {
+                    chromahub.rhythm.app.util.CrashReporter.recordDiagnosticError(
+                        applicationContext, "DLNA PCM HTTP stream", IllegalStateException(details)
+                    )
+                    if (activeDlnaRenderer === renderer) releaseDlnaSession()
+                }
+            },
+            onFirstPacketWritten = {
+                Log.d(TAG, "First processed PCM packet was written to the DLNA HTTP connection; local audio remains enabled until renderer playback is confirmed.")
+            }
+        )
+        activeDlnaRenderer = renderer
+        dlnaPcmServer = server
+        try {
+            val mediaUrl = server.start()
+            DlnaDiscovery.setAvTransportUri(renderer, mediaUrl)
+            DlnaDiscovery.playWhenReady(renderer)
+        } catch (failure: Exception) {
+            releaseDlnaSession()
+            throw failure
+        }
+    }
+
+    suspend fun disconnectDlnaRenderer() {
+        val renderer = activeDlnaRenderer
+        releaseDlnaSession()
+        if (renderer != null) runCatching { DlnaDiscovery.stop(renderer) }
+    }
+
+    private fun releaseDlnaSession() {
+        activeDlnaRenderer = null
+        dlnaPcmServer?.close()
+        dlnaPcmServer = null
+        if (::rhythmPlayerEngine.isInitialized) {
+            rhythmPlayerEngine.setDlnaStreamingEnabled(false)
+        }
+    }
+
+    fun requestDlnaPlay() {
+        val renderer = activeDlnaRenderer ?: return
+        serviceScope.launch {
+            runCatching { DlnaDiscovery.playWhenReady(renderer) }
+                .onFailure { chromahub.rhythm.app.util.CrashReporter.recordDiagnosticError(applicationContext, "DLNA Play", it) }
+        }
+    }
+
+    fun requestDlnaPause() {
+        val renderer = activeDlnaRenderer ?: return
+        serviceScope.launch {
+            runCatching { DlnaDiscovery.pause(renderer) }
+                .onFailure { chromahub.rhythm.app.util.CrashReporter.recordDiagnosticError(applicationContext, "DLNA Pause", it) }
+        }
+    }
+
+    fun requestDlnaStop() {
+        val renderer = activeDlnaRenderer ?: return
+        serviceScope.launch {
+            runCatching { DlnaDiscovery.stop(renderer) }
+                .onFailure { chromahub.rhythm.app.util.CrashReporter.recordDiagnosticError(applicationContext, "DLNA Stop", it) }
+            releaseDlnaSession()
+        }
+    }
+
+"""
+if "suspend fun connectDlnaRenderer(renderer: DlnaRenderer)" not in service_data:
+    if dlna_methods_anchor not in service_data:
+        raise SystemExit("MediaPlaybackService method insertion point missing for DLNA.")
+    service_data = service_data.replace(dlna_methods_anchor, dlna_methods + dlna_methods_anchor, 1)
+
+service_data = service_data.replace(
+    '        instanceForWidgetAndLyricsOnly = null\\n        Log.d(TAG, "Service being destroyed")',
+    '        instanceForWidgetAndLyricsOnly = null\\n        releaseDlnaSession()\\n        Log.d(TAG, "Service being destroyed")',
+    1
+)
+
+# Route explicit media-session controls to the remote renderer while preserving
+# the local player's timeline and state machine.
+forwarding_anchor = """        fun detach() {
+            serviceRef.clear()
+        }
+"""
+forwarding_replacement = forwarding_anchor + """
+        override fun play() {
+            serviceRef.get()?.requestDlnaPlay()
+            super.play()
+        }
+
+        override fun pause() {
+            serviceRef.get()?.requestDlnaPause()
+            super.pause()
+        }
+
+        override fun stop() {
+            serviceRef.get()?.requestDlnaStop()
+            super.stop()
+        }
+"""
+if "serviceRef.get()?.requestDlnaPause()" not in service_data:
+    if forwarding_anchor not in service_data:
+        raise SystemExit("Service forwarding player control anchor missing for DLNA.")
+    service_data = service_data.replace(forwarding_anchor, forwarding_replacement, 1)
+
 # Persist both previously prepared source transformations. Without these writes,
 # the PEQ sync and player tap edits existed only in Python memory and never reached Kotlin.
 service.write_text(service_data)
