@@ -59,6 +59,7 @@ field_anchor = "    private var activeDlnaRenderer: DlnaRenderer? = null"
 cast_fields = """
     @Volatile private var castPcmServer: DlnaPcmHttpServer? = null
     @Volatile private var activeCastSession: CastSession? = null
+    @Volatile private var pendingCastSession: CastSession? = null
     private var castSessionManager: SessionManager? = null
     private val novaCastSessionListener = object : SessionManagerListener<Session> {
         override fun onSessionStarting(session: Session) = Unit
@@ -111,9 +112,13 @@ cast_methods = """
         get() = activeCastSession != null && castPcmServer != null
 
     private fun connectCastSession(session: CastSession) {
-        check(::rhythmPlayerEngine.isInitialized && ::player.isInitialized && player.isPlaying) {
-            "Start a track in Nova AI before connecting Chromecast"
+        if (!::rhythmPlayerEngine.isInitialized || !::player.isInitialized || !player.isPlaying) {
+            // A Cast route may be selected before playback. Defer opening the PCM
+            // stream until the local decoder and post-DSP tap are producing audio.
+            pendingCastSession = session
+            return
         }
+        pendingCastSession = null
         val remote = session.remoteMediaClient
             ?: error("Chromecast media receiver is not ready")
         releaseDlnaSession(rescheduleTransitions = false)
@@ -181,6 +186,7 @@ cast_methods = """
     }
 
     private fun releaseCastPcmSession() {
+        pendingCastSession = null
         castPcmServer?.close()
         castPcmServer = null
         activeCastSession = null
@@ -232,6 +238,21 @@ s = s.replace(
     'serviceRef.get()?.takeIf { it.isDlnaOutputActive }?.requestDlnaStop()\n            serviceRef.get()?.takeIf { it.isCastOutputActive }?.requestCastStop()\n            super.stop()',
     1
 )
+
+playing_anchor = """            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                musicHapticsController?.isPlaybackActive = isPlaying"""
+playing_replacement = """            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (isPlaying) {
+                    pendingCastSession?.let { pending ->
+                        runCatching { connectCastSession(pending) }
+                            .onFailure { CrashReporter.recordDiagnosticError(applicationContext, "Chromecast deferred DSP session start", it) }
+                    }
+                }
+                musicHapticsController?.isPlaybackActive = isPlaying"""
+if "Chromecast deferred DSP session start" not in s:
+    if playing_anchor not in s:
+        raise SystemExit("Player listener anchor not found for deferred Chromecast startup.")
+    s = s.replace(playing_anchor, playing_replacement, 1)
 
 service.write_text(s)
 print("Google Cast sessions now load Nova's live post-DSP PCM/WAV stream through the Default Media Receiver.")
