@@ -134,49 +134,6 @@ peq_data = peq_data.replace(
 )
 if 'PeqSettings.MAX_PARAMETRIC_FILTERS) break' not in peq_data:
     raise SystemExit("Native AutoEQ parser is not capped at the 64-filter PEQ limit.")
-# Add the Neutron/Symfonium-observed band-pass and band-stop (notch) filter shapes.
-enum_anchor = '    HIGH_PASS("HPQ", false);'
-if enum_anchor in peq_data:
-    peq_data = peq_data.replace(
-        enum_anchor,
-        '    HIGH_PASS("HPQ", false),\n    BAND_PASS("BP", false),\n    BAND_STOP("BN", false);',
-        1
-    )
-elif 'BAND_PASS("BP", false)' not in peq_data or 'BAND_STOP("BN", false)' not in peq_data:
-    raise SystemExit("PEQ filter enum anchor missing; refusing an incomplete filter patch.")
-parse_anchor = '            "HP", "HPQ", "HIGHPASS" -> HIGH_PASS\n'
-if parse_anchor in peq_data:
-    peq_data = peq_data.replace(
-        parse_anchor,
-        parse_anchor + '            "BP", "BANDPASS", "BAND_PASS" -> BAND_PASS\n            "BN", "NOTCH", "BANDSTOP", "BAND_STOP" -> BAND_STOP\n',
-        1
-    )
-elif '"BP", "BANDPASS", "BAND_PASS" -> BAND_PASS' not in peq_data or '"BN", "NOTCH", "BANDSTOP", "BAND_STOP" -> BAND_STOP' not in peq_data:
-    raise SystemExit("PEQ filter parser anchor missing; refusing an incomplete filter patch.")
-coefficient_anchor = '            PeqFilterType.PEAKING -> {\n'
-coefficient_code = '''            PeqFilterType.BAND_PASS -> {
-                // RBJ constant-0-dB-peak band-pass biquad.
-                b0 = alpha
-                b1 = 0.0
-                b2 = -alpha
-                a0 = 1.0 + alpha
-                a1 = -2.0 * cs
-                a2 = 1.0 - alpha
-            }
-            PeqFilterType.BAND_STOP -> {
-                // RBJ notch (band-stop) biquad.
-                b0 = 1.0
-                b1 = -2.0 * cs
-                b2 = 1.0
-                a0 = 1.0 + alpha
-                a1 = -2.0 * cs
-                a2 = 1.0 - alpha
-            }
-'''
-if coefficient_anchor in peq_data:
-    peq_data = peq_data.replace(coefficient_anchor, coefficient_code + coefficient_anchor, 1)
-elif 'PeqFilterType.BAND_PASS -> {' not in peq_data or 'PeqFilterType.BAND_STOP -> {' not in peq_data:
-    raise SystemExit("PEQ coefficient insertion anchor missing; refusing an incomplete filter patch.")
 peq_model.write_text(peq_data)
 
 # Keep native ParametricEQ text in imported profiles. Older JSON remains compatible.
