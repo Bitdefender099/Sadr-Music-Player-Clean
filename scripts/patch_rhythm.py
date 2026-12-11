@@ -606,8 +606,10 @@ if "fun setDlnaStreamingEnabled(" not in engine_data:
         raise SystemExit("Rhythm volume getter anchor not found.")
     engine_data = engine_data.replace(volume_getter, """    fun setDlnaMuted(muted: Boolean) {
         dlnaMuted = muted
+        // Restore both decks: crossfade/player swaps can leave deck B active
+        // when a DLNA renderer disconnects. Leaving B at zero silences local output.
         if (::playerA.isInitialized) playerA.volume = effectiveOutputVolume
-        if (::playerB.isInitialized && muted) playerB.volume = 0f
+        if (::playerB.isInitialized) playerB.volume = effectiveOutputVolume
     }
 
     fun setDlnaStreamingEnabled(enabled: Boolean) {
@@ -863,6 +865,26 @@ main_data = main_activity.read_text()
 splash_start = "                                // App logo, name and tagline at the bottom (matches splash branding)"
 splash_row_start = "                                    Row(\n                                        verticalAlignment = Alignment.CenterVertically"
 splash_status_anchor = "                                    val preparingScanText = remember"
+# The branded initialization screen uses the supplied Nova artwork as a full-screen background.
+if "R.drawable.nova_splash_art" not in main_data:
+    initialized_state = main_data.find("visible = !isInitialized,")
+    initialization_box = main_data.find("Box(modifier = Modifier.fillMaxSize()) {", initialized_state)
+    box_end = initialization_box + len("Box(modifier = Modifier.fillMaxSize()) {")
+    if initialized_state < 0 or initialization_box < 0:
+        raise SystemExit("Initialization splash container not found; refusing unsafe full-screen artwork patch.")
+    main_data = (
+        main_data[:box_end]
+        + """
+                                Image(
+                                    painter = painterResource(id = R.drawable.nova_splash_art),
+                                    contentDescription = null,
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentScale = ContentScale.Crop
+                                )
+"""
+        + main_data[box_end:]
+    )
+
 if "NovaSplashBrand(" not in main_data:
     block_start = main_data.find(splash_start)
     start = main_data.find(splash_row_start, block_start)
