@@ -96,7 +96,7 @@ internal fun NovaParametricEditor(viewModel: MusicViewModel) {
     var frequency by remember { mutableStateOf("") }
     var gain by remember { mutableStateOf("") }
     var qValue by remember { mutableStateOf("") }
-    var typeDragAccumulator by remember { mutableFloatStateOf(0f) }
+    var filterTypeExpanded by rememberSaveable { mutableStateOf(false) }
     val filterTypes = PeqFilterType.values().toList()
     val filter = workingFilters[selected]
 
@@ -293,21 +293,39 @@ internal fun NovaParametricEditor(viewModel: MusicViewModel) {
                             persist(filter.copy(q = q))
                         }
                     )
-                    NovaRotaryControl(
-                        label = "Filter type",
-                        valueText = filter.type.name.replace("_", " "),
-                        fraction = (filterTypes.indexOf(filter.type).coerceAtLeast(0).toFloat() / (filterTypes.size - 1).coerceAtLeast(1)),
-                        modifier = Modifier.weight(1f),
-                        onDelta = { delta ->
-                            typeDragAccumulator += delta
-                            if (typeDragAccumulator >= 10f || typeDragAccumulator <= -10f) {
-                                val step = if (typeDragAccumulator > 0f) 1 else -1
-                                val nextIndex = (filterTypes.indexOf(filter.type) + step).coerceIn(0, filterTypes.lastIndex)
-                                typeDragAccumulator = 0f
-                                persist(filter.copy(type = filterTypes[nextIndex]))
+                    ExposedDropdownMenuBox(
+                        expanded = filterTypeExpanded,
+                        onExpandedChange = { filterTypeExpanded = it },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        OutlinedTextField(
+                            value = filter.type.name.replace("_", " "),
+                            onValueChange = {},
+                            readOnly = true,
+                            singleLine = true,
+                            label = { Text("Filter type") },
+                            trailingIcon = {
+                                ExposedDropdownMenuDefaults.TrailingIcon(expanded = filterTypeExpanded)
+                            },
+                            modifier = Modifier
+                                .menuAnchor()
+                                .fillMaxWidth()
+                        )
+                        ExposedDropdownMenu(
+                            expanded = filterTypeExpanded,
+                            onDismissRequest = { filterTypeExpanded = false }
+                        ) {
+                            filterTypes.forEach { type ->
+                                DropdownMenuItem(
+                                    text = { Text(type.name.replace("_", " ")) },
+                                    onClick = {
+                                        persist(filter.copy(type = type))
+                                        filterTypeExpanded = false
+                                    }
+                                )
                             }
                         }
-                    )
+                    }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     NovaNumericField("Frequency Hz", frequency, Modifier.weight(1.2f)) { value ->
