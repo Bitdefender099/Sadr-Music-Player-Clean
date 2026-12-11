@@ -121,6 +121,7 @@ cast_methods = """
             return
         }
         pendingCastSession = null
+        releaseDlnaSession()
         val remote = session.remoteMediaClient
             ?: error("Chromecast media receiver is not ready")
         releaseDlnaSession(rescheduleTransitions = false)
