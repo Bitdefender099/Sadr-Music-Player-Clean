@@ -132,6 +132,11 @@ cast_methods = """
             onStreamCompleted = {
                 serviceScope.launch(Dispatchers.Main.immediate) { releaseCastPcmSession() }
             },
+            onFirstPacketWritten = {
+                serviceScope.launch(Dispatchers.Main.immediate) {
+                    if (activeCastSession === session) rhythmPlayerEngine.setDlnaMuted(true)
+                }
+            },
             onStreamFailed = { details ->
                 serviceScope.launch(Dispatchers.Main.immediate) {
                     CrashReporter.recordDiagnosticError(
@@ -159,7 +164,7 @@ cast_methods = """
                 .setStreamType(MediaInfo.STREAM_TYPE_LIVE)
                 .setMetadata(metadata)
                 .build()
-            rhythmPlayerEngine.setDlnaMuted(true)
+            // Keep local audio audible until the first processed PCM packet reaches the Cast receiver.
             remote.load(
                 MediaLoadRequestData.Builder()
                     .setMediaInfo(mediaInfo)
