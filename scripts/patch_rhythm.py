@@ -206,8 +206,7 @@ audio_processor_data = peq_audio_processor.read_text().replace(
 )
 peq_processor.write_text(processor_data)
 peq_audio_processor.write_text(audio_processor_data)
-# Regression test: prove the actual double-precision engine processes all 64 filters.
-peq_test = root / "app/src/test/java/chromahub/rhythm/app/audio/PeqFitterTest.kt"
+# Regression test: prove the actual double-precision engine processes all 64 filters.peq_test = root / "app/src/test/java/chromahub/rhythm/app/audio/PeqFitterTest.kt"
 test_data = peq_test.read_text()
 test_anchor = "    @Test\n    fun deviceAutoEqMapRoundTripPersistsBindings() {"
 if "import kotlin.math.pow" not in test_data:
@@ -427,7 +426,8 @@ service = root / "app/src/main/java/chromahub/rhythm/app/infrastructure/service/
 service_data = service.read_text()
 old_sync = """        val storedPeq = chromahub.rhythm.app.infrastructure.audio.peq.PeqSettings.fromJson(
             appSettings.presetsPrefs.parametricEqJson.value
-        ) ?: run {            val bands = appSettings.equalizerBandLevels.value
+        ) ?: run {
+            val bands = appSettings.equalizerBandLevels.value
                 .split(",").mapNotNull { it.toFloatOrNull() }
             if (bands.any { kotlin.math.abs(it) >= 0.01f }) {
                 chromahub.rhythm.app.infrastructure.audio.peq.PeqFitter.from10BandDirect(bands)
