@@ -96,6 +96,12 @@ internal fun NovaParametricEditor(viewModel: MusicViewModel) {
     var frequency by remember { mutableStateOf("") }
     var gain by remember { mutableStateOf("") }
     var qValue by remember { mutableStateOf("") }
+    var graphicPreamp by remember(savedGraphic) {
+        mutableStateOf(String.format(java.util.Locale.ROOT, "%.1f", savedGraphic?.preampDb ?: 0.0))
+    }
+    var parametricPreamp by remember(saved) {
+        mutableStateOf(String.format(java.util.Locale.ROOT, "%.1f", saved?.preampDb ?: 0.0))
+    }
     var filterTypeExpanded by rememberSaveable { mutableStateOf(false) }
     val filterTypes = PeqFilterType.values().toList()
     val filter = workingFilters[selected]
@@ -110,7 +116,7 @@ internal fun NovaParametricEditor(viewModel: MusicViewModel) {
         val next = workingFilters.toMutableList().also { it[index] = updated }
         workingFilters = next
         val settings = (saved ?: PeqSettings()).copy(
-            preampDb = 0.0,
+            preampDb = saved?.preampDb ?: 0.0,
             filters = next.take(activeFilterCount),
             sourceName = "Nova Custom EQ"
         ).sanitized()
@@ -118,10 +124,26 @@ internal fun NovaParametricEditor(viewModel: MusicViewModel) {
         viewModel.appSettings.presetsPrefs.setDoublePrecisionPeqEnabled(true)
     }
     fun persist(updated: PeqFilter) = persistAt(selected, updated)
+    fun persistParametricPreamp(value: Double) {
+        val settings = (saved ?: PeqSettings()).copy(
+            preampDb = value,
+            filters = workingFilters.take(activeFilterCount),
+            sourceName = "Nova Custom EQ"
+        ).sanitized()
+        viewModel.appSettings.presetsPrefs.setParametricEqJson(PeqSettings.toJson(settings))
+    }
+    fun persistGraphicPreamp(value: Double) {
+        val settings = (savedGraphic ?: PeqSettings()).copy(
+            preampDb = value,
+            filters = graphicFilters,
+            sourceName = "Nova 64-band Graphic EQ"
+        ).sanitized()
+        viewModel.appSettings.presetsPrefs.setGraphicEqJson(PeqSettings.toJson(settings))
+    }
     fun persistGraphicAt(index: Int, updated: PeqFilter) {
         val next = graphicFilters.toMutableList().also { it[index] = updated }
         val settings = (savedGraphic ?: PeqSettings()).copy(
-            preampDb = 0.0,
+            preampDb = savedGraphic?.preampDb ?: 0.0,
             filters = next,
             sourceName = "Nova 64-band Graphic EQ"
         ).sanitized()
@@ -204,6 +226,16 @@ internal fun NovaParametricEditor(viewModel: MusicViewModel) {
                 })
             }
             if (graphicEnabled) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    NovaNumericField("Preamp dB", graphicPreamp, Modifier.weight(1f)) { value ->
+                        graphicPreamp = value
+                        value.toDoubleOrNull()?.let { parsed ->
+                            val safe = parsed.coerceIn(-24.0, 24.0)
+                            persistGraphicPreamp(safe)
+                        }
+                    }
+                    Text("Auto headroom prevents clipping", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1.2f))
+                }
                 Text("64 fixed-frequency bands • swipe horizontally to reach every fader", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -233,6 +265,16 @@ internal fun NovaParametricEditor(viewModel: MusicViewModel) {
                 })
             }
             if (parametricEnabled) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    NovaNumericField("Preamp dB", parametricPreamp, Modifier.weight(1f)) { value ->
+                        parametricPreamp = value
+                        value.toDoubleOrNull()?.let { parsed ->
+                            val safe = parsed.coerceIn(-24.0, 24.0)
+                            persistParametricPreamp(safe)
+                        }
+                    }
+                    Text("Auto headroom prevents clipping", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1.2f))
+                }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     OutlinedButton(onClick = { selected = (selected - 1).coerceAtLeast(0) }, enabled = selected > 0) { Text("‹") }
                     Text("Band ${selected + 1} / $activeFilterCount", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
