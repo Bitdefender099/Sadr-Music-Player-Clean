@@ -48,6 +48,7 @@ class DlnaPcmHttpFormatTest {
     fun supportsLegacySonyAndSamsungBareLpcmProfileAs48KhzStereoCompatibilityFallback() {
         val advertised = listOf(
             DlnaProtocolInfo("http-get", "*", "audio/L16", "DLNA.ORG_PN=LPCM;DLNA.ORG_FLAGS=9d700000000000000000000000000000"),
+            DlnaProtocolInfo("http-get", "*", "audio/wav", "*"),
             DlnaProtocolInfo("http-get", "*", "audio/mpeg", "DLNA.ORG_PN=MP3")
         )
         assertEquals(DlnaPcmHttpFormat.L16, selectDlnaPcmHttpFormat(advertised))
