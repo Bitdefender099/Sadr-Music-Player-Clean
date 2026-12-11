@@ -35,7 +35,7 @@ class DlnaPcmResamplerTest {
             if (value == 1) sawOne = true
         }
         val meanLsb = sum.toDouble() / count
-        assertTrue("Sub-LSB PCM should not be quantized permanently to silence", meanLsb in 0.15..0.35)
+        assertTrue("Sub-LSB PCM should not be quantized permanently to silence (meanLsb=$meanLsb, count=$count)", meanLsb in 0.15..0.35)
         assertTrue("TPDF dither should produce both adjacent quantization codes", sawZero && sawOne)
     }
 
