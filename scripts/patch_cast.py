@@ -58,7 +58,7 @@ if "import com.google.android.gms.cast.framework.CastContext" not in s:
         raise SystemExit("Kotlin import section not found for Cast integration.")
     s = s[:import_match.start()] + cast_imports.strip() + "\\n" + s[import_match.start():]
 
-field_anchor = "    private var activeDlnaRenderer: DlnaRenderer? = null"
+field_anchor = "    private lateinit var appSettings: AppSettings"
 cast_fields = """
     @Volatile private var castPcmServer: DlnaPcmHttpServer? = null
     @Volatile private var activeCastSession: CastSession? = null
@@ -86,13 +86,12 @@ cast_fields = """
             CrashReporter.recordDiagnosticError(applicationContext, "Chromecast session resume", IllegalStateException("Cast session resume failed: $error"))
         }
         override fun onSessionSuspended(session: Session, reason: Int) {
-            rhythmPlayerEngineIfReadyMute(false)
         }
     }
 """
 if "private val novaCastSessionListener" not in s:
     if field_anchor not in s:
-        raise SystemExit("DLNA service fields not found for Cast integration.")
+        raise SystemExit("MediaPlaybackService settings field anchor not found for Cast integration.")
     s = s.replace(field_anchor, field_anchor + "\n" + cast_fields, 1)
 
 register_anchor = "        appSettings = AppSettings.getInstance(applicationContext)"
@@ -137,7 +136,7 @@ cast_methods = """
             },
             onFirstPacketWritten = {
                 serviceScope.launch(Dispatchers.Main.immediate) {
-                    if (activeCastSession === session) rhythmPlayerEngine.setDlnaMuted(true)
+                    if (activeCastSession === session) Log.d(TAG, "Processed PCM reached the Cast HTTP transport; local playback remains audible")
                 }
             },
             onStreamFailed = { details ->
@@ -189,10 +188,6 @@ cast_methods = """
         }
     }
 
-    private fun rhythmPlayerEngineIfReadyMute(muted: Boolean) {
-        if (::rhythmPlayerEngine.isInitialized) rhythmPlayerEngine.setDlnaMuted(muted)
-    }
-
     private fun releaseCastPcmSession() {
         pendingCastSession = null
         castPcmServer?.close()
@@ -200,7 +195,6 @@ cast_methods = """
         activeCastSession = null
         if (::rhythmPlayerEngine.isInitialized) {
             rhythmPlayerEngine.setDlnaStreamingEnabled(false)
-            rhythmPlayerEngine.setDlnaMuted(false)
             if (::transitionController.isInitialized) transitionController.onDlnaOutputChanged(false)
         }
     }
