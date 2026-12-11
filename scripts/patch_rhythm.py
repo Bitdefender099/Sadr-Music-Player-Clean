@@ -1132,12 +1132,12 @@ placeholder_data = placeholder_path.read_text()
 if "R.drawable.nova_fallback_cover" not in placeholder_data:
     placeholder_data = placeholder_data.replace(
         "import androidx.compose.foundation.background",
-        "import androidx.compose.foundation.Image\\nimport androidx.compose.foundation.background",
+        "import androidx.compose.foundation.Image\nimport androidx.compose.foundation.background",
         1
     )
     placeholder_data = placeholder_data.replace(
         "import androidx.compose.ui.graphics.Color",
-        "import androidx.compose.ui.graphics.Color\\nimport androidx.compose.ui.layout.ContentScale\\nimport androidx.compose.ui.res.painterResource\\nimport chromahub.rhythm.app.R",
+        "import androidx.compose.ui.graphics.Color\nimport androidx.compose.ui.layout.ContentScale\nimport androidx.compose.ui.res.painterResource\nimport chromahub.rhythm.app.R",
         1
     )
     old_placeholder_icon = """            Icon(
