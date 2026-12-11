@@ -39,14 +39,14 @@ elif "const val MAX_FILTERS = 128" not in peq_data or "const val MAX_PARAMETRIC_
     raise SystemExit("Expected PEQ filter limit not found; refusing an unsafe patch.")
 # Add band-pass and notch (band-stop) filter types using RBJ biquad coefficients.
 enum_anchor = '    HIGH_PASS("HPQ", false);'
-enum_replacement = '    HIGH_PASS("HPQ", false),\\n    BAND_PASS("BPQ", false),\\n    NOTCH("NO", false);'
+enum_replacement = '    HIGH_PASS("HPQ", false),\n    BAND_PASS("BPQ", false),\n    NOTCH("NO", false);'
 if enum_anchor in peq_data:
     peq_data = peq_data.replace(enum_anchor, enum_replacement, 1)
 elif "BAND_PASS(" not in peq_data or "NOTCH(" not in peq_data:
     raise SystemExit("PEQ filter enum anchor missing.")
 parse_anchor = '            "HP", "HPQ", "HIGHPASS" -> HIGH_PASS'
 if parse_anchor in peq_data:
-    peq_data = peq_data.replace(parse_anchor, parse_anchor + '\\n            "BP", "BPQ", "BANDPASS" -> BAND_PASS\\n            "NO", "NOTCH", "BS", "BANDSTOP" -> NOTCH', 1)
+    peq_data = peq_data.replace(parse_anchor, parse_anchor + '\n            "BP", "BPQ", "BANDPASS" -> BAND_PASS\n            "NO", "NOTCH", "BS", "BANDSTOP" -> NOTCH', 1)
 coeff_anchor = """            PeqFilterType.HIGH_PASS -> {
                 b0 = (1.0 + cs) / 2.0
                 b1 = -(1.0 + cs)
@@ -104,7 +104,7 @@ object NovaEqBankPolicy {
 """
 if "object NovaEqBankPolicy" not in peq_data:
     if policy_marker not in peq_data: raise SystemExit("EQ bank policy marker missing.")
-    peq_data = peq_data.replace(policy_marker, policy_code + "\\n" + policy_marker, 1)
+    peq_data = peq_data.replace(policy_marker, policy_code + "\n" + policy_marker, 1)
 peq_model.write_text(peq_data)
 
 # Keep engine documentation aligned with the expanded, dynamically-sized filter bank.
@@ -220,7 +220,7 @@ extra_tests = """
     }
 """
 if "novaEqBankPolicyOnlyProcessesTheEnabledBankAndPreservesStoredCurves" not in test_data:
-    test_data = test_data.replace(test_anchor, extra_tests + "\\n" + test_anchor, 1)
+    test_data = test_data.replace(test_anchor, extra_tests + "\n" + test_anchor, 1)
 peq_test.write_text(test_data)
 
 lang = root / "app/src/main/java/chromahub/rhythm/app/features/local/presentation/components/settings/LanguageSwitcher.kt"
