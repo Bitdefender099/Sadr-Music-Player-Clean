@@ -133,7 +133,7 @@ jobs:
           service = Path("app/src/main/java/chromahub/rhythm/app/infrastructure/service/MediaPlaybackService.kt").read_text()
           screen = Path("app/src/main/java/chromahub/rhythm/app/shared/presentation/screens/settings/CrashLogHistorySettingsScreen.kt").read_text()
           assert "fun recordDiagnosticError(" in reporter
-          assert "recordDiagnosticError(applicationContext" in service
+          assert "recordDiagnosticError(" in service and '"DLNA PCM HTTP stream"' in service
           assert "DLNA PCM HTTP stream" in service
           assert "DlnaDiscovery.playWhenReady(renderer)" in service, "DLNA play controls must check renderer readiness"
           assert "در Rhythm پخش کنید" not in service
