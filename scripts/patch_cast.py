@@ -216,6 +216,20 @@ if "private fun connectCastSession(session: CastSession)" not in s:
         raise SystemExit("Service method insertion point not found for Cast integration.")
     s = s.replace(methods_anchor, cast_methods + methods_anchor, 1)
 
+# Switching from an active Chromecast session to DLNA must stop the remote
+# Cast media and release its HTTP PCM server before the DLNA server takes ownership.
+dlna_connect_start = s.find("suspend fun connectDlnaRenderer(renderer: DlnaRenderer)")
+dlna_release = s.find("        releaseDlnaSession(rescheduleTransitions = false)", dlna_connect_start)
+if dlna_connect_start < 0 or dlna_release < 0:
+    raise SystemExit("DLNA connection method anchor missing for output exclusivity patch.")
+cast_cleanup = """        if (activeCastSession != null || castPcmServer != null) {
+            activeCastSession?.remoteMediaClient?.stop()
+            releaseCastPcmSession()
+        }
+"""
+if cast_cleanup.strip() not in s[dlna_connect_start:dlna_release]:
+    s = s[:dlna_release] + cast_cleanup + s[dlna_release:]
+
 if "castSessionManager?.removeSessionManagerListener(novaCastSessionListener)" not in s:
     s = s.replace(
         '        instanceForWidgetAndLyricsOnly = null\n        Log.d(TAG, "Service being destroyed")',
