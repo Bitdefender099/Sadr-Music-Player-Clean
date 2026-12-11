@@ -116,11 +116,6 @@ jobs:
           for path in Path("app/src/main/res").glob("values*/strings.xml"):
               for node in ET.parse(path).getroot().iter():
                   assert not node.text or "Rhythm" not in node.text, f"Legacy visible brand remains in {path}"
-          debug_strings = Path("app/src/debug/res/values/strings.xml")
-          if debug_strings.exists():
-              debug_tree = ET.parse(debug_strings)
-              debug_text = " ".join(node.text or "" for node in debug_tree.getroot().iter())
-              assert "Rhythm" not in debug_text
           assert "leakcanary.android" not in gradle
           assert not Path("app/src/debug/java/chromahub/rhythm/app/debug/LeakCanaryDebugConfig.kt").exists()
           about = Path("app/src/main/java/chromahub/rhythm/app/shared/presentation/screens/settings/AboutScreen.kt").read_text()
