@@ -308,7 +308,7 @@ internal fun NovaParametricEditor(viewModel: MusicViewModel) {
                                 ExposedDropdownMenuDefaults.TrailingIcon(expanded = filterTypeExpanded)
                             },
                             modifier = Modifier
-                                .menuAnchor()
+                                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
                                 .fillMaxWidth()
                         )
                         ExposedDropdownMenu(
