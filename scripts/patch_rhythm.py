@@ -37,6 +37,74 @@ if old_limit in peq_data:
     peq_data = peq_data.replace(old_limit, new_limits, 1)
 elif "const val MAX_FILTERS = 128" not in peq_data or "const val MAX_PARAMETRIC_FILTERS = 64" not in peq_data:
     raise SystemExit("Expected PEQ filter limit not found; refusing an unsafe patch.")
+# Add band-pass and notch (band-stop) filter types using RBJ biquad coefficients.
+enum_anchor = '    HIGH_PASS("HPQ", false);'
+enum_replacement = '    HIGH_PASS("HPQ", false),\\n    BAND_PASS("BPQ", false),\\n    NOTCH("NO", false);'
+if enum_anchor in peq_data:
+    peq_data = peq_data.replace(enum_anchor, enum_replacement, 1)
+elif "BAND_PASS(" not in peq_data or "NOTCH(" not in peq_data:
+    raise SystemExit("PEQ filter enum anchor missing.")
+parse_anchor = '            "HP", "HPQ", "HIGHPASS" -> HIGH_PASS'
+if parse_anchor in peq_data:
+    peq_data = peq_data.replace(parse_anchor, parse_anchor + '\\n            "BP", "BPQ", "BANDPASS" -> BAND_PASS\\n            "NO", "NOTCH", "BS", "BANDSTOP" -> NOTCH', 1)
+coeff_anchor = """            PeqFilterType.HIGH_PASS -> {
+                b0 = (1.0 + cs) / 2.0
+                b1 = -(1.0 + cs)
+                b2 = (1.0 + cs) / 2.0
+                a0 = 1.0 + alpha
+                a1 = -2.0 * cs
+                a2 = 1.0 - alpha
+            }
+            PeqFilterType.PEAKING -> {"""
+coeff_replacement = """            PeqFilterType.HIGH_PASS -> {
+                b0 = (1.0 + cs) / 2.0
+                b1 = -(1.0 + cs)
+                b2 = (1.0 + cs) / 2.0
+                a0 = 1.0 + alpha
+                a1 = -2.0 * cs
+                a2 = 1.0 - alpha
+            }
+            PeqFilterType.BAND_PASS -> {
+                b0 = alpha
+                b1 = 0.0
+                b2 = -alpha
+                a0 = 1.0 + alpha
+                a1 = -2.0 * cs
+                a2 = 1.0 - alpha
+            }
+            PeqFilterType.NOTCH -> {
+                b0 = 1.0
+                b1 = -2.0 * cs
+                b2 = 1.0
+                a0 = 1.0 + alpha
+                a1 = -2.0 * cs
+                a2 = 1.0 - alpha
+            }
+            PeqFilterType.PEAKING -> {"""
+if coeff_anchor in peq_data:
+    peq_data = peq_data.replace(coeff_anchor, coeff_replacement, 1)
+elif "PeqFilterType.BAND_PASS ->" not in peq_data or "PeqFilterType.NOTCH ->" not in peq_data:
+    raise SystemExit("PEQ coefficient switch anchor missing.")
+policy_marker = '/** RBJ biquad coefficient and frequency-response math in 64-bit IEEE double precision. */'
+policy_code = """/**
+ * Builds the one active processor curve from the separately persisted EQ banks.
+ * A bypassed bank contributes no filters and no headroom.
+ */
+object NovaEqBankPolicy {
+    fun resolve(graphic: PeqSettings?, parametric: PeqSettings?, graphicEnabled: Boolean, parametricEnabled: Boolean): PeqSettings {
+        val active = buildList {
+            if (graphicEnabled) graphic?.let(::add)
+            if (parametricEnabled) parametric?.let(::add)
+        }
+        val filters = active.flatMap { it.filters }.take(PeqSettings.MAX_FILTERS)
+        val manualPreamp = active.minOfOrNull { it.preampDb } ?: 0.0
+        return PeqSettings(minOf(manualPreamp, PeqMath.autoPreampDb(filters)), filters, "Nova active EQ bank").sanitized()
+    }
+}
+"""
+if "object NovaEqBankPolicy" not in peq_data:
+    if policy_marker not in peq_data: raise SystemExit("EQ bank policy marker missing.")
+    peq_data = peq_data.replace(policy_marker, policy_code + "\\n" + policy_marker, 1)
 peq_model.write_text(peq_data)
 
 # Keep engine documentation aligned with the expanded, dynamically-sized filter bank.
@@ -116,6 +184,43 @@ if "combinedGraphicAndParametricBoostsReceiveSharedAutomaticHeadroom" not in tes
     if test_anchor not in test_data:
         raise SystemExit("PEQ regression-test insertion point not found; refusing unsafe headroom test.")
     test_data = test_data.replace(test_anchor, test_case + test_anchor, 1)
+extra_tests = """
+    @Test
+    fun novaEqBankPolicyOnlyProcessesTheEnabledBankAndPreservesStoredCurves() {
+        val gf = PeqFilter(PeqFilterType.PEAKING, 120.0, 3.0, 8.65)
+        val pf = PeqFilter(PeqFilterType.PEAKING, 2400.0, -2.0, 1.2)
+        val graphic = PeqSettings(-0.5, listOf(gf))
+        val parametric = PeqSettings(-0.25, listOf(pf))
+        assertEquals(listOf(gf), chromahub.rhythm.app.infrastructure.audio.peq.NovaEqBankPolicy.resolve(graphic, parametric, true, false).filters)
+        assertEquals(listOf(pf), chromahub.rhythm.app.infrastructure.audio.peq.NovaEqBankPolicy.resolve(graphic, parametric, false, true).filters)
+        val bypassed = chromahub.rhythm.app.infrastructure.audio.peq.NovaEqBankPolicy.resolve(graphic, parametric, false, false)
+        assertTrue(bypassed.filters.isEmpty())
+        assertEquals(0.0, bypassed.preampDb, 0.0)
+        assertEquals(listOf(gf), graphic.filters)
+        assertEquals(listOf(pf), parametric.filters)
+    }
+
+    @Test
+    fun novaEqBankPolicyAppliesHeadroomOnlyToSelectedCurve() {
+        val filter = PeqFilter(PeqFilterType.PEAKING, 1000.0, 8.0, 1.0)
+        val active = chromahub.rhythm.app.infrastructure.audio.peq.NovaEqBankPolicy.resolve(PeqSettings(filters = listOf(filter)), null, true, false)
+        assertTrue(active.preampDb < -7.0)
+    }
+
+    @Test
+    fun bandPassAndNotchFiltersHaveExpectedFrequencyResponses() {
+        val bp = PeqFilter(PeqFilterType.BAND_PASS, 1000.0, 0.0, 1.0)
+        val notch = PeqFilter(PeqFilterType.NOTCH, 1000.0, 0.0, 1.0)
+        assertTrue(abs(PeqMath.filterDb(bp, 1000.0)) < 0.2)
+        assertTrue(PeqMath.filterDb(bp, 100.0) < -15.0)
+        assertTrue(PeqMath.filterDb(notch, 1000.0) < -35.0)
+        assertTrue(abs(PeqMath.filterDb(notch, 100.0)) < 0.2)
+        assertTrue(PeqMath.coefficients(bp).all { it.isFinite() })
+        assertTrue(PeqMath.coefficients(notch).all { it.isFinite() })
+    }
+"""
+if "novaEqBankPolicyOnlyProcessesTheEnabledBankAndPreservesStoredCurves" not in test_data:
+    test_data = test_data.replace(test_anchor, extra_tests + "\\n" + test_anchor, 1)
 peq_test.write_text(test_data)
 
 lang = root / "app/src/main/java/chromahub/rhythm/app/features/local/presentation/components/settings/LanguageSwitcher.kt"
@@ -152,7 +257,9 @@ old_sync = """        val storedPeq = chromahub.rhythm.app.infrastructure.audio.
         }
         peq.updateSettings(storedPeq)
         peq.setEnabled(eqEnabled && !storedPeq.isFlat)"""
-new_sync = """        val storedPeq = chromahub.rhythm.app.infrastructure.audio.peq.PeqSettings.fromJson(
+new_sync = """        val graphicEnabled = appSettings.presetsPrefs.graphicEqEnabled.value
+        val parametricEnabled = appSettings.presetsPrefs.parametricEqEnabled.value
+        val storedPeq = chromahub.rhythm.app.infrastructure.audio.peq.PeqSettings.fromJson(
             appSettings.presetsPrefs.parametricEqJson.value
         ) ?: run {
             val bands = appSettings.equalizerBandLevels.value
@@ -166,20 +273,42 @@ new_sync = """        val storedPeq = chromahub.rhythm.app.infrastructure.audio.
         val graphic = chromahub.rhythm.app.infrastructure.audio.peq.PeqSettings.fromJson(
             appSettings.presetsPrefs.graphicEqJson.value
         )
-        val combinedFilters = (graphic?.filters.orEmpty() + storedPeq.filters)
-            .take(chromahub.rhythm.app.infrastructure.audio.peq.PeqSettings.MAX_FILTERS)
-        // Recalculate headroom across BOTH banks. Keep any stronger user-selected attenuation.
-        val automaticHeadroom = chromahub.rhythm.app.infrastructure.audio.peq.PeqMath.autoPreampDb(combinedFilters)
-        val combined = storedPeq.copy(
-            preampDb = minOf(storedPeq.preampDb, automaticHeadroom),
-            filters = combinedFilters
-        ).sanitized()
-        peq.updateSettings(combined)
-        peq.setEnabled(eqEnabled && !combined.isFlat)"""
+        val activeSettings = chromahub.rhythm.app.infrastructure.audio.peq.NovaEqBankPolicy.resolve(
+            graphic, storedPeq, graphicEnabled, parametricEnabled
+        )
+        peq.updateSettings(activeSettings)
+        peq.setEnabled(eqEnabled && (graphicEnabled || parametricEnabled) && !activeSettings.isFlat)"""
 if old_sync in service_data:
     service_data = service_data.replace(old_sync, new_sync, 1)
 elif "appSettings.presetsPrefs.graphicEqJson.value" not in service_data:
     raise SystemExit("Parametric EQ sync block not found; refusing unsafe graphic EQ integration.")
+
+collector_anchor = """        serviceScope.launch {
+            kotlinx.coroutines.flow.combine(
+                appSettings.equalizerEnabled,
+                appSettings.equalizerBandLevels,
+                appSettings.presetsPrefs.parametricEqJson,
+                appSettings.presetsPrefs.doublePrecisionPeqEnabled,
+                appSettings.audioRoutingMode
+            ) { _, _, _, _, _ -> }.collect {
+                syncParametricEqFromSettings()
+            }
+        }"""
+collector_replacement = collector_anchor + """
+
+        serviceScope.launch {
+            kotlinx.coroutines.flow.combine(
+                appSettings.presetsPrefs.graphicEqJson,
+                appSettings.presetsPrefs.graphicEqEnabled,
+                appSettings.presetsPrefs.parametricEqEnabled
+            ) { _, _, _ -> }.collect {
+                syncParametricEqFromSettings()
+            }
+        }"""
+if collector_anchor in service_data:
+    service_data = service_data.replace(collector_anchor, collector_replacement, 1)
+elif "appSettings.presetsPrefs.graphicEqEnabled" not in service_data:
+    raise SystemExit("EQ bank settings collector anchor missing.")
 
 # Add the single unified output control to the existing player chrome only.
 output_source = root / "NovaOutputButton.kt"
