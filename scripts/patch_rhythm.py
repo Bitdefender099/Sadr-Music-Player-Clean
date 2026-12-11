@@ -862,6 +862,13 @@ nova_splash_target.write_text(nova_splash_source.read_text())
 
 main_activity = root / "app/src/main/java/chromahub/rhythm/app/activities/MainActivity.kt"
 main_data = main_activity.read_text()
+# ContentScale is referenced by the full-screen Nova artwork; add its explicit Compose import.
+content_scale_import = "import androidx.compose.ui.layout.ContentScale"
+if content_scale_import not in main_data:
+    package_match = re.search(r"^package [^\\n]+\\n", main_data, re.M)
+    if not package_match:
+        raise SystemExit("MainActivity package declaration missing; cannot safely add ContentScale import.")
+    main_data = main_data[:package_match.end()] + "\\n" + content_scale_import + main_data[package_match.end():]
 splash_start = "                                // App logo, name and tagline at the bottom (matches splash branding)"
 splash_row_start = "                                    Row(\n                                        verticalAlignment = Alignment.CenterVertically"
 splash_status_anchor = "                                    val preparingScanText = remember"
