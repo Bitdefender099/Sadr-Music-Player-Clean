@@ -17,6 +17,9 @@ g = re.sub(r"(?m)^[ \t]*debugImplementation\([^\n]*leakcanary\.android[^\n]*\)\s
 if "leakcanary.android" in g:
     raise SystemExit("LeakCanary debug dependency remains in the Nova release build.")
 gradle.write_text(g)
+debug_leak_config = root / "app/src/debug/java/chromahub/rhythm/app/debug/LeakCanaryDebugConfig.kt"
+if debug_leak_config.exists():
+    debug_leak_config.unlink()
 
 provider_source = root / "NovaCastOptionsProvider.kt"
 provider_target = root / "app/src/main/java/com/sadr/musicplayer/NovaCastOptionsProvider.kt"
