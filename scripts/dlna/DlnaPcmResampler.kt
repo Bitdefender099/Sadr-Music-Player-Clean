@@ -42,7 +42,7 @@ internal class DlnaPcmResampler {
     private var coefficients: FloatArray? = null
     private var coefficientSampleRate = 0
     private var step = 1.0
-    // Neutron-style TPDF dither with first-order noise shaping at the final PCM16 boundary.
+    // TPDF dither with first-order noise shaping at the final PCM16 boundary.
     private val ditherQuantizer = Pcm16DitherQuantizer(noiseShapingEnabled = true)
 
     init {
