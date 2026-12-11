@@ -50,7 +50,8 @@ private fun parseNovaEqPresets(json: String): List<NovaEqPreset> = try {
 @Composable
 internal fun NovaParametricEditor(viewModel: MusicViewModel) {
     val json by viewModel.appSettings.presetsPrefs.parametricEqJson.collectAsState()
-    val peqEnabled by viewModel.appSettings.presetsPrefs.doublePrecisionPeqEnabled.collectAsState()
+    val graphicEnabled by viewModel.appSettings.presetsPrefs.graphicEqEnabled.collectAsState()
+    val parametricEnabled by viewModel.appSettings.presetsPrefs.parametricEqEnabled.collectAsState()
     val graphicJson by viewModel.appSettings.presetsPrefs.graphicEqJson.collectAsState()
     val presetsJson by viewModel.appSettings.presetsPrefs.novaEqPresetsJson.collectAsState()
     val presets = remember(presetsJson) { parseNovaEqPresets(presetsJson) }
@@ -89,7 +90,6 @@ internal fun NovaParametricEditor(viewModel: MusicViewModel) {
         )
     }
     var selected by rememberSaveable { mutableIntStateOf(0) }
-    var mode by rememberSaveable { mutableStateOf("Graphic") }
     var showSavePreset by rememberSaveable { mutableStateOf(false) }
     var showLoadPreset by rememberSaveable { mutableStateOf(false) }
     var presetName by rememberSaveable { mutableStateOf("") }
@@ -141,7 +141,7 @@ internal fun NovaParametricEditor(viewModel: MusicViewModel) {
                     Text("Edit the selected filter and watch the live frequency-response curve.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Text(
-                    if (peqEnabled) "64-bit PEQ active" else "64-bit PEQ is off in Nova AI settings",
+                    if (parametricEnabled) "64-bit PEQ active" else "64-bit PEQ bypassed",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -193,11 +193,14 @@ internal fun NovaParametricEditor(viewModel: MusicViewModel) {
                     confirmButton = { TextButton(onClick = { showLoadPreset = false }) { Text("Close") } }
                 )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = mode == "Graphic", onClick = { mode = "Graphic" }, label = { Text("64-band Graphic") })
-                FilterChip(selected = mode == "Parametric", onClick = { mode = "Parametric" }, label = { Text("64-filter Parametric") })
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Graphic Equalizer • 64 bands", style = MaterialTheme.typography.titleSmall)
+                    Text("Fixed-frequency sliders. Enabling this bypasses Parametric EQ.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(checked = graphicEnabled, onCheckedChange = { viewModel.appSettings.presetsPrefs.setGraphicEqEnabled(it) })
             }
-            if (mode == "Graphic") {
+            if (graphicEnabled) {
                 Text("64 fixed-frequency bands • swipe horizontally to reach every fader", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -214,7 +217,16 @@ internal fun NovaParametricEditor(viewModel: MusicViewModel) {
                     }
                 }
                 Text("Band 1–64 • range −12 to +12 dB • all bands remain independently adjustable", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            } else {
+            }
+            HorizontalDivider()
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Parametric Equalizer • 64 filters", style = MaterialTheme.typography.titleSmall)
+                    Text("Adjust frequency, gain, Q and filter shape. Enabling this bypasses Graphic EQ.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(checked = parametricEnabled, onCheckedChange = { viewModel.appSettings.presetsPrefs.setParametricEqEnabled(it) })
+            }
+            if (parametricEnabled) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     OutlinedButton(onClick = { selected = (selected - 1).coerceAtLeast(0) }, enabled = selected > 0) { Text("‹") }
                     Text("Band ${selected + 1} / $activeFilterCount", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
@@ -323,6 +335,8 @@ internal fun NovaParametricEditor(viewModel: MusicViewModel) {
                     }) { Text("Reset filter") }
                 }
                 Text("Add bands with +. Previous bands stay visible and combine in the response curve. Up to 64 bands. Changes are saved automatically.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                Text("Parametric EQ is bypassed. Your saved filters remain unchanged.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
