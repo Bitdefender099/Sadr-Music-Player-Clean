@@ -47,6 +47,7 @@ import chromahub.rhythm.app.infrastructure.service.MediaPlaybackService
 import chromahub.rhythm.app.shared.presentation.components.icons.Icon
 import chromahub.rhythm.app.shared.presentation.components.icons.RhythmIcons
 import com.sadr.musicplayer.DlnaRenderer
+import com.google.android.gms.cast.CastMediaControlIntent
 import kotlinx.coroutines.launch
 
 /** Small rectangular output control that combines Android Cast and local DLNA renderers. */
@@ -79,9 +80,14 @@ private fun NovaOutputDialog(onDismiss: () -> Unit) {
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
     val router = remember(context) { MediaRouter.getInstance(context) }
-    val selector = remember {
+    val selector = remember(context) {
         MediaRouteSelector.Builder()
             .addControlCategory(MediaControlIntent.CATEGORY_LIVE_AUDIO)
+            .addControlCategory(
+                CastMediaControlIntent.categoryForCast(
+                    context.getString(R.string.cast_receiver_app_id)
+                )
+            )
             .build()
     }
     val castRoutes = remember { mutableStateListOf<MediaRouter.RouteInfo>() }
