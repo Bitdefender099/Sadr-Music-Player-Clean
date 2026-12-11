@@ -83,6 +83,36 @@ for old, new in {
     about_data = about_data.replace(old, new)
 about_path.write_text(about_data)
 
+# Keep the in-app updater pointed at Nova and select the actual Nova APK asset.
+updater_path = Path("app/src/main/java/chromahub/rhythm/app/shared/presentation/viewmodel/AppUpdaterViewModel.kt")
+updater_data = updater_path.read_text()
+updater_data = updater_data.replace('private val githubOwner = "cromaguy"', 'private val githubOwner = "Bitdefender099"')
+updater_data = updater_data.replace('private val githubRepo = "Rhythm"', 'private val githubRepo = "Sadr-Music-Player-Clean"')
+updater_data = updater_data.replace("https://nightly.link/cromaguy/Rhythm/workflows/nightly.yml/main/Rhythm-Nightly-Artifacts.zip", "https://github.com/Bitdefender099/Sadr-Music-Player-Clean/releases")
+updater_data = updater_data.replace("Rhythm-Nightly-Artifacts.zip", "Nova-AI-Music-Player.zip")
+updater_data = updater_data.replace("https://github.com/cromaguy/Rhythm/releases", "https://github.com/Bitdefender099/Sadr-Music-Player-Clean/releases")
+selector_anchor = """        val flavorAssets =
+            uploadedApks.filter { asset ->
+"""
+selector_replacement = """        val novaAssets = uploadedApks.filter { asset ->
+            val lowerName = asset.name.lowercase(Locale.ROOT)
+            lowerName.contains("nova-ai-music-player")
+        }
+        if (novaAssets.isNotEmpty()) {
+            return novaAssets.firstOrNull { asset -> isUniversalApkName(asset.name) }
+                ?: novaAssets.firstOrNull { asset -> !hasAbiSuffix(asset.name) }
+                ?: novaAssets.first()
+        }
+
+        val flavorAssets =
+            uploadedApks.filter { asset ->
+"""
+if "lowerName.contains(\"nova-ai-music-player\")" not in updater_data:
+    if selector_anchor not in updater_data:
+        raise SystemExit("Updater release APK selector anchor missing for Nova asset.")
+    updater_data = updater_data.replace(selector_anchor, selector_replacement, 1)
+updater_path.write_text(updater_data)
+
 # Android launcher/widget labels are also user-visible; resources alone do not cover hardcoded labels.
 manifest_path = root.parent / "AndroidManifest.xml"
 manifest_tree = ET.parse(manifest_path)
