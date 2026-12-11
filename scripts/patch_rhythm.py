@@ -691,3 +691,89 @@ if "dlnaTap = aDlnaTap" not in engine_data:
         raise SystemExit("Initial Rhythm player construction anchors not found.")
     engine_data = engine_data.replace(old_player_a, "hapticsTapProcessor = aHapticsTap, dlnaTap = aDlnaTap)", 1)
     engine_data = engine_data.replace(old_player_b, "hapticsTapProcessor = bHapticsTap, dlnaTap = bDlnaTap)", 1)
+
+# Finish the live PCM tap wiring. The tap is deliberately after Sonic so
+# network renderers receive the same post-DSP, post-playback-rate PCM as local output.
+const_anchor = "        hapticsTapProcessor: MusicHapticsTapProcessor? = null\\n    ): ExoPlayer {"
+if const_anchor not in engine_data:
+    raise SystemExit("Rhythm buildPlayer signature anchor missing for post-DSP PCM tap.")
+engine_data = engine_data.replace(
+    const_anchor,
+    "        hapticsTapProcessor: MusicHapticsTapProcessor? = null,\\n        dlnaTapProcessor: DlnaPcmTapAudioProcessor? = null\\n    ): ExoPlayer {",
+    1
+)
+
+initial_a = "hapticsTapProcessor = aHapticsTap)"
+initial_b = "hapticsTapProcessor = bHapticsTap)"
+if initial_a not in engine_data or initial_b not in engine_data:
+    raise SystemExit("Initial player build calls missing for PCM tap.")
+engine_data = engine_data.replace(initial_a, "hapticsTapProcessor = aHapticsTap, dlnaTapProcessor = aDlnaTap)", 1)
+engine_data = engine_data.replace(initial_b, "hapticsTapProcessor = bHapticsTap, dlnaTapProcessor = bDlnaTap)", 1)
+
+processor_chain_anchor = "(listOf(safeSilenceSkippingProcessor) + processors + sonicAudioProcessor).toTypedArray()"
+if processor_chain_anchor not in engine_data:
+    raise SystemExit("Audio processor chain anchor missing for post-Sonic PCM tap.")
+engine_data = engine_data.replace(
+    processor_chain_anchor,
+    "(listOf(safeSilenceSkippingProcessor) + processors + sonicAudioProcessor + listOfNotNull(dlnaTapProcessor)).toTypedArray()",
+    1
+)
+
+swap_anchor = "        playerBHapticsTap = outgoingHapticsTap"
+if swap_anchor not in engine_data:
+    raise SystemExit("Crossfade processor swap anchor missing for PCM tap.")
+if "playerADlnaTap = incomingDlnaTap" not in engine_data:
+    engine_data = engine_data.replace(
+        swap_anchor,
+        swap_anchor + "\\n        playerADlnaTap = incomingDlnaTap\\n        playerBDlnaTap = outgoingDlnaTap",
+        1
+    )
+tap_capture_anchor = "        val incomingHapticsTap = playerBHapticsTap"
+if tap_capture_anchor not in engine_data:
+    raise SystemExit("Crossfade incoming processor anchor missing for PCM tap.")
+if "val incomingDlnaTap = playerBDlnaTap" not in engine_data:
+    engine_data = engine_data.replace(
+        tap_capture_anchor,
+        tap_capture_anchor + "\\n        val outgoingDlnaTap = playerADlnaTap\\n        val incomingDlnaTap = playerBDlnaTap",
+        1
+    )
+
+rebuild_anchor = "            val otherHapticsTap = if (incomingReplayGain === playerAReplayGain) playerBHapticsTap else playerAHapticsTap"
+if rebuild_anchor not in engine_data:
+    raise SystemExit("Standby player rebuild anchor missing for PCM tap.")
+engine_data = engine_data.replace(
+    rebuild_anchor,
+    rebuild_anchor + "\\n            val otherDlnaTap = if (incomingReplayGain === playerAReplayGain) playerBDlnaTap else playerADlnaTap",
+    1
+)
+rebuild_call_anchor = "                hapticsTapProcessor = otherHapticsTap\\n            ).apply {"
+if rebuild_call_anchor not in engine_data:
+    raise SystemExit("Standby player build call missing for PCM tap.")
+engine_data = engine_data.replace(
+    rebuild_call_anchor,
+    "                hapticsTapProcessor = otherHapticsTap,\\n                dlnaTapProcessor = otherDlnaTap\\n            ).apply {",
+    1
+)
+
+api_anchor = "    fun getActiveReplayGainProcessor(): ReplayGainAudioProcessor? = activeReplayGainProcessor"
+if api_anchor not in engine_data:
+    raise SystemExit("Engine public API insertion anchor missing for PCM tap.")
+tap_api = """    fun setDlnaStreamingEnabled(enabled: Boolean) {
+        listOfNotNull(playerADlnaTap, playerBDlnaTap).forEach { tap ->
+            if (enabled) tap.clearStream()
+            tap.streamingEnabled = enabled
+            if (!enabled) tap.clearStream()
+        }
+    }
+
+    fun getActiveDlnaTap(): DlnaPcmTapAudioProcessor =
+        playerADlnaTap ?: error("Active post-DSP PCM tap is not initialized")
+
+"""
+if "fun getActiveDlnaTap():" not in engine_data:
+    engine_data = engine_data.replace(api_anchor, tap_api + api_anchor, 1)
+
+# Persist both previously prepared source transformations. Without these writes,
+# the PEQ sync and player tap edits existed only in Python memory and never reached Kotlin.
+service.write_text(service_data)
+engine.write_text(engine_data)
