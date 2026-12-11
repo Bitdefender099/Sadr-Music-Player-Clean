@@ -182,8 +182,11 @@ jobs:
           )
           with zipfile.ZipFile(apk) as archive:
               names = archive.namelist()
+              # Android's resource compiler stores drawable files in compiled resource
+              # tables; source filenames are not guaranteed to survive as ZIP entries.
+              resource_table = archive.read("resources.arsc")
               for artwork in ("nova_icon", "nova_splash_art", "nova_fallback_cover"):
-                  assert any(artwork in name for name in names), f"Packaged Nova artwork is missing: {artwork}"
+                  assert artwork.encode("utf-8") in resource_table, f"Packaged Nova artwork resource is missing: {artwork}"
               assert not any("leakcanary" in name.lower() for name in names), "LeakCanary class/file remains"
               for name in names:
                   if name.endswith((".dex", ".arsc", ".xml", ".html")):
