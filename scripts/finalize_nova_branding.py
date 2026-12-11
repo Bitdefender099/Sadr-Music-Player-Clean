@@ -24,6 +24,25 @@ shutil.copyfile(welcome_asset, drawable_nodpi / "nova_fallback_cover.webp")
 shutil.copyfile(icon_asset, mipmap_nodpi / "ic_launcher.webp")
 shutil.copyfile(icon_asset, mipmap_nodpi / "ic_launcher_round.webp")
 
+# Replace inherited Rhythm logo drawables that are still referenced by the
+# upstream startup theme and older UI surfaces.
+drawable = root / "drawable"
+drawable.mkdir(parents=True, exist_ok=True)
+(drawable / "rhythm_logo.xml").write_text(
+    """<bitmap xmlns:android="http://schemas.android.com/apk/res/android"
+        android:src="@drawable/nova_icon" android:gravity="center" />"""
+)
+(drawable / "rhythm_splash_logo.xml").write_text(
+    """<bitmap xmlns:android="http://schemas.android.com/apk/res/android"
+        android:src="@drawable/nova_splash_art" android:gravity="center" />"""
+)
+
+# Android 12+ uses a separate system splash icon; point it at Nova explicitly.
+for theme_path in root.glob("values*/themes.xml"):
+    theme_data = theme_path.read_text()
+    theme_data = theme_data.replace("@drawable/rhythm_logo", "@drawable/nova_icon")
+    theme_path.write_text(theme_data)
+
 # Nova is English-only. Remove the inherited Persian resource directory entirely.
 fa_dir = root / "values-fa"
 if fa_dir.exists():
