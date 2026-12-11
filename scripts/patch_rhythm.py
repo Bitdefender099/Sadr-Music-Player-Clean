@@ -686,11 +686,11 @@ if "playerADlnaTap = aDlnaTap" not in engine_data:
 
 old_player_a = "hapticsTapProcessor = aHapticsTap)"
 old_player_b = "hapticsTapProcessor = bHapticsTap)"
-if "dlnaTap = aDlnaTap" not in engine_data:
+if "dlnaTapProcessor = aDlnaTap" not in engine_data:
     if old_player_a not in engine_data or old_player_b not in engine_data:
         raise SystemExit("Initial Rhythm player construction anchors not found.")
-    engine_data = engine_data.replace(old_player_a, "hapticsTapProcessor = aHapticsTap, dlnaTap = aDlnaTap)", 1)
-    engine_data = engine_data.replace(old_player_b, "hapticsTapProcessor = bHapticsTap, dlnaTap = bDlnaTap)", 1)
+    engine_data = engine_data.replace(old_player_a, "hapticsTapProcessor = aHapticsTap, dlnaTapProcessor = aDlnaTap)", 1)
+    engine_data = engine_data.replace(old_player_b, "hapticsTapProcessor = bHapticsTap, dlnaTapProcessor = bDlnaTap)", 1)
 
 # Finish the live PCM tap wiring. The tap is deliberately after Sonic so
 # network renderers receive the same post-DSP, post-playback-rate PCM as local output.
@@ -702,13 +702,6 @@ engine_data = engine_data.replace(
     "        hapticsTapProcessor: MusicHapticsTapProcessor? = null,\n        dlnaTapProcessor: DlnaPcmTapAudioProcessor? = null\n    ): ExoPlayer {",
     1
 )
-
-initial_a = "hapticsTapProcessor = aHapticsTap)"
-initial_b = "hapticsTapProcessor = bHapticsTap)"
-if initial_a not in engine_data or initial_b not in engine_data:
-    raise SystemExit("Initial player build calls missing for PCM tap.")
-engine_data = engine_data.replace(initial_a, "hapticsTapProcessor = aHapticsTap, dlnaTapProcessor = aDlnaTap)", 1)
-engine_data = engine_data.replace(initial_b, "hapticsTapProcessor = bHapticsTap, dlnaTapProcessor = bDlnaTap)", 1)
 
 processor_chain_anchor = "(listOf(safeSilenceSkippingProcessor) + processors + sonicAudioProcessor).toTypedArray()"
 if processor_chain_anchor not in engine_data:
