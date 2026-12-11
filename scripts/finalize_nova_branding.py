@@ -51,17 +51,17 @@ if fa_dir.exists():
 # Normalize remaining localized resources without changing internal package/class names.
 for strings_path in root.glob("values*/strings.xml"):
     tree = ET.parse(strings_path)
-    for node in tree.getroot().findall("string"):
+    for node in tree.getroot().iter():
         if node.text:
             node.text = node.text.replace("Rhythm", "Nova AI")
-        if node.attrib.get("name") == "app_name":
+        if node.tag == "string" and node.attrib.get("name") == "app_name":
             node.text = "Nova AI Music Player"
     tree.write(strings_path, encoding="utf-8", xml_declaration=True)
 
 for strings_path in root.glob("values*/strings.xml"):
     tree = ET.parse(strings_path)
-    for node in tree.getroot().findall("string"):
-        if node.attrib.get("name") == "app_name" and node.text != "Nova AI Music Player":
+    for node in tree.getroot().iter():
+        if node.tag == "string" and node.attrib.get("name") == "app_name" and node.text != "Nova AI Music Player":
             raise SystemExit(f"Incorrect app label in {strings_path}")
         if node.text and "Rhythm" in node.text:
             raise SystemExit(f"Legacy user-visible branding remains in {strings_path}")
