@@ -47,6 +47,7 @@ import com.google.android.gms.cast.MediaMetadata as CastMediaMetadata
 import com.google.android.gms.cast.framework.CastContext
 import com.google.android.gms.cast.framework.CastSession
 import com.google.android.gms.cast.framework.SessionManager
+import com.google.android.gms.cast.framework.Session
 import com.google.android.gms.cast.framework.SessionManagerListener
 """
 if "import com.google.android.gms.cast.framework.CastContext" not in s:
@@ -59,26 +60,28 @@ cast_fields = """
     @Volatile private var castPcmServer: DlnaPcmHttpServer? = null
     @Volatile private var activeCastSession: CastSession? = null
     private var castSessionManager: SessionManager? = null
-    private val novaCastSessionListener = object : SessionManagerListener<CastSession> {
-        override fun onSessionStarting(session: CastSession) = Unit
-        override fun onSessionStarted(session: CastSession, sessionId: String) {
-            runCatching { connectCastSession(session) }
+    private val novaCastSessionListener = object : SessionManagerListener<Session> {
+        override fun onSessionStarting(session: Session) = Unit
+        override fun onSessionStarted(session: Session, sessionId: String) {
+            val castSession = session as? CastSession ?: return
+            runCatching { connectCastSession(castSession) }
                 .onFailure { CrashReporter.recordDiagnosticError(applicationContext, "Chromecast DSP session start", it) }
         }
-        override fun onSessionStartFailed(session: CastSession, error: Int) {
+        override fun onSessionStartFailed(session: Session, error: Int) {
             CrashReporter.recordDiagnosticError(applicationContext, "Chromecast session start", IllegalStateException("Cast session start failed: $error"))
         }
-        override fun onSessionEnding(session: CastSession) = Unit
-        override fun onSessionEnded(session: CastSession, error: Int) { releaseCastPcmSession() }
-        override fun onSessionResuming(session: CastSession, sessionId: String) = Unit
-        override fun onSessionResumed(session: CastSession, wasSuspended: Boolean) {
-            runCatching { connectCastSession(session) }
+        override fun onSessionEnding(session: Session) = Unit
+        override fun onSessionEnded(session: Session, error: Int) { releaseCastPcmSession() }
+        override fun onSessionResuming(session: Session, sessionId: String) = Unit
+        override fun onSessionResumed(session: Session, wasSuspended: Boolean) {
+            val castSession = session as? CastSession ?: return
+            runCatching { connectCastSession(castSession) }
                 .onFailure { CrashReporter.recordDiagnosticError(applicationContext, "Chromecast DSP session resume", it) }
         }
-        override fun onSessionResumeFailed(session: CastSession, error: Int) {
+        override fun onSessionResumeFailed(session: Session, error: Int) {
             CrashReporter.recordDiagnosticError(applicationContext, "Chromecast session resume", IllegalStateException("Cast session resume failed: $error"))
         }
-        override fun onSessionSuspended(session: CastSession, reason: Int) {
+        override fun onSessionSuspended(session: Session, reason: Int) {
             rhythmPlayerEngineIfReadyMute(false)
         }
     }
