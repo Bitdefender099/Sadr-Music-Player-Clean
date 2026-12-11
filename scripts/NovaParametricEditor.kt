@@ -198,7 +198,10 @@ internal fun NovaParametricEditor(viewModel: MusicViewModel) {
                     Text("Graphic Equalizer • 64 bands", style = MaterialTheme.typography.titleSmall)
                     Text("Fixed-frequency sliders. Enabling this bypasses Parametric EQ.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Switch(checked = graphicEnabled, onCheckedChange = { viewModel.appSettings.presetsPrefs.setGraphicEqEnabled(it) })
+                Switch(checked = graphicEnabled, onCheckedChange = { enabled ->
+                    if (enabled) viewModel.appSettings.presetsPrefs.setParametricEqEnabled(false)
+                    viewModel.appSettings.presetsPrefs.setGraphicEqEnabled(enabled)
+                })
             }
             if (graphicEnabled) {
                 Text("64 fixed-frequency bands • swipe horizontally to reach every fader", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -224,7 +227,10 @@ internal fun NovaParametricEditor(viewModel: MusicViewModel) {
                     Text("Parametric Equalizer • 64 filters", style = MaterialTheme.typography.titleSmall)
                     Text("Adjust frequency, gain, Q and filter shape. Enabling this bypasses Graphic EQ.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Switch(checked = parametricEnabled, onCheckedChange = { viewModel.appSettings.presetsPrefs.setParametricEqEnabled(it) })
+                Switch(checked = parametricEnabled, onCheckedChange = { enabled ->
+                    if (enabled) viewModel.appSettings.presetsPrefs.setGraphicEqEnabled(false)
+                    viewModel.appSettings.presetsPrefs.setParametricEqEnabled(enabled)
+                })
             }
             if (parametricEnabled) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
