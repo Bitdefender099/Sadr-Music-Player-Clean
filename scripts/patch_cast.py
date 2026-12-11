@@ -13,7 +13,7 @@ if dependency not in g:
     if anchor not in g:
         raise SystemExit("Cast dependency insertion point not found.")
     g = g.replace(anchor, anchor + "\n    " + dependency, 1)
-g = re.sub(r"(?m)^[ \\t]*debugImplementation\\([^)\\n]*leakcanary\\.android[^)\\n]*\\)\\s*\\n?", "", g, count=1, flags=re.IGNORECASE)
+g = re.sub(r"(?m)^[ \t]*debugImplementation\([^\n]*leakcanary\.android[^\n]*\)\s*\n?", "", g, count=1, flags=re.IGNORECASE)
 if "leakcanary.android" in g:
     raise SystemExit("LeakCanary debug dependency remains in the Nova release build.")
 gradle.write_text(g)
