@@ -7,6 +7,23 @@ import xml.etree.ElementTree as ET
 ET.register_namespace("android", "http://schemas.android.com/apk/res/android")
 
 root = Path("app/src/main/res")
+# Install the two user-supplied Nova images: first is the app icon, second is
+# used on the welcome screen and as the no-artwork album/artist fallback.
+asset_root = Path("assets")
+icon_asset = asset_root / "nova_icon.webp"
+welcome_asset = asset_root / "nova_splash_art.webp"
+if not icon_asset.is_file() or not welcome_asset.is_file():
+    raise SystemExit("Nova icon and splash artwork assets are required.")
+drawable_nodpi = root / "drawable-nodpi"
+mipmap_nodpi = root / "mipmap-nodpi"
+drawable_nodpi.mkdir(parents=True, exist_ok=True)
+mipmap_nodpi.mkdir(parents=True, exist_ok=True)
+shutil.copyfile(icon_asset, drawable_nodpi / "nova_icon.webp")
+shutil.copyfile(welcome_asset, drawable_nodpi / "nova_splash_art.webp")
+shutil.copyfile(welcome_asset, drawable_nodpi / "nova_fallback_cover.webp")
+shutil.copyfile(icon_asset, mipmap_nodpi / "ic_launcher.webp")
+shutil.copyfile(icon_asset, mipmap_nodpi / "ic_launcher_round.webp")
+
 # Nova is English-only. Remove the inherited Persian resource directory entirely.
 fa_dir = root / "values-fa"
 if fa_dir.exists():
