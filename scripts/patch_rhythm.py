@@ -136,6 +136,39 @@ if 'PeqSettings.MAX_PARAMETRIC_FILTERS) break' not in peq_data:
     raise SystemExit("Native AutoEQ parser is not capped at the 64-filter PEQ limit.")
 peq_model.write_text(peq_data)
 
+# Add a non-fatal diagnostic entry point for DLNA transport and stream failures.
+crash_reporter = root / "app/src/main/java/chromahub/rhythm/app/util/CrashReporter.kt"
+crash_reporter_data = crash_reporter.read_text()
+crash_reporter_data = crash_reporter_data.replace("=== Rhythm App Crash Report ===", "=== Nova AI Crash Report ===")
+diagnostic_anchor = "    fun testCrash() {"
+diagnostic_method = """    /** Records recoverable subsystem failures without terminating playback or the app. */
+    fun recordDiagnosticError(context: Context, source: String, throwable: Throwable) {
+        val report = buildString {
+            appendLine("=== Nova AI Diagnostic Error ===")
+            appendLine("Time: ${java.text.SimpleDateFormat(\"yyyy-MM-dd HH:mm:ss.SSS\", java.util.Locale.US).format(java.util.Date())}")
+            appendLine("Source: $source")
+            appendLine("App: ${context.packageName}")
+            appendLine("Android: ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})")
+            appendLine("Device: ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}")
+            appendLine()
+            append(Log.getStackTraceString(throwable))
+        }
+        Log.e(TAG, report, throwable)
+        if (::appSettings.isInitialized) {
+            runCatching { appSettings.addCrashLogEntry(report) }
+                .onFailure { Log.w(TAG, "Unable to save diagnostic history entry", it) }
+        }
+    }
+
+"""
+if ("fun recordDiagnosticError(" !in crash_reporter_data) {
+    if (diagnostic_anchor !in crash_reporter_data) {
+        raise SystemExit("CrashReporter diagnostic insertion anchor missing.")
+    }
+    crash_reporter_data = crash_reporter_data.replace(diagnostic_anchor, diagnostic_method + diagnostic_anchor, 1)
+}
+crash_reporter.write_text(crash_reporter_data)
+
 # Keep native ParametricEQ text in imported profiles. Older JSON remains compatible.
 auto_profile = root / "app/src/main/java/chromahub/rhythm/app/shared/data/model/AutoEQProfile.kt"
 auto_profile_data = auto_profile.read_text()
