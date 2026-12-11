@@ -43,7 +43,7 @@ imports_anchor = "import com.sadr.musicplayer.selectDlnaPcmHttpFormat"
 cast_imports = """
 import com.google.android.gms.cast.MediaInfo
 import com.google.android.gms.cast.MediaLoadRequestData
-import com.google.android.gms.cast.MediaMetadata
+import com.google.android.gms.cast.MediaMetadata as CastMediaMetadata
 import com.google.android.gms.cast.framework.CastContext
 import com.google.android.gms.cast.framework.CastSession
 import com.google.android.gms.cast.framework.SessionManager
@@ -142,9 +142,9 @@ cast_methods = """
             val item = player.currentMediaItem ?: error("No current track is available")
             val title = item.mediaMetadata.title?.toString()?.take(512) ?: "Unknown"
             val artist = item.mediaMetadata.artist?.toString()?.take(512).orEmpty()
-            val metadata = MediaMetadata(MediaMetadata.MEDIA_TYPE_MUSIC_TRACK).apply {
-                putString(MediaMetadata.KEY_TITLE, title)
-                putString(MediaMetadata.KEY_ARTIST, artist)
+            val metadata = CastMediaMetadata(CastMediaMetadata.MEDIA_TYPE_MUSIC_TRACK).apply {
+                putString(CastMediaMetadata.KEY_TITLE, title)
+                putString(CastMediaMetadata.KEY_ARTIST, artist)
             }
             val mediaInfo = MediaInfo.Builder(mediaUrl)
                 .setContentType("audio/wav")
