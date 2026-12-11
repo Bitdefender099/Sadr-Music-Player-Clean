@@ -730,6 +730,13 @@ if "suspend fun connectDlnaRenderer(" not in service_data:
             tap = streamSource,
             streamFormat = streamFormat,
             onStreamCompleted = { serviceScope.launch(Dispatchers.Main.immediate) { releaseDlnaSession() } },
+            onFirstPacketWritten = {
+                serviceScope.launch(Dispatchers.Main.immediate) {
+                    if (activeDlnaRenderer?.location == renderer.location) {
+                        rhythmPlayerEngine.setDlnaMuted(true)
+                    }
+                }
+            },
             onStreamFailed = { failureDetails ->
                 serviceScope.launch(Dispatchers.Main.immediate) {
                     val sinkSummary = renderer.sinkProtocols.joinToString(" || ") { info ->
@@ -768,8 +775,7 @@ if "suspend fun connectDlnaRenderer(" not in service_data:
             val metadata = \"\"\"<DIDL-Lite xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/"><item id="0" parentID="0" restricted="1"><dc:title>@@TITLE@@</dc:title><dc:creator>@@ARTIST@@</dc:creator><upnp:class>object.item.audioItem.musicTrack</upnp:class><res protocolInfo="$protocolInfo">@@MEDIA_URL@@</res></item></DIDL-Lite>\"\"\"
             DlnaDiscovery.setAvTransportUri(renderer, mediaUrl, metadata)
             DlnaDiscovery.playWhenReady(renderer)
-            // Keep local audio audible until the renderer confirms Play succeeded.
-            rhythmPlayerEngine.setDlnaMuted(true)
+            // Local audio remains audible until the first processed PCM packet is written to the renderer.
         } catch (failure: Exception) {
             releaseDlnaSession()
             throw failure
