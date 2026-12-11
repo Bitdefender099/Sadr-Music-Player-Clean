@@ -778,10 +778,10 @@ import com.sadr.musicplayer.DlnaRenderer
 import com.sadr.musicplayer.selectDlnaPcmHttpFormat
 """
 if "import com.sadr.musicplayer.DlnaDiscovery" not in service_data:
-    import_match = re.search(r"(?m)^import\\s+", service_data)
+    import_match = re.search(r"(?m)^import\s+", service_data)
     if import_match is None:
         raise SystemExit("MediaPlaybackService import section missing for DLNA.")
-    service_data = service_data[:import_match.start()] + service_imports.strip() + "\\n" + service_data[import_match.start():]
+    service_data = service_data[:import_match.start()] + service_imports.strip() + "\n" + service_data[import_match.start():]
 
 service_field_anchor = "    private lateinit var appSettings: AppSettings"
 dlna_fields = """
@@ -793,7 +793,7 @@ dlna_fields = """
 if "private var activeDlnaRenderer:" not in service_data:
     if service_field_anchor not in service_data:
         raise SystemExit("MediaPlaybackService settings field missing for DLNA state.")
-    service_data = service_data.replace(service_field_anchor, service_field_anchor + "\\n" + dlna_fields, 1)
+    service_data = service_data.replace(service_field_anchor, service_field_anchor + "\n" + dlna_fields, 1)
 
 dlna_methods_anchor = "    private class ServiceForwardingPlayer("
 dlna_methods = """
@@ -889,8 +889,8 @@ if "suspend fun connectDlnaRenderer(renderer: DlnaRenderer)" not in service_data
     service_data = service_data.replace(dlna_methods_anchor, dlna_methods + dlna_methods_anchor, 1)
 
 service_data = service_data.replace(
-    '        instanceForWidgetAndLyricsOnly = null\\n        Log.d(TAG, "Service being destroyed")',
-    '        instanceForWidgetAndLyricsOnly = null\\n        releaseDlnaSession()\\n        Log.d(TAG, "Service being destroyed")',
+    '        instanceForWidgetAndLyricsOnly = null\n        Log.d(TAG, "Service being destroyed")',
+    '        instanceForWidgetAndLyricsOnly = null\n        releaseDlnaSession()\n        Log.d(TAG, "Service being destroyed")',
     1
 )
 
