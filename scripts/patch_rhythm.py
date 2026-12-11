@@ -334,7 +334,7 @@ native_64_test = '''    @Test
             appendLine("Preamp: -5.3 dB")
             repeat(64) { index ->
                 val frequency = 30 + index * 300
-                appendLine("Filter \${index + 1}: ON PK Fc $frequency Hz Gain 0.1 dB Q 1.0")
+                appendLine("Filter ${index + 1}: ON PK Fc $frequency Hz Gain 0.1 dB Q 1.0")
             }
         }
         val parsed = ParametricEqText.parse(raw, sourceName = "Native AutoEQ")
