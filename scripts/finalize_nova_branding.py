@@ -38,9 +38,9 @@ image_utils_path.write_text(image_utils_data)
 placeholder_path = Path("app/src/main/java/chromahub/rhythm/app/shared/presentation/components/common/M3Placeholders.kt")
 placeholder_data = placeholder_path.read_text()
 for old, new in (
-    ("import androidx.compose.foundation.background", "import androidx.compose.foundation.Image\\nimport androidx.compose.foundation.background"),
-    ("import androidx.compose.ui.graphics.Shape", "import androidx.compose.ui.graphics.Shape\\nimport androidx.compose.ui.layout.ContentScale\\nimport androidx.compose.ui.res.painterResource"),
-    ("import chromahub.rhythm.app.shared.data.model.AppSettings", "import chromahub.rhythm.app.R\\nimport chromahub.rhythm.app.shared.data.model.AppSettings"),
+    ("import androidx.compose.foundation.background", "import androidx.compose.foundation.Image\nimport androidx.compose.foundation.background"),
+    ("import androidx.compose.ui.graphics.Shape", "import androidx.compose.ui.graphics.Shape\nimport androidx.compose.ui.layout.ContentScale\nimport androidx.compose.ui.res.painterResource"),
+    ("import chromahub.rhythm.app.shared.data.model.AppSettings", "import chromahub.rhythm.app.R\nimport chromahub.rhythm.app.shared.data.model.AppSettings"),
 ):
     if old not in placeholder_data:
         raise SystemExit(f"Nova fallback placeholder import anchor missing: {old}")
