@@ -24,6 +24,44 @@ shutil.copyfile(welcome_asset, drawable_nodpi / "nova_fallback_cover.webp")
 shutil.copyfile(icon_asset, mipmap_nodpi / "ic_launcher.webp")
 shutil.copyfile(icon_asset, mipmap_nodpi / "ic_launcher_round.webp")
 
+# Use the supplied Nova fallback artwork in both Coil requests and Compose
+# placeholders, so resource shrinking keeps it in the final APK.
+image_utils_path = Path("app/src/main/java/chromahub/rhythm/app/util/ImageUtils.kt")
+image_utils_data = image_utils_path.read_text()
+for old in ("placeholder(R.drawable.rhythm_logo)", "error(R.drawable.rhythm_logo)"):
+    if old not in image_utils_data:
+        raise SystemExit(f"Expected image fallback hook missing: {old}")
+image_utils_data = image_utils_data.replace("placeholder(R.drawable.rhythm_logo)", "placeholder(R.drawable.nova_fallback_cover)")
+image_utils_data = image_utils_data.replace("error(R.drawable.rhythm_logo)", "error(R.drawable.nova_fallback_cover)")
+image_utils_path.write_text(image_utils_data)
+
+placeholder_path = Path("app/src/main/java/chromahub/rhythm/app/shared/presentation/components/common/M3Placeholders.kt")
+placeholder_data = placeholder_path.read_text()
+for old, new in (
+    ("import androidx.compose.foundation.background", "import androidx.compose.foundation.Image\\nimport androidx.compose.foundation.background"),
+    ("import androidx.compose.ui.graphics.Shape", "import androidx.compose.ui.graphics.Shape\\nimport androidx.compose.ui.layout.ContentScale\\nimport androidx.compose.ui.res.painterResource"),
+    ("import chromahub.rhythm.app.shared.data.model.AppSettings", "import chromahub.rhythm.app.R\\nimport chromahub.rhythm.app.shared.data.model.AppSettings"),
+):
+    if old not in placeholder_data:
+        raise SystemExit(f"Nova fallback placeholder import anchor missing: {old}")
+    placeholder_data = placeholder_data.replace(old, new, 1)
+old_image = """            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                modifier = Modifier.size(iconSize),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )"""
+new_image = """            Image(
+                painter = painterResource(id = R.drawable.nova_fallback_cover),
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop
+            )"""
+if old_image not in placeholder_data:
+    raise SystemExit("Nova fallback placeholder image anchor missing.")
+placeholder_data = placeholder_data.replace(old_image, new_image, 1)
+placeholder_path.write_text(placeholder_data)
+
 # Replace inherited Rhythm logo drawables that are still referenced by the
 # upstream startup theme and older UI surfaces.
 drawable = root / "drawable"
