@@ -270,9 +270,46 @@ peq_audio_processor.write_text(audio_processor_data)
 # Regression test: prove the actual double-precision engine processes all 64 filters.
 peq_test = root / "app/src/test/java/chromahub/rhythm/app/audio/PeqFitterTest.kt"
 test_data = peq_test.read_text()
+test_case = '''    @Test
+    fun nativeAutoEqBassAndTiltAppendShapingWithoutChanging64ImportedFilters() {
+        val original = List(64) { index ->
+            PeqFilter(PeqFilterType.PEAKING, 30.0 + index * 295.0, 0.1, 1.0)
+        }
+        val base = PeqSettings(preampDb = -5.3, filters = original, sourceName = "Native 64")
+        val bass = PeqFitter.appendTargetShaping(base, bassGainDb = 3.0)
+        assertEquals(original, bass.filters.take(64))
+        assertTrue(bass.filters.size > 64)
+        assertTrue(PeqMath.filtersDb(bass.filters, 45.0) > PeqMath.filtersDb(original, 45.0) + 1.0)
+
+        val tilt = PeqFitter.appendTargetShaping(base, tiltDbPerOctave = 0.5)
+        assertEquals(original, tilt.filters.take(64))
+        assertTrue(
+            PeqMath.filtersDb(tilt.filters, 10_000.0) - PeqMath.filtersDb(tilt.filters, 100.0) >
+            PeqMath.filtersDb(original, 10_000.0) - PeqMath.filtersDb(original, 100.0) + 1.0
+        )
+    }
+
+    @Test
+    fun combinedGraphicNativeAndTargetShapingFiltersFitInside160SlotEngine() {
+        val graphic = List(64) { index -> PeqFilter(PeqFilterType.PEAKING, 30.0 + index * 300.0, 0.1, 1.0) }
+        val native = List(64) { index -> PeqFilter(PeqFilterType.PEAKING, 35.0 + index * 290.0, 0.1, 1.0) }
+        val shaped = PeqFitter.appendTargetShaping(PeqSettings(filters = native), 2.0, 0.3)
+        val combined = chromahub.rhythm.app.infrastructure.audio.peq.NovaEqBankPolicy.resolve(
+            PeqSettings(filters = graphic), shaped, true, true
+        )
+        assertEquals(138, combined.filters.size)
+        val processor = ParametricEqProcessor().apply {
+            configure(48_000, 2)
+            updateSettings(combined)
+            setEnabled(true)
+        }
+        val samples = DoubleArray(2048) { 0.1 * sin(2.0 * PI * 440.0 * (it / 2) / 48_000.0) }
+        processor.process(samples, samples.size)
+        assertTrue(samples.all { it.isFinite() })
+    }
+
+'''
 test_anchor = "    @Test\n    fun deviceAutoEqMapRoundTripPersistsBindings() {"
-if "import kotlin.math.pow" not in test_data:
-    test_data = test_data.replace("import kotlin.math.sin", "import kotlin.math.sin\nimport kotlin.math.pow")
 test_case = '''    @Test
     fun bandPassAndBandStopFiltersParseRoundTripAndShapeTheirCenterFrequency() {
         val raw = """
