@@ -271,10 +271,10 @@ peq_audio_processor.write_text(audio_processor_data)
 peq_test = root / "app/src/test/java/chromahub/rhythm/app/audio/PeqFitterTest.kt"
 test_data = peq_test.read_text()
 if "import kotlin.math.pow" not in test_data:
-    package_line = re.search(r"^package [^\\n]+\\n", test_data, re.MULTILINE)
+    package_line = re.search(r"^package [^\n]+\n", test_data, re.MULTILINE)
     if not package_line:
         raise SystemExit("PEQ test package declaration not found; refusing import patch.")
-    test_data = test_data[:package_line.end()] + "\\nimport kotlin.math.pow\\n" + test_data[package_line.end():]
+    test_data = test_data[:package_line.end()] + "\nimport kotlin.math.pow\n" + test_data[package_line.end():]
 test_case = '''    @Test
     fun nativeAutoEqBassAndTiltAppendShapingWithoutChanging64ImportedFilters() {
         val original = List(64) { index ->
