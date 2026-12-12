@@ -255,21 +255,18 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Publish Nova AI release for in-app updater
-        if: env.NOVA_SIGNING_CONFIGURED == 'true'
+      - name: Publish Nova AI release
+        if: success()
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ env.NOVA_VERSION_NAME }}
-          name: ${{ env.NOVA_VERSION_NAME }}
+          name: Nova AI ${{ env.NOVA_VERSION_NAME }}
           body: |
-            Nova AI Music Player release.
-            Download the ARM64 APK from this release to update Nova AI.
+            Nova AI Music Player ARM64 build.
+
+            ${{ env.NOVA_SIGNING_CONFIGURED == 'true' && 'Signed release. In-app updates are supported.' || 'Unsigned/custom-key-unconfigured test release. If Android rejects an update over an existing installation, uninstall the previous Nova build before installing this APK. Configure NOVA_SIGNING_BUNDLE_BASE64 for consistent signed in-app updates.' }}
           files: upstream/app/build/outputs/apk/github/release/Nova-AI-Music-Player-arm64-v8a.apk
           overwrite_files: true
-          make_latest: true
+          prerelease: ${{ env.NOVA_SIGNING_CONFIGURED != 'true' }}
+          make_latest: ${{ env.NOVA_SIGNING_CONFIGURED == 'true' }}
           fail_on_unmatched_files: true
-      - name: Explain update release signing requirement
-        if: env.NOVA_SIGNING_CONFIGURED != 'true'
-        run: |
-          echo "The APK artifact is available for manual testing."
-          echo "Configure the NOVA_SIGNING_BUNDLE_BASE64 repository secret to publish signed, installable in-app updates."
