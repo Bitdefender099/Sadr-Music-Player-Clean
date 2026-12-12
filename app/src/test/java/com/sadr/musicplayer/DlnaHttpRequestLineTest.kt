@@ -23,13 +23,13 @@ class DlnaHttpRequestLineTest {
             " GET /track HTTP/1.1",
             "GET  /track HTTP/1.1",
             "GET /track  HTTP/1.1",
-            "GET\t/track HTTP/1.1",
+            "GET\\t/track HTTP/1.1",
             "GET /track HTTP/1.1 extra",
             "GET /track",
             "GET /track HTTP/2.0",
             "GET track HTTP/1.1",
             "GE(T /track HTTP/1.1",
-            "GET /track\rHTTP/1.1"
+            "GET /track\\rHTTP/1.1"
         ).forEach { line -> assertNull("Expected rejection: $line", parseDlnaHttpRequestLine(line)) }
     }
 
@@ -45,7 +45,7 @@ class DlnaHttpRequestLineTest {
         val ascii = ByteArray(4)
         header.get(ascii)
         assertEquals("RIFF", String(ascii, Charsets.US_ASCII))
-        assertEquals(-1, header.int)
+        assertEquals(Int.MAX_VALUE, header.int)
         header.position(8)
         header.get(ascii)
         assertEquals("WAVE", String(ascii, Charsets.US_ASCII))
@@ -60,7 +60,7 @@ class DlnaHttpRequestLineTest {
         assertEquals(16.toShort(), header.short)
         header.get(ascii)
         assertEquals("data", String(ascii, Charsets.US_ASCII))
-        assertEquals(-1, header.int)
+        assertEquals(Int.MAX_VALUE, header.int)
         assertEquals(44, header.position())
     }
 

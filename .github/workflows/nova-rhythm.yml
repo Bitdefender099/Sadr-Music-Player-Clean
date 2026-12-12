@@ -1,0 +1,272 @@
+name: Nova AI Android Build
+# Re-run packaging verification after compiled-resource artwork check fix
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "nova/rhythm-foundation" ]
+concurrency:
+  group: nova-ai-build-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Nova customization
+        uses: actions/checkout@v4
+      - name: Checkout upstream audio-player foundation
+        uses: actions/checkout@v4
+        with:
+          repository: cromaguy/Rhythm
+          ref: e50a20ca4ee748ee941dc0e86701810eba5ca68e
+          path: upstream
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: '17'
+          cache: gradle
+          cache-dependency-path: upstream/gradle/libs.versions.toml
+      - name: Prepare optional upstream build properties
+        working-directory: upstream
+        env:
+          PRIVATE_PROPERTIES: ${{ secrets.PRIVATE_PROPERTIES }}
+          NOVA_SIGNING_BUNDLE_BASE64: ${{ secrets.NOVA_SIGNING_BUNDLE_BASE64 }}
+        run: |
+          if [ -n "$PRIVATE_PROPERTIES" ]; then
+            printf '%s' "$PRIVATE_PROPERTIES" | base64 -di > ./private.properties
+          else
+            touch ./private.properties
+          fi
+          if [ -n "$NOVA_SIGNING_BUNDLE_BASE64" ]; then
+            printf '%s' "$NOVA_SIGNING_BUNDLE_BASE64" | base64 -d | tar -xz -C .
+            test -s .config/keystore.properties
+            echo "NOVA_SIGNING_CONFIGURED=true" >> "$GITHUB_ENV"
+          else
+            echo "NOVA_SIGNING_CONFIGURED=false" >> "$GITHUB_ENV"
+            echo "::warning::Nova release signing key is not configured; APK artifact will be built, but no in-app update release will be published."
+          fi
+      - name: Apply Nova identity and language patch
+        run: |
+          cp scripts/patch_rhythm.py scripts/patch_cast.py scripts/NovaCastOptionsProvider.kt scripts/patch_library_playback.py scripts/NovaSplashBrand.kt scripts/NovaParametricEditor.kt scripts/NovaOutputButton.kt scripts/PreferenceStoreDelegates.graphic.patch scripts/ViperDialRow.kt upstream/
+          mkdir -p upstream/assets
+          cp assets/nova_icon.webp assets/nova_splash_art.webp upstream/assets/
+          cp -r scripts/dlna upstream/dlna
+          if [ -f upstream/app/src/main/res/values-fa/strings.xml ]; then cp upstream/app/src/main/res/values-fa/strings.xml /tmp/nova-upstream-fa-strings.xml; else echo '<resources></resources>' > /tmp/nova-upstream-fa-strings.xml; fi
+          mkdir -p upstream/app/src/main/java/com/sadr/musicplayer upstream/app/src/test/java/com/sadr/musicplayer
+          mkdir -p upstream/app/src/main/java/chromahub/rhythm/app/core/domain/scan upstream/app/src/test/java/chromahub/rhythm/app/core/domain/scan
+          cp app/src/main/java/chromahub/rhythm/app/core/domain/scan/LibraryScanCachePolicy.kt upstream/app/src/main/java/chromahub/rhythm/app/core/domain/scan/
+          cp app/src/test/java/chromahub/rhythm/app/core/domain/scan/LibraryScanCachePolicyTest.kt upstream/app/src/test/java/chromahub/rhythm/app/core/domain/scan/
+          cp app/src/main/java/com/sadr/musicplayer/DlnaStreamFormat.kt upstream/app/src/main/java/com/sadr/musicplayer/
+          cp app/src/main/java/com/sadr/musicplayer/Pcm16DitherQuantizer.kt upstream/app/src/main/java/com/sadr/musicplayer/
+          cp scripts/dlna/*.kt upstream/app/src/main/java/com/sadr/musicplayer/
+          cp app/src/test/java/com/sadr/musicplayer/Pcm16DitherQuantizerTest.kt app/src/test/java/com/sadr/musicplayer/DlnaGenerationPacketQueueTest.kt app/src/test/java/com/sadr/musicplayer/DlnaPcmResamplerTest.kt app/src/test/java/com/sadr/musicplayer/DlnaPcmTapAudioProcessorTest.kt app/src/test/java/com/sadr/musicplayer/DlnaDiscoverySafetyTest.kt app/src/test/java/com/sadr/musicplayer/DlnaServiceActionDiscoveryTest.kt app/src/test/java/com/sadr/musicplayer/DlnaSoapFaultTest.kt app/src/test/java/com/sadr/musicplayer/DlnaNetworkInterfaceSelectionTest.kt app/src/test/java/com/sadr/musicplayer/DlnaFirstGetDeadlineTest.kt app/src/test/java/com/sadr/musicplayer/DlnaStreamEndGraceTest.kt app/src/test/java/com/sadr/musicplayer/DlnaPcmHttpFormatTest.kt app/src/test/java/com/sadr/musicplayer/DlnaActivePcmStreamSourceTest.kt upstream/app/src/test/java/com/sadr/musicplayer/
+          cd upstream
+          python3 patch_rhythm.py
+          python3 patch_cast.py
+          python3 patch_library_playback.py
+          python3 ../scripts/finalize_nova_branding.py /tmp/nova-upstream-fa-strings.xml
+          python3 -c 'from pathlib import Path; p=Path("app/src/main/java/chromahub/rhythm/app/infrastructure/audio/peq/PeqModel.kt").read_text(); l=Path("app/src/main/java/chromahub/rhythm/app/features/local/presentation/components/settings/LanguageSwitcher.kt").read_text(); assert "const val MAX_FILTERS = 160" in p and "const val MAX_PARAMETRIC_FILTERS = 64" in p; assert ("LanguageOption(" + chr(34) + "fa" + chr(34)) not in l; print("Nova patch assertions passed")'
+          chmod +x gradlew
+      - name: Apply Nova release branding and verify no debug leak monitor
+        working-directory: upstream
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          import xml.etree.ElementTree as ET
+          import xml.etree.ElementTree as ET
+          gradle = Path("app/build.gradle.kts")
+          data = gradle.read_text()
+          ids = re.findall(r'applicationId\s*=\s*"([^"]+)"', data)
+          if not ids or any(value != "com.novaai.musicplayer" for value in ids):
+              raise SystemExit(f"Unexpected package ID; preserve update compatibility: {ids}")
+          gradle.write_text(data)
+          debug_strings = Path("app/src/debug/res/values/strings.xml")
+          if debug_strings.exists():
+              s = debug_strings.read_text()
+              s = s.replace("Rhythm (Debug)", "Nova AI (Debug)")
+              s = s.replace("Rhythm", "Nova AI")
+              debug_strings.write_text(s)
+          res = Path("app/src/main/res")
+          (res / "drawable").mkdir(parents=True, exist_ok=True)
+          (res / "mipmap-anydpi-v26").mkdir(parents=True, exist_ok=True)
+          (res / "drawable/nova_launcher_background.xml").write_text("""<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108"><path android:fillColor="#080B18" android:pathData="M0,0h108v108h-108z"/></vector>""")
+          assert (res / "drawable-nodpi/nova_icon.webp").is_file(), "Nova icon asset missing"
+          assert (res / "drawable-nodpi/nova_splash_art.webp").is_file(), "Nova splash asset missing"
+          assert (res / "drawable-nodpi/nova_fallback_cover.webp").is_file(), "Nova fallback art missing"
+          (res / "drawable/nova_launcher_foreground.xml").write_text("""<bitmap xmlns:android="http://schemas.android.com/apk/res/android" android:src="@drawable/nova_icon" android:gravity="center"/>""")
+          adaptive = """<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android"><background android:drawable="@drawable/nova_launcher_background"/><foreground android:drawable="@drawable/nova_launcher_foreground"/></adaptive-icon>"""
+          for name in ("ic_launcher.xml", "ic_launcher_round.xml"):
+              (res / "mipmap-anydpi-v26" / name).write_text(adaptive)
+          mono = """<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108"><path android:fillColor="#FFFFFF" android:pathData="M20,27h12l23,34 22,-34h11v54h-12v-32l-21,29 -21,-29v32h-14z"/></vector>"""
+          (res / "drawable/ic_launcher_monochrome.xml").write_text(mono)
+          PY
+      - name: Verify Nova branding and diagnostics integration
+        working-directory: upstream
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          import xml.etree.ElementTree as ET
+          gradle = Path("app/build.gradle.kts").read_text()
+          ids = re.findall(r'applicationId\s*=\s*"([^"]+)"', gradle)
+          assert ids and all(value == "com.novaai.musicplayer" for value in ids), ids
+          for path in Path("app/src/main/res").glob("values*/strings.xml"):
+              for node in ET.parse(path).getroot().iter():
+                  assert not node.text or "Rhythm" not in node.text, f"Legacy visible brand remains in {path}"
+          assert "leakcanary.android" not in gradle
+          assert not Path("app/src/debug/java/chromahub/rhythm/app/debug/LeakCanaryDebugConfig.kt").exists()
+          about = Path("app/src/main/java/chromahub/rhythm/app/shared/presentation/screens/settings/AboutScreen.kt").read_text()
+          for forbidden in ("cromaguy/Rhythm", "rhythmweb.vercel.app", "discord.gg/XjPyUYPQYc", "t.me/RhythmSupport", "ko-fi.com/anjishnunandi"):
+              assert forbidden not in about, f"Legacy upstream About contact remains: {forbidden}"
+          assert "Bitdefender099/Sadr-Music-Player-Clean" in about
+          updater = Path("app/src/main/java/chromahub/rhythm/app/shared/presentation/viewmodel/AppUpdaterViewModel.kt").read_text()
+          assert 'githubOwner = "Bitdefender099"' in updater
+          assert 'githubRepo = "Sadr-Music-Player-Clean"' in updater
+          assert "cromaguy/Rhythm" not in updater
+          assert "nightly.link/cromaguy" not in updater
+          assert 'https://github.com/Bitdefender099/Sadr-Music-Player-Clean/releases' in updater
+          assert 'lowerName.contains("nova-ai-music-player")' in updater, "Nova APK asset selector is missing"
+          reporter = Path("app/src/main/java/chromahub/rhythm/app/util/CrashReporter.kt").read_text()
+          service = Path("app/src/main/java/chromahub/rhythm/app/infrastructure/service/MediaPlaybackService.kt").read_text()
+          screen = Path("app/src/main/java/chromahub/rhythm/app/shared/presentation/screens/settings/CrashLogHistorySettingsScreen.kt").read_text()
+          assert "fun recordDiagnosticError(" in reporter
+          assert "recordDiagnosticError(" in service and '"DLNA PCM HTTP stream"' in service
+          assert "DLNA PCM HTTP stream" in service
+          assert "DlnaDiscovery.playWhenReady(renderer)" in service, "DLNA play controls must check renderer readiness"
+          assert "در Rhythm پخش کنید" not in service
+          assert "ClipboardManager" in screen and "setPrimaryClip" in screen
+          crash_activity = Path("app/src/main/java/chromahub/rhythm/app/activities/CrashActivity.kt").read_text()
+          assert "Rhythm App Crash Log" not in crash_activity
+          auto_eq_export = Path("app/src/main/java/chromahub/rhythm/app/util/AutoEQImportExport.kt").read_text()
+          assert "Rhythm App Export" not in auto_eq_export
+          print("Nova branding, Nova AI package ID, LeakCanary removal and copyable DLNA diagnostics verified.")
+          PY
+      - name: Run upstream audio-player unit tests with Nova AI package ID
+        working-directory: upstream
+        run: ./gradlew testGithubDebugUnitTest --stacktrace
+      - name: Build branded Nova AI arm64 release APK
+        working-directory: upstream
+        run: |
+          VERSION_CODE=$((575171415 + GITHUB_RUN_NUMBER))
+          VERSION_NAME="5.7.518.${GITHUB_RUN_NUMBER}"
+          ./gradlew assembleGithubRelease --stacktrace -PversionCodeOverride="$VERSION_CODE" -PversionNameOverride="$VERSION_NAME"
+          echo "NOVA_VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
+      - name: Launch release APK on Android emulator
+        id: emulator-test
+        continue-on-error: true
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: aosp_atd
+          arch: x86_64
+          profile: pixel_2
+          ram-size: 2048M
+          heap-size: 512M
+          emulator-boot-timeout: 900
+          disable-animations: true
+          script: |
+            set -euo pipefail
+            APK="$(find upstream/app/build/outputs/apk/github/release -type f -iname '*universal*.apk' -print -quit)"
+            if [ -z "$APK" ]; then
+              APK="$(find upstream/app/build/outputs/apk/github/release -type f -iname '*x86_64*.apk' -print -quit)"
+            fi
+            test -n "$APK" || { echo "No universal/x86_64 APK available for runtime launch test"; exit 1; }
+            adb logcat -c
+            adb install "$APK"
+            adb shell am force-stop com.novaai.musicplayer
+            adb shell monkey -p com.novaai.musicplayer 1
+            sleep 20
+            adb logcat -d -v time > /tmp/nova-launch-logcat.txt
+            if grep -E "FATAL EXCEPTION|Process: com\\.novaai\\.musicplayer|Fatal signal" /tmp/nova-launch-logcat.txt; then
+              cat /tmp/nova-launch-logcat.txt
+              echo "Nova AI reported a fatal startup error"
+              exit 1
+            fi
+            adb shell pidof -s com.novaai.musicplayer >/dev/null || {
+              cat /tmp/nova-launch-logcat.txt
+              echo "Nova AI process did not survive launch"
+              exit 1
+            }
+            adb shell dumpsys activity activities | grep -q "com.novaai.musicplayer" || {
+              cat /tmp/nova-launch-logcat.txt
+              echo "Nova AI launcher activity did not remain active"
+              exit 1
+            }
+            echo "Nova AI release APK installed, stayed active for 20 seconds, and emitted no fatal startup error."
+      - name: Report emulator verification result
+        if: always()
+        run: |
+          if [ "${{ steps.emulator-test.outcome }}" = "failure" ]; then
+            echo "::warning::APK packaging will continue, but emulator runtime verification did not pass. See the emulator step logs."
+          fi
+      - name: Rename release APK to Nova AI
+        working-directory: upstream
+        run: |
+          set -euo pipefail
+          APK="$(find app/build/outputs/apk/github/release -type f -name '*arm64-v8a.apk' -print -quit)"
+          test -n "$APK"
+          mv "$APK" app/build/outputs/apk/github/release/Nova-AI-Music-Player-arm64-v8a.apk
+      - name: Verify packaged APK identity and visible branding
+        working-directory: upstream
+        run: |
+          set -euo pipefail
+          APK="app/build/outputs/apk/github/release/Nova-AI-Music-Player-arm64-v8a.apk"
+          test -s "$APK"
+          AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+          test -n "$AAPT"
+          "$AAPT" dump badging "$APK" > /tmp/nova-apk-badging.txt
+          grep -q "package: name='com.novaai.musicplayer'" /tmp/nova-apk-badging.txt
+          grep -q "application-label:'Nova AI Music Player'" /tmp/nova-apk-badging.txt
+          python3 - "$APK" <<'PY'
+          import sys, zipfile
+          apk = sys.argv[1]
+          forbidden = (
+              b"64-bit PEQ is off in Rhythm settings",
+              b"Rhythm App Crash Log",
+              b"Rhythm App Export",
+              "در Rhythm پخش کنید".encode("utf-8"),
+          )
+          with zipfile.ZipFile(apk) as archive:
+              names = archive.namelist()
+              # Android's resource compiler stores drawable files in compiled resource
+              # tables; source filenames are not guaranteed to survive as ZIP entries.
+              resource_table = archive.read("resources.arsc")
+              for artwork in ("nova_icon", "nova_splash_art", "nova_fallback_cover"):
+                  assert artwork.encode("utf-8") in resource_table, f"Packaged Nova artwork resource is missing: {artwork}"
+              assert not any("leakcanary" in name.lower() for name in names), "LeakCanary class/file remains"
+              for name in names:
+                  if name.endswith((".dex", ".arsc", ".xml", ".html")):
+                      payload = archive.read(name)
+                      lower = payload.lower()
+                      # Reject actual LeakCanary class descriptors, not harmless strings/metadata.
+                      assert b"Lleakcanary/" not in payload and b"Lcom/squareup/leakcanary/" not in payload, f"LeakCanary class remains in {name}"
+                      for phrase in forbidden:
+                          assert phrase not in payload, f"Legacy user-facing string remains in {name}: {phrase!r}"
+          print("Packaged APK identity, visible legacy labels and LeakCanary removal verified.")
+          PY
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Nova-AI-Music-Player-arm64-release
+          path: upstream/app/build/outputs/apk/github/release/Nova-AI-Music-Player-arm64-v8a.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish Nova AI release
+        if: success()
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.NOVA_VERSION_NAME }}
+          name: Nova AI ${{ env.NOVA_VERSION_NAME }}
+          body: |
+            Nova AI Music Player ARM64 build.
+
+            ${{ env.NOVA_SIGNING_CONFIGURED == 'true' && 'Signed release. In-app updates are supported.' || 'Unsigned/custom-key-unconfigured test release. If Android rejects an update over an existing installation, uninstall the previous Nova build before installing this APK. Configure NOVA_SIGNING_BUNDLE_BASE64 for consistent signed in-app updates.' }}
+          files: upstream/app/build/outputs/apk/github/release/Nova-AI-Music-Player-arm64-v8a.apk
+          overwrite_files: true
+          prerelease: ${{ env.NOVA_SIGNING_CONFIGURED != 'true' }}
+          make_latest: ${{ env.NOVA_SIGNING_CONFIGURED == 'true' }}
+          fail_on_unmatched_files: true

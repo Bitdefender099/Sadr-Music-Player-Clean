@@ -8,12 +8,23 @@ import org.junit.Test
 
 class DlnaStreamFormatTest {
     @Test
-    fun prefersWavWhenRendererAdvertisesIt() {
+    fun prefers48KhzStereoL16OverWavWhenBothAreAdvertised() {
         val selected = selectDlnaStreamFormat(
             listOf(
-                DlnaProtocolInfo("http-get", "*", "audio/L16;rate=48000;channels=2", "*"),
-                DlnaProtocolInfo("http-get", "*", "audio/wav", "*")
+                DlnaProtocolInfo("http-get", "*", "audio/wav", "*"),
+                DlnaProtocolInfo("http-get", "*", "audio/L16;rate=48000;channels=2", "*")
             )
+        )
+        assertEquals(
+            DlnaStreamFormat("audio/L16;rate=48000;channels=2", rawLpcm = true),
+            selected
+        )
+    }
+
+    @Test
+    fun fallsBackToWavWhenCompatibleL16IsNotAdvertised() {
+        val selected = selectDlnaStreamFormat(
+            listOf(DlnaProtocolInfo("http-get", "*", "audio/wav", "*"))
         )
         assertEquals(DlnaStreamFormat("audio/wav", rawLpcm = false), selected)
     }

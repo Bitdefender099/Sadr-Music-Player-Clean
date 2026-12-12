@@ -13,7 +13,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * a live WAV response, the remote stream is failed and local playback continues.
  */
 @UnstableApi
-class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor, DlnaTrackPcmSource {
+class DlnaPcmTapAudioProcessor(queueCapacity: Int = 512) : AudioProcessor, DlnaTrackPcmSource {
     data class PcmFormat(val sampleRate: Int, val channelCount: Int)
 
     private val packets = DlnaGenerationPacketQueue(queueCapacity)
@@ -75,6 +75,17 @@ class DlnaPcmTapAudioProcessor(queueCapacity: Int = 192) : AudioProcessor, DlnaT
     }
 
     override fun hasOverflowed(): Boolean = overflowed.get()
+
+    override fun diagnosticSummary(): String {
+        val stats = packets.snapshot()
+        return "queueDepth=${stats.depth}/${stats.capacity}" +
+            " | queueHighWater=${stats.highWaterMark}" +
+            " | offeredPackets=${stats.offeredPackets}" +
+            " | consumedPackets=${stats.consumedPackets}" +
+            " | preRollDroppedPackets=${stats.preRollDroppedPackets}" +
+            " | fullQueueEvents=${stats.fullQueueEvents}" +
+            " | overflowed=${overflowed.get()}"
+    }
 
     fun clearStream() {
         packets.clear(resetConsumerStarted = true)

@@ -11,21 +11,24 @@ internal data class DlnaStreamFormat(
 
 internal fun selectDlnaStreamFormat(protocols: List<DlnaProtocolInfo>): DlnaStreamFormat? {
     val httpGet = protocols.filter { it.protocol.equals("http-get", ignoreCase = true) }
-    val supportsWav = httpGet.any {
-        val format = it.contentFormat.substringBefore(';').trim()
-        format == "*" || format.equals("audio/wav", true) || format.equals("audio/x-wav", true)
-    }
-    if (supportsWav) return DlnaStreamFormat("audio/wav", rawLpcm = false)
-
+    // Prefer native signed PCM when explicitly advertised. The Sony BDV-E880
+    // accepts 48 kHz stereo L16, while the live WAV response has an unknown
+    // final length and is less reliable with this renderer.
     val supports48kStereoL16 = httpGet.any { protocol ->
         val format = protocol.contentFormat.trim()
         format.substringBefore(';').equals("audio/L16", true) &&
             Regex("(?:^|;)\\s*rate\\s*=\\s*48000(?:;|$)", RegexOption.IGNORE_CASE).containsMatchIn(format) &&
             Regex("(?:^|;)\\s*channels\\s*=\\s*2(?:;|$)", RegexOption.IGNORE_CASE).containsMatchIn(format)
     }
-    return if (supports48kStereoL16) {
-        DlnaStreamFormat("audio/L16;rate=48000;channels=2", rawLpcm = true)
-    } else null
+    if (supports48kStereoL16) {
+        return DlnaStreamFormat("audio/L16;rate=48000;channels=2", rawLpcm = true)
+    }
+
+    val supportsWav = httpGet.any {
+        val format = it.contentFormat.substringBefore(';').trim()
+        format == "*" || format.equals("audio/wav", true) || format.equals("audio/x-wav", true)
+    }
+    return if (supportsWav) DlnaStreamFormat("audio/wav", rawLpcm = false) else null
 }
 
 /** The tap emits little-endian PCM16; DLNA audio/L16 is signed big-endian PCM. */

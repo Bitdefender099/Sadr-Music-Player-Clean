@@ -57,8 +57,8 @@ class DlnaPcmTapAudioProcessorTest {
         val packet = tap.takePacket(0)
         assertNotNull(packet)
         val networkPcm = ByteBuffer.wrap(packet!!).order(ByteOrder.LITTLE_ENDIAN)
-        assertEquals(1_000.toShort(), networkPcm.short)
-        assertEquals((-1_000).toShort(), networkPcm.short)
+        assertTrue(kotlin.math.abs(networkPcm.short.toInt() - 1_000) <= 1)
+        assertTrue(kotlin.math.abs(networkPcm.short.toInt() + 1_000) <= 1)
         assertEquals(DlnaPcmTapAudioProcessor.PcmFormat(48_000, 2), tap.currentFormat())
     }
 
@@ -89,16 +89,16 @@ class DlnaPcmTapAudioProcessorTest {
 
         tap.queueInput(input(1_000))
         val firstPacket = ByteBuffer.wrap(tap.takePacket(0)!!).order(ByteOrder.LITTLE_ENDIAN)
-        assertEquals(1_000.toShort(), firstPacket.short)
-        assertEquals(1_000.toShort(), firstPacket.short)
+        assertTrue(kotlin.math.abs(firstPacket.short.toInt() - 1_000) <= 1)
+        assertTrue(kotlin.math.abs(firstPacket.short.toInt() - 1_000) <= 1)
 
         tap.streamingEnabled = false
         tap.streamingEnabled = true
         tap.queueInput(input(7_000))
 
         val restartedPacket = ByteBuffer.wrap(tap.takePacket(0)!!).order(ByteOrder.LITTLE_ENDIAN)
-        assertEquals(7_000.toShort(), restartedPacket.short)
-        assertEquals(7_000.toShort(), restartedPacket.short)
+        assertTrue(kotlin.math.abs(restartedPacket.short.toInt() - 7_000) <= 1)
+        assertTrue(kotlin.math.abs(restartedPacket.short.toInt() - 7_000) <= 1)
     }
 
     @Test
@@ -125,10 +125,10 @@ class DlnaPcmTapAudioProcessorTest {
         repeat(12) {
             assertEquals(
                 "No samples from before the seek may remain in FIR history",
-                7_000.toShort(),
-                pcm.short
+                true,
+                kotlin.math.abs(pcm.short.toInt() - 7_000) <= 1
             )
-            assertEquals(7_000.toShort(), pcm.short)
+            assertTrue(kotlin.math.abs(pcm.short.toInt() - 7_000) <= 1)
         }
         assertTrue("The discarded pre-seek queue must remain empty", tap.takePacket(0) == null)
     }
@@ -207,6 +207,25 @@ class DlnaPcmTapAudioProcessorTest {
 
         assertTrue("A full queue after the reader attaches is real backpressure", tap.hasOverflowed())
         assertFalse(tap.streamingEnabled)
+    }
+
+    @Test
+    fun defaultQueueRetainsObservedSizeBurstWithoutPrematureDlnaFailure() {
+        val tap = configuredTap()
+        fun inputBlock(): ByteBuffer = ByteBuffer.allocateDirect(2_048 * 4)
+            .order(ByteOrder.nativeOrder())
+            .apply { repeat(2_048) { putShort(1_000).putShort((-1_000).toShort()) } }
+            .apply { flip() }
+
+        // The reported Android receiver fell behind by about 213 packets before
+        // the old 192-packet queue failed. Keep a larger burst without a reader.
+        repeat(300) {
+            tap.queueInput(inputBlock())
+            tap.getOutput().apply { position(limit()) }
+        }
+
+        assertFalse("A 300-packet startup/network burst must fit the 512-packet default queue", tap.hasOverflowed())
+        assertTrue(tap.diagnosticSummary().contains("queueDepth=300/512"))
     }
 
     @Test

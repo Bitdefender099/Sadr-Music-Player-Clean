@@ -8,6 +8,7 @@ import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.NetworkInterface
 import java.net.ServerSocket
+import java.io.OutputStream
 import java.net.Socket
 import java.net.SocketException
 import java.util.UUID
@@ -18,15 +19,12 @@ private const val DEFAULT_TRACK_BOUNDARY_GRACE_NANOS = 3_000_000_000L
 private const val FIRST_GET_ACCEPT_POLL_MILLIS = 1_000
 private const val FIRST_GET_TIMEOUT_NANOS = 30_000_000_000L
 
-/**
- * Streams the already-processed PCM tap as a live WAV response.
- * Queue overflow is a failed remote stream, never a reason to block local playback.
- */
 @OptIn(UnstableApi::class)
 class DlnaPcmHttpServer(
     private val tap: DlnaPcmStreamSource,
     private val onStreamCompleted: () -> Unit = {},
-    private val onStreamFailed: () -> Unit = {}
+    private val onStreamFailed: (String) -> Unit = {},
+    private val streamFormat: DlnaPcmHttpFormat = DlnaPcmHttpFormat.WAV
 ) : AutoCloseable {
     private val running = AtomicBoolean(false)
     @Volatile private var serverSocket: ServerSocket? = null
@@ -35,13 +33,19 @@ class DlnaPcmHttpServer(
     @Volatile private var requestPath = ""
     @Volatile private var servingGetRequest = false
     @Volatile private var mediaGetAccepted = false
+    @Volatile private var lastRequestLine = ""
+    @Volatile private var lastClientAddress = "unknown"
+    @Volatile private var lastHttpStatus = "not requested"
+    @Volatile private var pcmPacketsWritten = 0L
+    @Volatile private var pcmBytesWritten = 0L
+    @Volatile private var failureReason = ""
 
     @Synchronized
     fun start(): String {
         check(worker?.isAlive != true) { "Previous PCM server worker is still shutting down" }
         check(running.compareAndSet(false, true)) { "PCM server is already running" }
         try {
-            val address = findLocalIpv4() ?: error("آدرس IPv4 شبکهٔ Wi-Fi پیدا نشد")
+            val address = findLocalIpv4() ?: error("No IPv4 address was found for the Wi-Fi network")
             val socket = ServerSocket().apply {
                 reuseAddress = true
                 soTimeout = FIRST_GET_ACCEPT_POLL_MILLIS
@@ -56,29 +60,41 @@ class DlnaPcmHttpServer(
                     try {
                         val result = socket.accept().use { client ->
                             activeClient = client
+                            lastClientAddress = client.inetAddress?.hostAddress ?: "unknown"
                             servingGetRequest = false
                             try { serve(client) } finally { activeClient = null }
                         }
                         when (result) {
                             StreamResult.COMPLETED -> { onStreamCompleted(); break }
                             StreamResult.FAILED -> {
-                                if (running.get()) onStreamFailed()
+                                if (running.get()) onStreamFailed(buildFailureDetails(failureReason.ifBlank { "PCM stream failed without a specific reason" }))
                                 break
                             }
                             StreamResult.CONTINUE -> Unit
                         }
-                    } catch (_: java.net.SocketTimeoutException) {
-                        // A renderer that never requests the media must not leave
-                        // the phone muted and the session marked active forever.
-                        if (running.get() && !mediaGetAccepted && firstGetDeadline.isExpired(System.nanoTime())) {
-                            onStreamFailed()
+                    } catch (failure: java.net.SocketTimeoutException) {
+                        // Distinguish a renderer that never requested the URL from a stalled HTTP client.
+                        if (running.get() && servingGetRequest) {
+                            failureReason = "Renderer HTTP request timed out while waiting for/sending PCM: ${failure.message ?: "socket timeout"}"
+                            onStreamFailed(buildFailureDetails(failureReason))
                             break
                         }
-                    } catch (_: SocketException) {
-                        if (running.get() && servingGetRequest) onStreamFailed()
+                        if (running.get() && !mediaGetAccepted && firstGetDeadline.isExpired(System.nanoTime())) {
+                            failureReason = "No HTTP GET for the advertised media URL arrived within 30 seconds. Last request: ${lastRequestLine.ifBlank { "none" }}"
+                            onStreamFailed(buildFailureDetails(failureReason))
+                            break
+                        }
+                    } catch (failure: SocketException) {
+                        if (running.get() && servingGetRequest) {
+                            failureReason = "Renderer socket disconnected during media transfer: ${failure.message ?: failure.javaClass.simpleName}"
+                            onStreamFailed(buildFailureDetails(failureReason))
+                        }
                         break
-                    } catch (_: Exception) {
-                        if (running.get() && servingGetRequest) onStreamFailed()
+                    } catch (failure: Exception) {
+                        if (running.get() && servingGetRequest) {
+                            failureReason = "HTTP server exception during media transfer: ${failure.javaClass.simpleName}: ${failure.message ?: "no message"}"
+                            onStreamFailed(buildFailureDetails(failureReason))
+                        }
                         if (servingGetRequest || !running.get()) break
                     }
                 }
@@ -106,6 +122,7 @@ class DlnaPcmHttpServer(
             writeError(client, 414, "URI Too Long")
             return StreamResult.CONTINUE
         } ?: return StreamResult.CONTINUE
+        lastRequestLine = request.take(512)
         val parsedRequest = parseDlnaHttpRequestLine(request)
         if (parsedRequest == null) {
             writeError(client, 400, "Bad Request")
@@ -149,41 +166,58 @@ class DlnaPcmHttpServer(
 
         val output = client.getOutputStream()
         if (parsedRequest.method == "HEAD") {
-            val probeHeaders = "HTTP/1.1 200 OK\r\nContent-Type: audio/wav\r\nConnection: close\r\n\r\n"
+            val probeHeaders = "HTTP/1.1 200 OK\r\nContent-Type: ${contentType()}\r\nConnection: close\r\n\r\n"
             output.write(probeHeaders.toByteArray(Charsets.US_ASCII))
             output.flush()
+            lastHttpStatus = "HEAD 200 ${contentType()}"
             return StreamResult.CONTINUE
         }
 
         mediaGetAccepted = true
         servingGetRequest = true
+        lastHttpStatus = "GET accepted; waiting for first PCM packet"
+        pcmPacketsWritten = 0L
+        pcmBytesWritten = 0L
         var firstPacket: ByteArray? = null
         var attempts = 0
         while (firstPacket == null && attempts < 40 && running.get()) {
-            if (tap.hasOverflowed()) return StreamResult.FAILED
+            if (tap.hasOverflowed()) {
+                failureReason = "PCM tap queue overflowed before the first packet was available"
+                return StreamResult.FAILED
+            }
             if (tap.isStreamEnded()) break
             firstPacket = tap.takePacket(250L)
             attempts++
         }
-        if (tap.hasOverflowed()) return StreamResult.FAILED
+        if (tap.hasOverflowed()) {
+            failureReason = "PCM tap queue overflowed while waiting for the first packet"
+            return StreamResult.FAILED
+        }
         val packet = firstPacket ?: run {
+            failureReason = "Renderer sent GET, but no PCM packet arrived within ${attempts * 250} ms; streamEnded=${tap.isStreamEnded()}"
             writeError(client, 503, "PCM Stream Not Ready")
             return StreamResult.FAILED
         }
         val format = tap.currentFormat() ?: run {
+            failureReason = "Renderer sent GET and PCM data was queued, but the tap reported no PCM format"
             writeError(client, 503, "PCM Format Not Ready")
             return StreamResult.FAILED
         }
 
         val headers = "HTTP/1.1 200 OK\r\n" +
-            "Content-Type: audio/wav\r\n" +
+            "Content-Type: ${contentType()}\r\n" +
             "Connection: close\r\n" +
             "transferMode.dlna.org: Streaming\r\n" +
-            "contentFeatures.dlna.org: DLNA.ORG_OP=00;DLNA.ORG_CI=1;DLNA.ORG_FLAGS=01700000000000000000000000000000\r\n\r\n"
+            "contentFeatures.dlna.org: ${dlnaContentFeatures()}\r\n\r\n"
         output.write(headers.toByteArray(Charsets.US_ASCII))
         output.flush()
-        output.write(wavHeader(format.sampleRate, format.channelCount, -1L))
-        output.write(packet)
+        lastHttpStatus = "GET 200 ${contentType()} ${format.sampleRate}Hz/${format.channelCount}ch"
+        if (streamFormat == DlnaPcmHttpFormat.WAV) {
+            output.write(wavHeader(format.sampleRate, format.channelCount, -1L))
+        }
+        writePcmPacket(output, packet)
+        pcmPacketsWritten++
+        pcmBytesWritten += packet.size
 
         // Media3 signals end-of-stream at individual media-item boundaries as
         // well as at the end of the whole playlist. The tap is reset by the
@@ -192,25 +226,60 @@ class DlnaPcmHttpServer(
         // can continue on the same renderer URI.
         val endGrace = DlnaStreamEndGrace(DEFAULT_TRACK_BOUNDARY_GRACE_NANOS)
         while (running.get()) {
-            if (tap.hasOverflowed()) return StreamResult.FAILED
+            if (tap.hasOverflowed()) {
+                failureReason = "PCM tap queue overflowed during renderer playback"
+                return StreamResult.FAILED
+            }
             val nextPacket = tap.takePacket(250L)
             if (nextPacket != null) {
                 endGrace.reset()
-                output.write(nextPacket)
+                writePcmPacket(output, nextPacket)
+                pcmPacketsWritten++
+                pcmBytesWritten += nextPacket.size
             } else if (tap.hasOverflowed()) {
+                failureReason = "PCM tap queue overflowed while waiting for the next renderer packet"
                 return StreamResult.FAILED
             } else if (endGrace.shouldFinish(tap.isStreamEnded(), System.nanoTime())) {
                 break
             }
         }
         output.flush()
+        if (!running.get()) failureReason = "PCM server was stopped while the renderer response was active"
         return if (running.get()) StreamResult.COMPLETED else StreamResult.FAILED
+    }
+
+    private fun buildFailureDetails(reason: String): String = buildString {
+        append(reason)
+        append(" | request=").append(lastRequestLine.ifBlank { "none" })
+        append(" | http=").append(lastHttpStatus)
+        append(" | client=").append(lastClientAddress)
+        append(" | pcmPackets=").append(pcmPacketsWritten)
+        append(" | pcmBytes=").append(pcmBytesWritten)
+        append(" | tapFormat=").append(tap.currentFormat()?.let { "${it.sampleRate}Hz/${it.channelCount}ch" } ?: "unavailable")
+        append(" | streamEnded=").append(tap.isStreamEnded())
+        append(" | overflowed=").append(tap.hasOverflowed())
+        append(" | tapDiagnostics=").append(tap.diagnosticSummary())
+    }
+
+    private fun contentType(): String = dlnaPcmContentType(streamFormat)
+
+    private fun dlnaContentFeatures(): String =
+        (if (streamFormat == DlnaPcmHttpFormat.L16) "DLNA.ORG_PN=LPCM;" else "") +
+            "DLNA.ORG_OP=00;DLNA.ORG_CI=1;DLNA.ORG_FLAGS=01700000000000000000000000000000"
+
+    private fun writePcmPacket(output: OutputStream, packet: ByteArray) {
+        if (streamFormat == DlnaPcmHttpFormat.L16) {
+            output.write(pcm16LittleEndianToBigEndian(packet))
+        } else {
+            output.write(packet)
+        }
     }
 
     private fun wavHeader(sampleRate: Int, channels: Int, pcmBytes: Long): ByteArray =
         buildDlnaWavHeader(sampleRate, channels, pcmBytes)
 
     private fun writeError(client: Socket, code: Int, reason: String) {
+        lastHttpStatus = "$code $reason"
         val body = "HTTP/1.1 $code $reason\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"
         client.getOutputStream().write(body.toByteArray(Charsets.US_ASCII))
     }
@@ -260,6 +329,7 @@ class DlnaPcmHttpServer(
 }
 
 
+
 /** Build the 44-byte PCM16 WAV header used by the live DLNA HTTP response. */
 internal fun buildDlnaWavHeader(sampleRate: Int, channels: Int, pcmBytes: Long): ByteArray {
     require(sampleRate > 0) { "WAV sample rate must be positive" }
@@ -274,7 +344,7 @@ internal fun buildDlnaWavHeader(sampleRate: Int, channels: Int, pcmBytes: Long):
     return java.nio.ByteBuffer.allocate(44)
         .order(java.nio.ByteOrder.LITTLE_ENDIAN)
         .put("RIFF".toByteArray(Charsets.US_ASCII))
-        .putInt(if (pcmBytes >= 0L) (pcmBytes + 36L).toInt() else -1)
+        .putInt(if (pcmBytes >= 0L) (pcmBytes + 36L).toInt() else 0x7FFFFFFF)
         .put("WAVE".toByteArray(Charsets.US_ASCII))
         .put("fmt ".toByteArray(Charsets.US_ASCII))
         .putInt(16)
@@ -285,7 +355,7 @@ internal fun buildDlnaWavHeader(sampleRate: Int, channels: Int, pcmBytes: Long):
         .putShort(blockAlign.toShort())
         .putShort(16)
         .put("data".toByteArray(Charsets.US_ASCII))
-        .putInt(if (pcmBytes >= 0L) pcmBytes.toInt() else -1)
+        .putInt(if (pcmBytes >= 0L) pcmBytes.toInt() else 0x7FFFFFFF)
         .array()
 }
 

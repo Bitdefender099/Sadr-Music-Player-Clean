@@ -24,3 +24,11 @@ internal class DlnaStreamEndGrace(private val gracePeriodNanos: Long) {
         endedAtNanos = null
     }
 }
+
+/** Fires only after the first PCM packet has been successfully written to the renderer socket. */
+internal class DlnaFirstPacketGate(private val onFirstPacketWritten: () -> Unit) {
+    private val fired = java.util.concurrent.atomic.AtomicBoolean(false)
+    fun onPacketWritten() {
+        if (fired.compareAndSet(false, true)) onFirstPacketWritten()
+    }
+}

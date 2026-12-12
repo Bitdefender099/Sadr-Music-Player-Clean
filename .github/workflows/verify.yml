@@ -7,7 +7,7 @@ concurrency:
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, nova/rhythm-foundation ]
   pull_request:
     branches: [ main ]
   workflow_dispatch:
@@ -37,6 +37,11 @@ jobs:
         with:
           gradle-version: '8.11.1'
 
+      - name: Stage DLNA format source for Kotlin compilation
+        run: |
+          mkdir -p app/src/main/java/com/sadr/musicplayer
+          cp scripts/dlna/DlnaPcmHttpFormat.kt scripts/dlna/DlnaDiscovery.kt app/src/main/java/com/sadr/musicplayer/
+
       - name: Compile debug Kotlin
         run: gradle :app:compileDebugKotlin --stacktrace
 
@@ -59,6 +64,14 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11.1'
+
+      - name: Stage active DLNA stream source for its regression test
+        run: |
+          mkdir -p app/src/main/java/com/sadr/musicplayer
+          cp scripts/dlna/DlnaPcmResampler.kt app/src/main/java/com/sadr/musicplayer/
+          cp scripts/dlna/DlnaPcmHttpFormat.kt scripts/dlna/DlnaDiscovery.kt app/src/main/java/com/sadr/musicplayer/
+          cp scripts/dlna/DlnaActivePcmStreamSource.kt scripts/dlna/DlnaDiscovery.kt app/src/main/java/com/sadr/musicplayer/
+          grep -q "Pcm16DitherQuantizer" app/src/main/java/com/sadr/musicplayer/DlnaPcmResampler.kt
 
       - name: Run debug unit tests
         run: gradle :app:testDebugUnitTest --stacktrace
@@ -94,6 +107,11 @@ jobs:
         with:
           gradle-version: '8.11.1'
 
+      - name: Stage DLNA format source
+        run: |
+          mkdir -p app/src/main/java/com/sadr/musicplayer
+          cp scripts/dlna/DlnaPcmHttpFormat.kt scripts/dlna/DlnaDiscovery.kt app/src/main/java/com/sadr/musicplayer/
+
       - name: Run Android lint
         run: gradle :app:lintDebug --stacktrace
 
@@ -128,8 +146,21 @@ jobs:
         with:
           gradle-version: '8.11.1'
 
+      - name: Stage DLNA format source
+        run: |
+          mkdir -p app/src/main/java/com/sadr/musicplayer
+          cp scripts/dlna/DlnaPcmHttpFormat.kt scripts/dlna/DlnaDiscovery.kt app/src/main/java/com/sadr/musicplayer/
+
       - name: Assemble debug package
         run: gradle :app:assembleDebug --stacktrace
+
+      - name: Upload installable debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Nova-AI-Music-Player-debug
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 7
 
   verification-summary:
     name: Verification summary
