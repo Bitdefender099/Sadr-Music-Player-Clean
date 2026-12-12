@@ -310,6 +310,11 @@ test_case = '''    @Test
 
 '''
 test_anchor = "    @Test\n    fun deviceAutoEqMapRoundTripPersistsBindings() {"
+if "nativeAutoEQBassAndTiltAppendShapingWithoutChanging64ImportedFilters" not in test_data:
+    if test_anchor not in test_data:
+        raise SystemExit("AutoEQ native-filter regression-test insertion point not found.")
+    test_data = test_data.replace(test_anchor, test_case + test_anchor, 1)
+
 test_case = '''    @Test
     fun bandPassAndBandStopFiltersParseRoundTripAndShapeTheirCenterFrequency() {
         val raw = """
@@ -340,45 +345,6 @@ if "bandPassAndBandStopFiltersParseRoundTripAndShapeTheirCenterFrequency" not in
         raise SystemExit("PEQ regression-test insertion point not found.")
     test_data = test_data.replace(test_anchor, test_case + test_anchor, 1)
 
-test_anchor = "    @Test\n    fun deviceAutoEqMapRoundTripPersistsBindings() {"
-    fun nativeAutoEqBassAndTiltAppendShapingWithoutChanging64ImportedFilters() {
-        val original = List(64) { index ->
-            PeqFilter(PeqFilterType.PEAKING, 30.0 + index * 295.0, 0.1, 1.0)
-        }
-        val base = PeqSettings(preampDb = -5.3, filters = original, sourceName = "Native 64")
-        val bass = PeqFitter.appendTargetShaping(base, bassGainDb = 3.0)
-        assertEquals(original, bass.filters.take(64))
-        assertTrue(bass.filters.size > 64)
-        assertTrue(PeqMath.filtersDb(bass.filters, 45.0) > PeqMath.filtersDb(original, 45.0) + 1.0)
-
-        val tilt = PeqFitter.appendTargetShaping(base, tiltDbPerOctave = 0.5)
-        assertEquals(original, tilt.filters.take(64))
-        assertTrue(
-            PeqMath.filtersDb(tilt.filters, 10_000.0) - PeqMath.filtersDb(tilt.filters, 100.0) >
-            PeqMath.filtersDb(original, 10_000.0) - PeqMath.filtersDb(original, 100.0) + 1.0
-        )
-    }
-
-    @Test
-    fun combinedGraphicNativeAndTargetShapingFiltersFitInside160SlotEngine() {
-        val graphic = List(64) { index -> PeqFilter(PeqFilterType.PEAKING, 30.0 + index * 300.0, 0.1, 1.0) }
-        val native = List(64) { index -> PeqFilter(PeqFilterType.PEAKING, 35.0 + index * 290.0, 0.1, 1.0) }
-        val shaped = PeqFitter.appendTargetShaping(PeqSettings(filters = native), 2.0, 0.3)
-        val combined = chromahub.rhythm.app.infrastructure.audio.peq.NovaEqBankPolicy.resolve(
-            PeqSettings(filters = graphic), shaped, true, true
-        )
-        assertEquals(138, combined.filters.size)
-        val processor = ParametricEqProcessor().apply {
-            configure(48_000, 2)
-            updateSettings(combined)
-            setEnabled(true)
-        }
-        val samples = DoubleArray(2048) { 0.1 * sin(2.0 * PI * 440.0 * (it / 2) / 48_000.0) }
-        processor.process(samples, samples.size)
-        assertTrue(samples.all { it.isFinite() })
-    }
-
-    @Test\n    fun deviceAutoEqMapRoundTripPersistsBindings() {"
 test_case = '''    @Test
     fun parametricEqEngineProcessesAll128CombinedFiltersWithoutNonFiniteSamples() {
         val filters = List(128) { index ->
