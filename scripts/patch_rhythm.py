@@ -28,7 +28,7 @@ for path in (root / "app/src/main/res").glob("values*/strings.xml"):
     if count:
         path.write_text(data)
 
-# Expand the shared processor to 128 filters: 64 graphic + 64 parametric.
+# Expand the shared processor to 160 filters: 64 graphic + 64 native PEQ + 10 target-shaping filters.
 peq_model = root / "app/src/main/java/chromahub/rhythm/app/infrastructure/audio/peq/PeqModel.kt"
 peq_data = peq_model.read_text()
 old_limit = "const val MAX_FILTERS = 20"
@@ -262,8 +262,8 @@ processor_data = peq_processor.read_text()
 processor_data = processor_data.replace("supporting up to 20 cascaded", "supporting up to 160 cascaded")
 peq_audio_processor = root / "app/src/main/java/chromahub/rhythm/app/infrastructure/audio/peq/RhythmParametricEqAudioProcessor.kt"
 audio_processor_data = peq_audio_processor.read_text().replace(
-    "Rhythm's 160-filter Double-precision (64 graphic + 64 native parametric + 10 target-shaping filters) audio processor",
-    "Rhythm's 128-filter Double-precision (64 graphic + 64 parametric) audio processor"
+    "Rhythm's 128-filter Double-precision (64 graphic + 64 parametric) audio processor",
+    "Nova's 160-filter Double-precision (64 graphic + 64 native parametric + 10 target-shaping filters) audio processor"
 )
 peq_processor.write_text(processor_data)
 peq_audio_processor.write_text(audio_processor_data)
