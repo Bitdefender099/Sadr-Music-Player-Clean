@@ -130,10 +130,8 @@ cast_methods = """
         releaseDlnaSession()
         val remote = session.remoteMediaClient
             ?: error("Chromecast media receiver is not ready")
-        releaseDlnaSession(rescheduleTransitions = false)
         releaseCastPcmSession()
         rhythmPlayerEngine.setDlnaStreamingEnabled(true)
-        if (::transitionController.isInitialized) transitionController.onDlnaOutputChanged(true)
         val source = DlnaActivePcmStreamSource { rhythmPlayerEngine.getActiveDlnaTap() }
         val server = DlnaPcmHttpServer(
             tap = source,
@@ -202,7 +200,6 @@ cast_methods = """
         activeCastSession = null
         if (::rhythmPlayerEngine.isInitialized) {
             rhythmPlayerEngine.setDlnaStreamingEnabled(false)
-            if (::transitionController.isInitialized) transitionController.onDlnaOutputChanged(false)
         }
     }
 
