@@ -303,7 +303,7 @@ if "bandPassAndBandStopFiltersParseRoundTripAndShapeTheirCenterFrequency" not in
         raise SystemExit("PEQ regression-test insertion point not found.")
     test_data = test_data.replace(test_anchor, test_case + test_anchor, 1)
 
-test_anchor = "    @Test
+test_anchor = "    @Test\n    fun deviceAutoEqMapRoundTripPersistsBindings() {"
     fun nativeAutoEqBassAndTiltAppendShapingWithoutChanging64ImportedFilters() {
         val original = List(64) { index ->
             PeqFilter(PeqFilterType.PEAKING, 30.0 + index * 295.0, 0.1, 1.0)
