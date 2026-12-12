@@ -242,7 +242,7 @@ jobs:
                       payload = archive.read(name)
                       lower = payload.lower()
                       # Reject actual LeakCanary class descriptors, not harmless strings/metadata.
-                    assert b"Lleakcanary/" not in payload and b"Lcom/squareup/leakcanary/" not in payload, f"LeakCanary class remains in {name}"
+                      assert b"Lleakcanary/" not in payload and b"Lcom/squareup/leakcanary/" not in payload, f"LeakCanary class remains in {name}"
                       for phrase in forbidden:
                           assert phrase not in payload, f"Legacy user-facing string remains in {name}: {phrase!r}"
           print("Packaged APK identity, visible legacy labels and LeakCanary removal verified.")
