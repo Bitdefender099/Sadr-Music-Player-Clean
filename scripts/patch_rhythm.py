@@ -32,7 +32,7 @@ for path in (root / "app/src/main/res").glob("values*/strings.xml"):
 peq_model = root / "app/src/main/java/chromahub/rhythm/app/infrastructure/audio/peq/PeqModel.kt"
 peq_data = peq_model.read_text()
 old_limit = "const val MAX_FILTERS = 20"
-new_limits = "const val MAX_FILTERS = 128\n        const val MAX_PARAMETRIC_FILTERS = 64"
+new_limits = "const val MAX_FILTERS = 160\n        const val MAX_PARAMETRIC_FILTERS = 64"
 if old_limit in peq_data:
     peq_data = peq_data.replace(old_limit, new_limits, 1)
 elif "const val MAX_FILTERS = 128" not in peq_data or "const val MAX_PARAMETRIC_FILTERS = 64" not in peq_data:
@@ -206,17 +206,47 @@ elif new_detect not in auto_import_data:
     raise SystemExit("AutoEQ format detection order anchor missing.")
 auto_import.write_text(auto_import_data)
 
-# Prefer lossless native ParametricEQ when no extra target shaping was requested.
+# Keep native ParametricEQ filters intact when adding bass/tilt correction.
+# Target shaping is fitted separately and appended, never refitted over the imported curve.
+peq_fitter = root / "app/src/main/java/chromahub/rhythm/app/infrastructure/audio/peq/PeqFitter.kt"
+fitter_data = peq_fitter.read_text()
+fitter_anchor = "    /** Root-mean-square error (dB, up to 10 kHz) between fitted filters and target curve. */"
+fitter_method = """    /**
+     * Adds optional target shaping after an imported native PEQ curve.
+     * The imported filters and their order/parameters remain unchanged.
+     */
+    fun appendTargetShaping(
+        base: PeqSettings,
+        bassGainDb: Double = 0.0,
+        tiltDbPerOctave: Double = 0.0
+    ): PeqSettings {
+        if (abs(bassGainDb) < 0.01 && abs(tiltDbPerOctave) < 0.01) return base
+        val flatBands = List(AutoEQProfile.BAND_FREQUENCIES.size) { 0f }
+        val target = curveFrom10BandProfile(
+            bandGainsDb = flatBands,
+            bassGainDb = bassGainDb,
+            tiltDbPerOctave = tiltDbPerOctave
+        )
+        val shaping = fit(target, sourceName = base.sourceName?.plus(" target shaping") ?: "AutoEQ target shaping")
+        val combined = (base.filters + shaping.filters).take(PeqSettings.MAX_FILTERS)
+        val safePreamp = minOf(base.preampDb, PeqMath.autoPreampDb(combined))
+        return base.copy(preampDb = safePreamp, filters = combined, fitRmsErrorDb = shaping.fitRmsErrorDb).sanitized()
+    }
+
+"""
+if "appendTargetShaping" not in fitter_data:
+    if fitter_data.count(fitter_anchor) != 1: raise SystemExit("PeqFitter insertion anchor mismatch")
+    fitter_data = fitter_data.replace(fitter_anchor, fitter_method + fitter_anchor, 1)
+peq_fitter.write_text(fitter_data)
+
 auto_manager = root / "app/src/main/java/chromahub/rhythm/app/util/AutoEQManager.kt"
 auto_manager_data = auto_manager.read_text()
 manager_anchor = """    ): PeqSettings = withContext(Dispatchers.Default) {
         val curve = PeqFitter.curveFrom10BandProfile("""
 manager_replacement = """    ): PeqSettings = withContext(Dispatchers.Default) {
-        if (bassGainDb == 0.0 && tiltDbPerOctave == 0.0) {
-            profile.parametricEqText?.takeIf { it.isNotBlank() }?.let { nativeText ->
-                ParametricEqText.parse(nativeText, sourceName = profile.name)?.let { nativeSettings ->
-                    return@withContext nativeSettings
-                }
+        profile.parametricEqText?.takeIf { it.isNotBlank() }?.let { nativeText ->
+            ParametricEqText.parse(nativeText, sourceName = profile.name)?.let { nativeSettings ->
+                return@withContext PeqFitter.appendTargetShaping(nativeSettings, bassGainDb, tiltDbPerOctave)
             }
         }
         val curve = PeqFitter.curveFrom10BandProfile("""
@@ -229,10 +259,10 @@ auto_manager.write_text(auto_manager_data)
 # Keep engine documentation aligned with the expanded, dynamically-sized filter bank.
 peq_processor = root / "app/src/main/java/chromahub/rhythm/app/infrastructure/audio/peq/ParametricEqProcessor.kt"
 processor_data = peq_processor.read_text()
-processor_data = processor_data.replace("supporting up to 20 cascaded", "supporting up to 128 cascaded")
+processor_data = processor_data.replace("supporting up to 20 cascaded", "supporting up to 160 cascaded")
 peq_audio_processor = root / "app/src/main/java/chromahub/rhythm/app/infrastructure/audio/peq/RhythmParametricEqAudioProcessor.kt"
 audio_processor_data = peq_audio_processor.read_text().replace(
-    "Rhythm's 20-band 64-bit",
+    "Rhythm's 160-filter Double-precision (64 graphic + 64 native parametric + 10 target-shaping filters) audio processor",
     "Rhythm's 128-filter Double-precision (64 graphic + 64 parametric) audio processor"
 )
 peq_processor.write_text(processor_data)
@@ -273,7 +303,45 @@ if "bandPassAndBandStopFiltersParseRoundTripAndShapeTheirCenterFrequency" not in
         raise SystemExit("PEQ regression-test insertion point not found.")
     test_data = test_data.replace(test_anchor, test_case + test_anchor, 1)
 
-test_anchor = "    @Test\n    fun deviceAutoEqMapRoundTripPersistsBindings() {"
+test_anchor = "    @Test
+    fun nativeAutoEqBassAndTiltAppendShapingWithoutChanging64ImportedFilters() {
+        val original = List(64) { index ->
+            PeqFilter(PeqFilterType.PEAKING, 30.0 + index * 295.0, 0.1, 1.0)
+        }
+        val base = PeqSettings(preampDb = -5.3, filters = original, sourceName = "Native 64")
+        val bass = PeqFitter.appendTargetShaping(base, bassGainDb = 3.0)
+        assertEquals(original, bass.filters.take(64))
+        assertTrue(bass.filters.size > 64)
+        assertTrue(PeqMath.filtersDb(bass.filters, 45.0) > PeqMath.filtersDb(original, 45.0) + 1.0)
+
+        val tilt = PeqFitter.appendTargetShaping(base, tiltDbPerOctave = 0.5)
+        assertEquals(original, tilt.filters.take(64))
+        assertTrue(
+            PeqMath.filtersDb(tilt.filters, 10_000.0) - PeqMath.filtersDb(tilt.filters, 100.0) >
+            PeqMath.filtersDb(original, 10_000.0) - PeqMath.filtersDb(original, 100.0) + 1.0
+        )
+    }
+
+    @Test
+    fun combinedGraphicNativeAndTargetShapingFiltersFitInside160SlotEngine() {
+        val graphic = List(64) { index -> PeqFilter(PeqFilterType.PEAKING, 30.0 + index * 300.0, 0.1, 1.0) }
+        val native = List(64) { index -> PeqFilter(PeqFilterType.PEAKING, 35.0 + index * 290.0, 0.1, 1.0) }
+        val shaped = PeqFitter.appendTargetShaping(PeqSettings(filters = native), 2.0, 0.3)
+        val combined = chromahub.rhythm.app.infrastructure.audio.peq.NovaEqBankPolicy.resolve(
+            PeqSettings(filters = graphic), shaped, true, true
+        )
+        assertEquals(138, combined.filters.size)
+        val processor = ParametricEqProcessor().apply {
+            configure(48_000, 2)
+            updateSettings(combined)
+            setEnabled(true)
+        }
+        val samples = DoubleArray(2048) { 0.1 * sin(2.0 * PI * 440.0 * (it / 2) / 48_000.0) }
+        processor.process(samples, samples.size)
+        assertTrue(samples.all { it.isFinite() })
+    }
+
+    @Test\n    fun deviceAutoEqMapRoundTripPersistsBindings() {"
 test_case = '''    @Test
     fun parametricEqEngineProcessesAll128CombinedFiltersWithoutNonFiniteSamples() {
         val filters = List(128) { index ->
