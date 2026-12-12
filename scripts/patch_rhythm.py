@@ -933,7 +933,11 @@ service_data = service_data.replace(
 
 # Route explicit media-session controls to the remote renderer while preserving
 # the local player's timeline and state machine.
-forwarding_anchor = """        fun detach() {
+forwarding_anchor = """    private class ServiceForwardingPlayer(
+        rawPlayer: Player,
+        private val serviceRef: java.lang.ref.WeakReference<MediaPlaybackService>
+    ) : ForwardingPlayer(rawPlayer) {
+        fun detach() {
             serviceRef.clear()
         }
 """
